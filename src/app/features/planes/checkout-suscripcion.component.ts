@@ -3,10 +3,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
-import { CotizacionSuscripcion, PlanService } from '../../core/services/plan.service';
+
 import { UI, mensajeAmigable } from '../../core/utils/helpers';
 import { Ciclo, ETIQUETA_CICLO, PLANES, PlanId, nombreDePlan } from '../../core/utils/planes';
 import { IconComponent } from '../../shared/components/icon.component';
+import { CotizacionSuscripcion, PlanService } from '../../core/services/plan.service';
 
 const TIPOS_OK = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -54,7 +55,13 @@ const QR_BINANCE_URL = '/pagospronto.png';
             <button *ngFor="let op of ciclosDisponibles" type="button" (click)="cambiarCiclo(op)"
                     class="rounded-lg py-1.5 text-xs font-semibold transition"
                     [ngClass]="ciclo() === op ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-              {{ op === 'mensual' ? '1 mes' : (op === 'trimestral' ? '3 meses (-5%)' : '12 meses (-7%)') }}
+              {{
+                op === 'mensual'
+                  ? '1 mes'
+                  : (op === 'trimestral'
+                      ? '3 meses (-' + planService.descuentoPorcentaje('trimestral') + '%)'
+                      : '12 meses (-' + planService.descuentoPorcentaje('anual') + '%)')
+              }}
             </button>
           </div>
 
@@ -203,7 +210,7 @@ export class CheckoutSuscripcionComponent implements OnInit {
     private route: ActivatedRoute,
     private router: Router,
     private supabaseService: SupabaseService,
-    private planService: PlanService,
+    public planService: PlanService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }

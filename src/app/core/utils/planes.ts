@@ -9,6 +9,7 @@ import { Rol } from './gamificacion';
 export type PlanId = 'basico' | 'pro' | 'gold' | 'operario_pro';
 export type Ciclo = 'mensual' | 'trimestral' | 'anual';
 export type Grupo = 'empresa' | 'operario';
+export type MonedaStable = 'USDT' | 'USDC';
 
 export interface Beneficio {
   txt: string;
@@ -20,6 +21,8 @@ export interface Limites {
   max_operarios?: number | null;
   anuncios_activos_max?: number | null;
   anuncios_vip_mes?: number | null;
+  postulaciones_max?: number | null;
+  ofertas_corte_max?: number | null;
   erp_completo?: boolean;
   reportes?: boolean;
   registro_manual?: boolean;
@@ -30,7 +33,7 @@ export interface Plan {
   id: PlanId;
   nombre: string;
   grupo: Grupo;
-  /** en centavos de real */
+  /** en centavos / unidad base configurada (se muestra en USDT o USDC) */
   mensual: number;
   trimestral: number;
   anual: number;
@@ -82,7 +85,7 @@ export const redondearDecimales = (valor: number, decimales: number = 2): number
 export const formatoNumeroCorto = (valor: number, decimales: number = 2): string => {
   const digitos = Math.min(3, Math.max(2, Math.trunc(decimales)));
   const limpio = redondearDecimales(valor, digitos);
-  return limpio.toLocaleString('pt-BR', {
+  return limpio.toLocaleString('en-US', {
     minimumFractionDigits: digitos,
     maximumFractionDigits: digitos,
   });
@@ -105,8 +108,9 @@ export const PLANES: Plan[] = [
     resumen: 'Ideal para empezar por 3 o 12 meses con costo accesible para tu oficina o tienda.',
     limites: {
       max_operarios: 3,
-      anuncios_activos_max: 8,
-      anuncios_vip_mes: 2,
+      anuncios_activos_max: 4,
+      anuncios_vip_mes: 0,
+      ofertas_corte_max: 3,
       erp_completo: false,
       reportes: false,
       registro_manual: false,
@@ -114,9 +118,9 @@ export const PLANES: Plan[] = [
     },
     beneficios: [
       { txt: 'Perfil verificado para tu oficina o tienda' },
-      { txt: 'Hasta 8 anuncios activos simultáneos' },
-      { txt: '2 anuncios destacados al mes' },
+      { txt: 'Hasta 4 anuncios activos simultáneos' },
       { txt: 'Hasta 3 operarios en tu equipo' },
+      { txt: 'Hasta 3 ofertas de corte activas' },
     ],
     apariencia: ['Fondo de color sólido para tu portada'],
   },
@@ -133,6 +137,7 @@ export const PLANES: Plan[] = [
       max_operarios: 12,
       anuncios_activos_max: null,
       anuncios_vip_mes: 8,
+      ofertas_corte_max: 15,
       erp_completo: true,
       reportes: true,
       registro_manual: true,
@@ -159,6 +164,7 @@ export const PLANES: Plan[] = [
       max_operarios: null,
       anuncios_activos_max: null,
       anuncios_vip_mes: null,
+      ofertas_corte_max: null,
       erp_completo: true,
       reportes: true,
       registro_manual: true,
@@ -185,6 +191,7 @@ export const PLANES: Plan[] = [
       max_operarios: 0,
       anuncios_activos_max: 6,
       anuncios_vip_mes: 0,
+      postulaciones_max: 15,
       erp_completo: false,
       reportes: true,
       registro_manual: true,
@@ -193,7 +200,8 @@ export const PLANES: Plan[] = [
     beneficios: [
       { txt: 'Perfil verificado ante oficinas y tiendas' },
       { txt: 'Hasta 6 anuncios activos de disponibilidad' },
-      { txt: 'Registro de cortes manuales y trabajos por tu cuenta' },
+      { txt: 'Hasta 15 postulaciones activas' },
+      { txt: 'Registro de cortes manuales y trabajos por tu cuenta en USDT/USDC' },
       { txt: 'Historial simple de tus pagos y vales' },
     ],
     apariencia: ['Iconos SVG y colores personalizados'],
@@ -202,8 +210,18 @@ export const PLANES: Plan[] = [
 
 /** Lo que incluye el plan gratis de cada tipo de cuenta (máx. 3 anuncios activos, sin VIP). */
 export const INCLUYE_GRATIS: Record<Grupo, string[]> = {
-  empresa: ['Hasta 3 anuncios activos', '1 operario en tu equipo', 'Fondo de color básico para tu portada'],
-  operario: ['Hasta 3 anuncios activos', 'Postularte y recibir trabajos asignados', 'Historial básico de tus trabajos'],
+  empresa: [
+    'Hasta 3 anuncios activos',
+    'Hasta 3 ofertas de corte activas',
+    '1 operario en tu equipo',
+    'Fondo de color básico para tu portada',
+  ],
+  operario: [
+    'Hasta 3 anuncios activos',
+    'Hasta 3 postulaciones activas',
+    'Postularte y recibir trabajos asignados',
+    'Historial básico de tus trabajos',
+  ],
 };
 
 /** Colores del sello por plan (clases completas para Tailwind). */
@@ -225,16 +243,19 @@ export const precio = (p: Plan, ciclo: Ciclo): number => {
   return p.mensual;
 };
 
-/** "R$ 14,90" (soporta 2 o 3 decimales si se indican) */
-export const formatoPrecio = (centavos: number, decimales: number = 2): string => {
+/** Formatea monto en USDT o USDC (sin R$). */
+export const formatoPrecio = (
+  centavos: number,
+  decimales: number = 2,
+  moneda: MonedaStable = 'USDT'
+): string => {
   const digitos = Math.min(3, Math.max(2, Math.trunc(decimales)));
-  const valorReales = redondearDecimales((Number(centavos) || 0) / 100, digitos);
+  const monto = redondearDecimales((Number(centavos) || 0) / 100, digitos);
   return (
-    'R$ ' +
-    valorReales.toLocaleString('pt-BR', {
+    monto.toLocaleString('en-US', {
       minimumFractionDigits: digitos,
       maximumFractionDigits: digitos,
-    })
+    }) + ` ${moneda}`
   );
 };
 

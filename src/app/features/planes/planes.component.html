@@ -35,26 +35,43 @@
         </div>
 
         <!-- Uso de límites del plan actual -->
-        <dl class="grid gap-2 border-t border-stone-200/70 pt-3 text-xs"
-            [ngClass]="grupo() === 'empresa' ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'">
+        <dl class="grid gap-2 border-t border-stone-200/70 pt-3 text-xs grid-cols-2 sm:grid-cols-3">
           <div class="rounded-lg bg-white/80 px-3 py-2 border border-stone-200/70">
             <dt class="text-[11px] text-slate-500">Anuncios activos</dt>
             <dd class="font-bold text-slate-900">
               {{ planService.uso().anunciosActivos }} / {{ planService.tope(planService.anunciosActivosMax()) }}
             </dd>
           </div>
-          <div *ngIf="grupo() === 'empresa'" class="rounded-lg bg-white/80 px-3 py-2 border border-stone-200/70">
-            <dt class="text-[11px] text-slate-500">Anuncios VIP este mes</dt>
-            <dd class="font-bold text-slate-900">
-              {{ planService.uso().vipUsadosMes }} / {{ planService.tope(planService.anunciosVipMes()) }}
-            </dd>
-          </div>
-          <div *ngIf="grupo() === 'empresa'" class="rounded-lg bg-white/80 px-3 py-2 border border-stone-200/70">
-            <dt class="text-[11px] text-slate-500">Operarios en equipo</dt>
-            <dd class="font-bold text-slate-900">
-              {{ planService.uso().operariosActivos }} / {{ planService.tope(planService.maxOperarios()) }}
-            </dd>
-          </div>
+
+          <ng-container *ngIf="grupo() === 'operario'">
+            <div class="rounded-lg bg-white/80 px-3 py-2 border border-stone-200/70">
+              <dt class="text-[11px] text-slate-500">Postulaciones activas</dt>
+              <dd class="font-bold text-slate-900">
+                {{ planService.uso().postulacionesActivas }} / {{ planService.tope(planService.postulacionesMax()) }}
+              </dd>
+            </div>
+          </ng-container>
+
+          <ng-container *ngIf="grupo() === 'empresa'">
+            <div class="rounded-lg bg-white/80 px-3 py-2 border border-stone-200/70">
+              <dt class="text-[11px] text-slate-500">Ofertas de corte activas</dt>
+              <dd class="font-bold text-slate-900">
+                {{ planService.uso().ofertasCorteActivas }} / {{ planService.tope(planService.ofertasCorteMax()) }}
+              </dd>
+            </div>
+            <div class="rounded-lg bg-white/80 px-3 py-2 border border-stone-200/70">
+              <dt class="text-[11px] text-slate-500">Anuncios VIP este mes</dt>
+              <dd class="font-bold text-slate-900">
+                {{ planService.uso().vipUsadosMes }} / {{ planService.tope(planService.anunciosVipMes()) }}
+              </dd>
+            </div>
+            <div class="rounded-lg bg-white/80 px-3 py-2 border border-stone-200/70">
+              <dt class="text-[11px] text-slate-500">Operarios en equipo</dt>
+              <dd class="font-bold text-slate-900">
+                {{ planService.uso().operariosActivos }} / {{ planService.tope(planService.maxOperarios()) }}
+              </dd>
+            </div>
+          </ng-container>
         </dl>
       </div>
 

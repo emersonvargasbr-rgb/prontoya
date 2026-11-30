@@ -11,8 +11,10 @@ import {
 
 const LIMITES_VACIOS: Limites = {
   max_operarios: 1,
-  anuncios_activos_max: 3,
+  anuncios_activos_max: 4,
   anuncios_vip_mes: 0,
+  postulaciones_max: 3,
+  ofertas_corte_max: 3,
   cosmeticos: 'basico',
   erp_completo: false,
   reportes: false,
@@ -23,6 +25,8 @@ export interface UsoPlan {
   anunciosActivos: number;
   vipUsadosMes: number;
   operariosActivos: number;
+  postulacionesActivas: number;
+  ofertasCorteActivas: number;
 }
 
 export interface CotizacionSuscripcion {
@@ -44,16 +48,14 @@ const DESCUENTOS_USDT: Record<Ciclo, number> = {
 };
 
 /**
- * Precio base mensual en USDT/USDC (terminación .99):
- * - Operarios: plan único (3.99/mes -> 10.65 trimestral -> 37.35 anual)
- * - Tiendas / Oficinas: planes escalonados
+ * Precio base mensual en USDT / USDC (1:1):
+ * - Operarios: 3.99 / mes -> 10.65 trimestral -> 37.35 anual
+ * - Tiendas / Oficinas: escalonados
  */
 const PRECIO_MENSUAL_USDT: Record<string, number> = {
-  // === OPERARIOS / EMPLEADOS (PLAN ÚNICO) ===
   operario: 3.99,
   operario_pro: 3.99,
 
-  // === TIENDAS / OFICINAS / TALLERES ===
   basico: 7.99,
   taller: 9.99,
   pro: 9.99,
@@ -63,7 +65,7 @@ const PRECIO_MENSUAL_USDT: Record<string, number> = {
 };
 
 function redondearDosDecimales(valor: number): number {
-  return Math.round((valor + Number.EPSILON) * 100) / 100;
+  return Math.round((Number(valor || 0) + Number.EPSILON) * 100) / 100;
 }
 
 function resolverTarifaUsdt(planId: string, ciclo: Ciclo): { monto: number; descuentoPct: number } {
@@ -76,9 +78,7 @@ function resolverTarifaUsdt(planId: string, ciclo: Ciclo): { monto: number; desc
     return { monto: redondearDosDecimales(mensual), descuentoPct: 0 };
   }
 
-  const factorDescuento = (100 - pct) / 100;
-  const total = mensual * meses * factorDescuento;
-
+  const total = mensual * meses * ((100 - pct) / 100);
   return {
     monto: redondearDosDecimales(total),
     descuentoPct: pct,
@@ -89,7 +89,13 @@ function resolverTarifaUsdt(planId: string, ciclo: Ciclo): { monto: number; desc
 export class PlanService {
   readonly limites = signal<Limites>(LIMITES_VACIOS);
   readonly cargado = signal(false);
-  readonly uso = signal<UsoPlan>({ anunciosActivos: 0, vipUsadosMes: 0, operariosActivos: 0 });
+  readonly uso = signal<UsoPlan>({
+    anunciosActivos: 0,
+    vipUsadosMes: 0,
+    operariosActivos: 0,
+    postulacionesActivas: 0,
+    ofertasCorteActivas: 0,
+  });
 
   readonly rangoCosmeticos = computed<number>(() => calcularRango(this.limites()));
   readonly erpCompleto = computed<boolean>(() => !!this.limites().erp_completo);
@@ -102,7 +108,7 @@ export class PlanService {
 
   readonly anunciosActivosMax = computed<number | null>(() => {
     const v = this.limites().anuncios_activos_max;
-    return v === undefined ? 3 : v;
+    return v === undefined ? 4 : v;
   });
 
   readonly anunciosVipMes = computed<number | null>(() => {
@@ -110,23 +116,42 @@ export class PlanService {
     return v === undefined ? 0 : v;
   });
 
+  readonly postulacionesMax = computed<number | null>(() => {
+    const v = this.limites().postulaciones_max;
+    return v === undefined ? 3 : v;
+  });
+
+  readonly ofertasCorteMax = computed<number | null>(() => {
+    const v = this.limites().ofertas_corte_max;
+    return v === undefined ? 3 : v;
+  });
+
   constructor(private supabaseService: SupabaseService) {}
 
-  private get db() { return this.supabaseService.supabase; }
+  private get db() {
+    return this.supabaseService.supabase;
+  }
 
   async cargar(): Promise<Limites> {
     const { data: { user } } = await this.db.auth.getUser();
     if (!user) {
       this.limites.set(LIMITES_VACIOS);
-      this.uso.set({ anunciosActivos: 0, vipUsadosMes: 0, operariosActivos: 0 });
+      this.uso.set({
+        anunciosActivos: 0,
+        vipUsadosMes: 0,
+        operariosActivos: 0,
+        postulacionesActivas: 0,
+        ofertasCorteActivas: 0,
+      });
       this.cargado.set(true);
       return LIMITES_VACIOS;
     }
 
     const { data, error } = await this.db.rpc('limites_de', { pid: user.id });
-    const l: Limites = !error && data && typeof data === 'object'
-      ? { ...LIMITES_VACIOS, ...(data as Limites) }
-      : LIMITES_VACIOS;
+    const l: Limites =
+      !error && data && typeof data === 'object'
+        ? { ...LIMITES_VACIOS, ...(data as Limites) }
+        : LIMITES_VACIOS;
 
     this.limites.set(l);
     this.cargado.set(true);
@@ -140,7 +165,13 @@ export class PlanService {
       uid = user?.id;
     }
     if (!uid) {
-      const vacio = { anunciosActivos: 0, vipUsadosMes: 0, operariosActivos: 0 };
+      const vacio: UsoPlan = {
+        anunciosActivos: 0,
+        vipUsadosMes: 0,
+        operariosActivos: 0,
+        postulacionesActivas: 0,
+        ofertasCorteActivas: 0,
+      };
       this.uso.set(vacio);
       return vacio;
     }
@@ -150,21 +181,31 @@ export class PlanService {
     inicioMes.setHours(0, 0, 0, 0);
     const inicioMesMs = inicioMes.getTime();
 
-    const [pubsRes, empRes] = await Promise.all([
+    const [pubsRes, empRes, postRes] = await Promise.all([
       this.db
         .from('publicaciones')
-        .select('id, estado, destacado, es_vip, destacado_en, created_at')
+        .select('id, estado, tipo_publicacion, destacado, es_vip, destacado_en, created_at')
         .eq('creador_id', uid),
       this.db
         .from('empleados')
         .select('id', { count: 'exact', head: true })
         .eq('empleador_id', uid)
         .eq('estado', 'Activo'),
+      this.db
+        .from('postulaciones_lotes')
+        .select('id', { count: 'exact', head: true })
+        .eq('taller_id', uid)
+        .in('estado', ['Pendiente', 'Aceptado', 'En Proceso']),
     ]);
 
     const pubs = pubsRes.data ?? [];
-    const anunciosActivos = pubs.filter((p: any) =>
+    const pubsActivas = pubs.filter((p: any) =>
       ['Activo', 'Activa', 'activo', 'activa'].includes(String(p.estado ?? '').trim())
+    );
+
+    const anunciosActivos = pubsActivas.length;
+    const ofertasCorteActivas = pubsActivas.filter(
+      (p: any) => String(p.tipo_publicacion ?? '').trim() === 'busco_corte'
     ).length;
 
     const vipUsadosMes = pubs.filter((p: any) => {
@@ -177,6 +218,8 @@ export class PlanService {
       anunciosActivos,
       vipUsadosMes,
       operariosActivos: empRes.count ?? 0,
+      postulacionesActivas: postRes.count ?? 0,
+      ofertasCorteActivas,
     };
     this.uso.set(resultado);
     return resultado;
@@ -206,9 +249,10 @@ export class PlanService {
         ok: false,
         usados,
         tope,
-        motivo: tope <= 0
-          ? 'Tu plan actual no incluye anuncios VIP destacados.'
-          : `Ya usaste tus ${tope} anuncios VIP de este mes (${usados}/${tope}).`,
+        motivo:
+          tope <= 0
+            ? 'Tu plan actual no incluye anuncios VIP destacados.'
+            : `Ya usaste tus ${tope} anuncios VIP de este mes (${usados}/${tope}).`,
       };
     }
     return { ok: true, usados, tope };
@@ -223,9 +267,40 @@ export class PlanService {
         ok: false,
         usados,
         tope,
-        motivo: tope <= 0
-          ? 'Tu plan actual no permite agregar operarios a un equipo.'
-          : `Tu plan permite hasta ${tope} operario(s) activo(s) (${usados}/${tope}). Mejora tu plan para ampliar tu equipo.`,
+        motivo:
+          tope <= 0
+            ? 'Tu plan actual no permite agregar operarios a un equipo.'
+            : `Tu plan permite hasta ${tope} operario(s) activo(s) (${usados}/${tope}). Mejora tu plan para ampliar tu equipo.`,
+      };
+    }
+    return { ok: true, usados, tope };
+  }
+
+  puedePostularse(): { ok: boolean; usados: number; tope: number | null; motivo?: string } {
+    const tope = this.postulacionesMax();
+    const usados = this.uso().postulacionesActivas;
+    if (tope === null) return { ok: true, usados, tope };
+    if (usados >= tope) {
+      return {
+        ok: false,
+        usados,
+        tope,
+        motivo: `Alcanzaste el límite de ${tope} postulaciones activas de tu plan (${usados}/${tope}). Mejora a Operario Pro para tener hasta 15.`,
+      };
+    }
+    return { ok: true, usados, tope };
+  }
+
+  puedeOfertarCorte(): { ok: boolean; usados: number; tope: number | null; motivo?: string } {
+    const tope = this.ofertasCorteMax();
+    const usados = this.uso().ofertasCorteActivas;
+    if (tope === null) return { ok: true, usados, tope };
+    if (usados >= tope) {
+      return {
+        ok: false,
+        usados,
+        tope,
+        motivo: `Alcanzaste el límite de ${tope} ofertas de corte activas de tu plan (${usados}/${tope}). Mejora tu plan para publicar más.`,
       };
     }
     return { ok: true, usados, tope };
@@ -238,7 +313,7 @@ export class PlanService {
       throw new Error('El plan seleccionado no es válido.');
     }
 
-    const { monto, descuentoPct } = resolverTarifaUsdt(planCatalogo.id, ciclo);
+    const tarifaLocal = resolverTarifaUsdt(planCatalogo.id, ciclo);
 
     const { data, error } = await this.db.rpc('cotizar_suscripcion', {
       p_plan: planCatalogo.id,
@@ -247,13 +322,21 @@ export class PlanService {
 
     if (!error && data) {
       const c = data as any;
+      const montoServidor =
+        c.monto_usdt !== undefined && c.monto_usdt !== null
+          ? redondearDosDecimales(Number(c.monto_usdt))
+          : tarifaLocal.monto;
+
       return {
         plan: c.plan ?? planCatalogo.id,
         nombre: c.nombre ?? planCatalogo.nombre,
         ciclo: (c.ciclo ?? ciclo) as Ciclo,
         meses: Number(c.meses ?? MESES_CICLO[ciclo]),
-        descuento_pct: descuentoPct,
-        monto_usdt: monto,
+        descuento_pct:
+          c.descuento_pct !== undefined && c.descuento_pct !== null
+            ? Number(c.descuento_pct)
+            : tarifaLocal.descuentoPct,
+        monto_usdt: montoServidor,
         receptor_binance_id: c.receptor_binance_id ?? null,
         receptor_nombre: c.receptor_nombre ?? null,
         origen: 'servidor',
@@ -269,8 +352,8 @@ export class PlanService {
       nombre: planCatalogo.nombre,
       ciclo,
       meses: MESES_CICLO[ciclo],
-      descuento_pct: descuentoPct,
-      monto_usdt: monto,
+      descuento_pct: tarifaLocal.descuentoPct,
+      monto_usdt: tarifaLocal.monto,
       receptor_binance_id: null,
       receptor_nombre: 'CosturaPronta / ProntoYA',
       origen: 'catalogo',

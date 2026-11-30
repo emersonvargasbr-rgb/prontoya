@@ -20,6 +20,8 @@ export interface PaisWhatsApp {
   templateUrl: './registro.component.html'
 })
 export class RegistroComponent {
+  readonly versionTerminos = '1.0-2026';
+
   readonly paises: PaisWhatsApp[] = [
     { codigo: '55',  iso: 'BR', nombre: 'Brasil (+55)',    placeholder: '11 99999-9999' },
     { codigo: '591', iso: 'BO', nombre: 'Bolivia (+591)',  placeholder: '7123-4567' },
@@ -31,6 +33,8 @@ export class RegistroComponent {
 
   paisSeleccionado = '55';
   numeroLocal = '';
+  aceptoTerminos = false;
+  mostrarModalTerminos = false;
 
   usuario = {
     email: '',
@@ -40,7 +44,7 @@ export class RegistroComponent {
     zona_ubicacion: '',
     especialidad_principal: '',
     telefono: '',
-    documento: '', // Opcional al registrarse; queda pendiente de verificación si está vacío o pendiente
+    documento: '',
     verificado: false,
   };
 
@@ -66,11 +70,25 @@ export class RegistroComponent {
     let digitos = (this.numeroLocal || '').replace(/\D/g, '').replace(/^0+/, '');
     if (!digitos) return '';
 
-    // Evita duplicar el código de país si el usuario ya lo escribió
     if (digitos.startsWith(this.paisSeleccionado) && digitos.length > 9) {
       return digitos;
     }
     return `${this.paisSeleccionado}${digitos}`;
+  }
+
+  abrirTerminos(event?: Event) {
+    event?.preventDefault();
+    event?.stopPropagation();
+    this.mostrarModalTerminos = true;
+  }
+
+  cerrarTerminos() {
+    this.mostrarModalTerminos = false;
+  }
+
+  aceptarYCerrarTerminos() {
+    this.aceptoTerminos = true;
+    this.mostrarModalTerminos = false;
   }
 
   private async whatsappYaExiste(telefono: string): Promise<boolean> {
@@ -87,6 +105,11 @@ export class RegistroComponent {
   async onSubmit() {
     this.mensajeError = '';
     this.avisoInfo = '';
+
+    if (!this.aceptoTerminos) {
+      this.mensajeError = 'Debes leer y aceptar los Términos y Condiciones de Uso y Exención de Responsabilidad para crear tu cuenta.';
+      return;
+    }
 
     const telFinal = this.telefonoNormalizado;
     if (!/^\d{10,15}$/.test(telFinal)) {
@@ -108,7 +131,10 @@ export class RegistroComponent {
         ...this.usuario,
         telefono: telFinal,
         documento: docLimpio || null,
-        verificado: false, // Queda en verificación pendiente sin bloquear el alta
+        verificado: false,
+        terminos_aceptados: true,
+        terminos_version: this.versionTerminos,
+        terminos_aceptados_en: new Date().toISOString(),
       };
 
       await this.authService.registrar(this.usuario.email.trim(), this.usuario.password, payload);
@@ -117,7 +143,7 @@ export class RegistroComponent {
         ? ' Tu documento quedará en estado de verificación.'
         : ' Podrás completar tu CPF/CNPJ o documento más adelante en tu perfil.';
 
-      alert(`¡Registro exitoso! Bienvenido a CosturaPronta.${msgDoc}`);
+      alert(`¡Registro exitoso! Bienvenido a ProntoYA.${msgDoc}`);
       this.router.navigate(['/login']);
     } catch (error: any) {
       this.mensajeError = mensajeAmigable(error, 'Hubo un error al crear la cuenta.');
