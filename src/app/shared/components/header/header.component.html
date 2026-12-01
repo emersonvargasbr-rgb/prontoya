@@ -40,7 +40,7 @@
       <!-- ===================================================== CON SESIÓN -->
       <ng-container *ngIf="sesion.logueado()">
 
-        <!-- Botón azul para anunciar / ver Voladoras (fin de semana)
+        <!-- Botón azul para anunciar / ver Voladoras (fin de semana)-->
         <a
           [routerLink]="rutaVoladoras"
           title="Anunciar o ver Voladoras de sábado tarde y domingo"
@@ -51,7 +51,7 @@
           <span class="ml-2 hidden md:inline">Anunciar voladora</span>
           <span class="ml-1.5 hidden sm:inline md:hidden">Voladoras</span>
         </a>
--->
+
         <!-- Pendientes -->
         <a [routerLink]="sesion.rutaPanel()" class="relative rounded-lg p-2 text-slate-600 transition hover:bg-stone-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#183a28]"
            [attr.aria-label]="sesion.pendientes() ? sesion.pendientes() + ' solicitudes pendientes' : 'Sin solicitudes pendientes'">

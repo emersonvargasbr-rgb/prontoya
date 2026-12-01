@@ -2,26 +2,53 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { SupabaseService } from '../services/supabase.service';
 
-export const roleGuard: CanActivateFn = async (route, state) => {
-  const supabaseService = inject(SupabaseService);
+export const roleGuard: CanActivateFn = async (route) => {
   const router = inject(Router);
-  
-  // Leemos qué rol exige esta ruta específica (lo definiremos en app.routes.ts)
-  const expectedRole = route.data['expectedRole']; 
+  const db = inject(SupabaseService).supabase;
+  const expectedRole = route.data?.['expectedRole'];
 
-  const { data: { user } } = await supabaseService.supabase.auth.getUser();
-  if (!user) return false;
+  let { data: { session } } = await db.auth.getSession();
 
-  const { data: perfil } = await supabaseService.supabase
+  if (!session) {
+    session = await new Promise((resolve) => {
+      let resuelto = false;
+      const finalizar = (s: typeof session) => {
+        if (resuelto) return;
+        resuelto = true;
+        clearTimeout(timer);
+        subscription.unsubscribe();
+        resolve(s);
+      };
+
+      const { data: { subscription } } = db.auth.onAuthStateChange((event, currentSession) => {
+        if (currentSession) {
+          finalizar(currentSession);
+        } else if (event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
+          finalizar(null);
+        }
+      });
+
+      const timer = setTimeout(() => finalizar(null), 2500);
+    });
+  }
+
+  if (!session?.user) {
+    return router.createUrlTree(['/login']);
+  }
+
+  const { data: perfil, error } = await db
     .from('perfiles')
     .select('rol')
-    .eq('id', user.id)
-    .single();
+    .eq('id', session.user.id)
+    .maybeSingle();
 
-  if (perfil && perfil.rol === expectedRole) {
-    return true; // El rol coincide, déjalo pasar
-  } else {
-    router.navigate(['/feed']);
-    return false;
+  if (error || !perfil) {
+    return router.createUrlTree(['/feed']);
   }
+
+  if (!expectedRole || perfil.rol === expectedRole) {
+    return true;
+  }
+
+  return router.createUrlTree(['/feed']);
 };

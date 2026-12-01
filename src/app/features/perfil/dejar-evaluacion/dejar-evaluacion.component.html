@@ -41,7 +41,7 @@
 
       <form (ngSubmit)="enviar()" class="space-y-4">
 
-        <!-- Estrellas -->
+        <!-- Estrellas generales -->
         <section [ngClass]="ui.card" class="p-5 text-center">
           <h2 id="lbl-estrellas" class="text-sm font-bold">¿Cómo fue trabajar con {{ p.nombre_completo }}?</h2>
           <div class="mt-3 flex justify-center gap-1" role="radiogroup" aria-labelledby="lbl-estrellas" (keydown)="teclado($event)" (mouseleave)="hover.set(0)">
@@ -53,6 +53,29 @@
             </button>
           </div>
           <p class="mt-1 h-5 text-sm font-semibold text-slate-700" aria-live="polite">{{ textoEstrellas() }}</p>
+        </section>
+
+        <!-- Indicadores específicos tipo Google Maps / Shopee -->
+        <section [ngClass]="ui.card" class="p-4 space-y-3">
+          <div>
+            <h2 class="text-sm font-bold">Calificación por aspecto</h2>
+            <p class="text-xs text-slate-500">Puntúa del 1 al 5 higiene, puntualidad, calidad y compromiso.</p>
+          </div>
+
+          <div *ngFor="let c of criterios" class="flex flex-col gap-1.5 rounded-xl border border-stone-100 bg-stone-50/70 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="min-w-0">
+              <p class="text-xs font-bold text-slate-800">{{ c.titulo }}</p>
+              <p class="text-[11px] text-slate-500">{{ c.detalle }}</p>
+            </div>
+            <div class="flex items-center gap-1 self-end sm:self-center">
+              <button *ngFor="let pts of estrellasLista" type="button"
+                      (click)="setNotaCriterio(c.clave, pts)"
+                      class="h-7 w-7 rounded-lg text-xs font-bold transition"
+                      [ngClass]="notasCriterios()[c.clave] === pts ? 'bg-teal-700 text-white' : 'bg-white text-slate-600 border border-stone-200 hover:bg-stone-100'">
+                {{ pts }}
+              </button>
+            </div>
+          </div>
         </section>
 
         <!-- Etiquetas -->
@@ -71,7 +94,7 @@
         <section [ngClass]="ui.card" class="p-4">
           <label [ngClass]="ui.etiqueta" for="comentario">Cuéntanos tu experiencia</label>
           <textarea id="comentario" [(ngModel)]="comentario" name="comentario" rows="4" [maxlength]="maxComentario" required
-                    placeholder="Cumplió con los plazos, la calidad fue buena, la comunicación fue clara..." [ngClass]="ui.inputGrande"></textarea>
+                    placeholder="Cumplió con los plazos, la higiene del taller fue buena, la comunicación fue clara..." [ngClass]="ui.inputGrande"></textarea>
           <p class="mt-1 flex justify-between text-[11px]" [ngClass]="comentarioValido || !comentario ? 'text-slate-400' : 'text-amber-700'">
             <span>Mínimo {{ minComentario }} caracteres</span><span>{{ comentario.trim().length }}/{{ maxComentario }}</span>
           </p>

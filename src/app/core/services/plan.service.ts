@@ -6,11 +6,14 @@ import {
   MESES_CICLO,
   PLANES,
   PlanId,
+  maxCompanerosCorteDePlan,
+  planVigente,
   rangoCosmeticos as calcularRango,
 } from '../utils/planes';
 
 const LIMITES_VACIOS: Limites = {
   max_operarios: 1,
+  max_companeros_corte: 1,
   anuncios_activos_max: 4,
   anuncios_vip_mes: 0,
   postulaciones_max: 3,
@@ -48,7 +51,7 @@ const DESCUENTOS_USDT: Record<Ciclo, number> = {
 };
 
 /**
- * Precio base mensual en USDT / USDC (1:1):
+ * Precio base mensual en USDT / USDC (1:1) para suscripciones:
  * - Operarios: 3.99 / mes -> 10.65 trimestral -> 37.35 anual
  * - Tiendas / Oficinas: escalonados
  */
@@ -89,6 +92,8 @@ function resolverTarifaUsdt(planId: string, ciclo: Ciclo): { monto: number; desc
 export class PlanService {
   readonly limites = signal<Limites>(LIMITES_VACIOS);
   readonly cargado = signal(false);
+  readonly rolUsuario = signal<string | null>(null);
+  readonly planActivo = signal<PlanId | null>(null);
   readonly uso = signal<UsoPlan>({
     anunciosActivos: 0,
     vipUsadosMes: 0,
@@ -104,6 +109,13 @@ export class PlanService {
   readonly maxOperarios = computed<number | null>(() => {
     const v = this.limites().max_operarios;
     return v === undefined ? 1 : v;
+  });
+
+  /** Cupo de compañeros extra en cortes manuales (null = ilimitado). */
+  readonly maxCompanerosCorte = computed<number | null>(() => {
+    const desdeLimites = this.limites().max_companeros_corte;
+    if (desdeLimites !== undefined) return desdeLimites;
+    return maxCompanerosCorteDePlan(this.rolUsuario(), this.planActivo());
   });
 
   readonly anunciosActivosMax = computed<number | null>(() => {
@@ -135,6 +147,8 @@ export class PlanService {
   async cargar(): Promise<Limites> {
     const { data: { user } } = await this.db.auth.getUser();
     if (!user) {
+      this.rolUsuario.set(null);
+      this.planActivo.set(null);
       this.limites.set(LIMITES_VACIOS);
       this.uso.set({
         anunciosActivos: 0,
@@ -147,15 +161,60 @@ export class PlanService {
       return LIMITES_VACIOS;
     }
 
-    const { data, error } = await this.db.rpc('limites_de', { pid: user.id });
+    const [rpcRes, perfilRes] = await Promise.all([
+      this.db.rpc('limites_de', { pid: user.id }),
+      this.db
+        .from('perfiles')
+        .select('rol, plan, plan_vigente_hasta')
+        .eq('id', user.id)
+        .maybeSingle(),
+    ]);
+
+    const rol = perfilRes.data?.rol ?? null;
+    const vigente = planVigente(perfilRes.data?.plan, perfilRes.data?.plan_vigente_hasta);
+    this.rolUsuario.set(rol);
+    this.planActivo.set(vigente);
+
+    const cupoPorDefecto = maxCompanerosCorteDePlan(rol, vigente);
     const l: Limites =
-      !error && data && typeof data === 'object'
-        ? { ...LIMITES_VACIOS, ...(data as Limites) }
-        : LIMITES_VACIOS;
+      !rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object'
+        ? {
+            ...LIMITES_VACIOS,
+            max_companeros_corte: cupoPorDefecto,
+            ...(rpcRes.data as Limites),
+          }
+        : {
+            ...LIMITES_VACIOS,
+            max_companeros_corte: cupoPorDefecto,
+          };
 
     this.limites.set(l);
     this.cargado.set(true);
     return l;
+  }
+
+  /** Evalúa si se puede sumar un compañero extra más a un corte manual. */
+  puedeAgregarCompaneroCorte(companerosActuales: number): {
+    ok: boolean;
+    actuales: number;
+    tope: number | null;
+    motivo?: string;
+  } {
+    const tope = this.maxCompanerosCorte();
+    const actuales = Math.max(0, Number(companerosActuales) || 0);
+    if (tope === null) return { ok: true, actuales, tope };
+    if (actuales >= tope) {
+      const esFuncionario = this.rolUsuario() === 'funcionario';
+      return {
+        ok: false,
+        actuales,
+        tope,
+        motivo: esFuncionario
+          ? `Tu plan permite hasta ${tope} compañero(a) extra por corte (${actuales}/${tope}). Mejora a Operario Pro para sumar hasta 5.`
+          : `Tu plan permite hasta ${tope} compañero(s) extra por corte (${actuales}/${tope}). Mejora tu plan para ampliar el cupo.`,
+      };
+    }
+    return { ok: true, actuales, tope };
   }
 
   async cargarUso(userId?: string): Promise<UsoPlan> {

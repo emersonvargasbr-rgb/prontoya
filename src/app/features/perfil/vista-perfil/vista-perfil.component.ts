@@ -6,6 +6,7 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { EstadoVinculo, SocialService } from '../../../core/services/social.service';
 import { ROL_ETIQUETA, ROL_PANEL, TIPO_PUBLICACION, UI, abrirWhatsApp, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { calcularGamificacion, estiloPortada } from '../../../core/utils/gamificacion';
+import { maxCompanerosCorteDePlan, nombreDePlan, planVigente } from '../../../core/utils/planes';
 
 import { GamificacionComponent } from '../../../shared/components/gamificacion/gamificacion.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
@@ -15,13 +16,29 @@ import { IconComponent } from '../../../shared/components/icon.component';
 
 type Seccion = 'resumen' | 'insignias' | 'anuncios' | 'resenas' | 'red';
 
+export interface IndicadorResumen {
+  clave: string;
+  etiqueta: string;
+  promedio: number;
+  pct: number;
+  votos: number;
+}
+
 /** Sólo campos públicos: nunca documento, cnpj, cep ni correo. */
 const CAMPOS_PUBLICOS = `id, nombre_completo, rol, verificado, zona_ubicacion, especialidad_principal, bio_taller, lema,
   color_portada, patron_portada, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, insignias_destacadas, created_at,
   promedio_estrellas, total_evaluaciones, operaciones_cerradas, operaciones_sin_defectos, piezas_totales,
   seguidores_count, conexiones_count, equipo_count, cantidad_maquinas, cantidad_operarios, tipo_tienda,
   estado_laboral, maquinas_maneja, tiene_vehiculo, trabaja_en_casal, busca_alojamiento, alojamiento_propio,
-  modalidad_trabajo, visibilidad_whatsapp`;
+  modalidad_trabajo, visibilidad_whatsapp, plan, plan_vigente_hasta, codigo_invitacion`;
+
+const INDICADORES_BASE: { clave: string; etiqueta: string }[] = [
+  { clave: 'puntualidad', etiqueta: 'Puntualidad' },
+  { clave: 'higiene', etiqueta: 'Higiene y orden' },
+  { clave: 'calidad', etiqueta: 'Calidad y acabado' },
+  { clave: 'compromiso', etiqueta: 'Compromiso' },
+  { clave: 'comunicacion', etiqueta: 'Comunicación' },
+];
 
 @Component({
   selector: 'app-vista-perfil',
@@ -35,6 +52,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   readonly tipos = TIPO_PUBLICACION;
   readonly moneda = moneda;
   readonly estiloPortada = estiloPortada;
+  readonly nombreDePlan = nombreDePlan;
 
   private sub?: Subscription;
   private _yoId = signal<string>('');
@@ -56,6 +74,8 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   conexiones = signal<any[]>([]);
   telefono = signal<string | null>(null);
   puedoEvaluar = signal(false);
+  copiadoCodigo = signal(false);
+  copiadoInvitacion = signal(false);
 
   siguiendo = signal(false);
   vinculo = signal<{ estado: EstadoVinculo; id?: string }>({ estado: 'ninguno' });
@@ -63,6 +83,31 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
 
   esMio = computed(() => !!this.yoId && this.yoId === this.perfilId);
   g = computed(() => (this.perfil() ? calcularGamificacion(this.perfil()) : null));
+
+  codigoJugador = computed<string>(() => {
+    const p = this.perfil();
+    if (!p) return '';
+    if (p.codigo_invitacion) return String(p.codigo_invitacion).toUpperCase();
+    const limpio = String(p.id ?? '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+    return `PRT-${limpio.slice(0, 6).padEnd(6, 'X')}`;
+  });
+
+  cupoCorteTexto = computed<string>(() => {
+    const p = this.perfil();
+    if (!p) return '1 compañero';
+    const vigente = planVigente(p.plan, p.plan_vigente_hasta);
+    const max = maxCompanerosCorteDePlan(p.rol, vigente);
+    if (max === null) return 'Ilimitados compañeros (R$)';
+    if (p.rol === 'funcionario' && max === 1) return 'Hasta 1 compañero (casal · R$)';
+    return `Hasta ${max} compañeros (R$)`;
+  });
+
+  mensajeInvitacion = computed<string>(() => {
+    const p = this.perfil();
+    const nombre = p?.nombre_completo ?? 'un compañero';
+    const codigo = this.codigoJugador();
+    return `¡Hola! Soy ${nombre} y registramos nuestros cortes y pagos en R$ en la plataforma. Crea tu cuenta y pásame tu Código de Jugador / ID para sumarte a la división del corte (mi ID es ${codigo}).`;
+  });
 
   /** Hasta 3 insignias a la vista: las elegidas por el dueño, o las de más valor si no eligió. */
   destacadas = computed(() => {
@@ -72,6 +117,41 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     const elegidas = (this.perfil()?.insignias_destacadas ?? []) as string[];
     const sel = ganadas.filter(l => elegidas.includes(l.id));
     return (sel.length ? sel : [...ganadas].sort((a, b) => b.xp - a.xp)).slice(0, 3);
+  });
+
+  /** Indicadores tipo Google Maps / Shopee extraídos de etiquetas `clave:1..5`. */
+  indicadores = computed<IndicadorResumen[]>(() => {
+    const lista = this.resenas();
+    return INDICADORES_BASE.map(ind => {
+      const valores: number[] = [];
+      for (const r of lista) {
+        const tags: string[] = Array.isArray(r.etiquetas) ? r.etiquetas : [];
+        for (const t of tags) {
+          const match = String(t).toLowerCase().match(new RegExp(`^${ind.clave}:([1-5])$`));
+          if (match) valores.push(Number(match[1]));
+        }
+      }
+      if (!valores.length) {
+        const baseEstrellas = Number(this.perfil()?.promedio_estrellas) || 0;
+        const promBase = baseEstrellas > 0 ? Number(baseEstrellas.toFixed(1)) : 0;
+        return {
+          clave: ind.clave,
+          etiqueta: ind.etiqueta,
+          promedio: promBase,
+          pct: Math.round((promBase / 5) * 100),
+          votos: 0,
+        };
+      }
+      const suma = valores.reduce((acc, n) => acc + n, 0);
+      const prom = Number((suma / valores.length).toFixed(1));
+      return {
+        clave: ind.clave,
+        etiqueta: ind.etiqueta,
+        promedio: prom,
+        pct: Math.round((prom / 5) * 100),
+        votos: valores.length,
+      };
+    });
   });
 
   /** Distribución de estrellas para el resumen de reseñas. */
@@ -98,6 +178,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     const f: { etq: string; val: string }[] = [];
     if (p.especialidad_principal) f.push({ etq: 'Especialidad', val: p.especialidad_principal });
     if (p.zona_ubicacion) f.push({ etq: 'Zona', val: p.zona_ubicacion });
+    f.push({ etq: 'División de cortes (R$)', val: this.cupoCorteTexto() });
     if (p.rol === 'tienda' && p.tipo_tienda) f.push({ etq: 'Tipo de tienda', val: p.tipo_tienda === 'ferinha' ? 'Feirinha' : 'Firma' });
     if (p.rol === 'oficina') {
       if (p.cantidad_maquinas) f.push({ etq: 'Máquinas', val: String(p.cantidad_maquinas) });
@@ -131,10 +212,53 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
 
   private get db() { return this.supabaseService.supabase; }
 
+  etiquetasVisibles(etiquetas: string[] | null | undefined): string[] {
+    if (!Array.isArray(etiquetas)) return [];
+    return etiquetas.filter(e => !/^(puntualidad|higiene|calidad|compromiso|comunicacion):[1-5]$/i.test(String(e)));
+  }
+
+  indicadoresDeResena(etiquetas: string[] | null | undefined): { label: string; nota: string }[] {
+    if (!Array.isArray(etiquetas)) return [];
+    const mapa: Record<string, string> = {
+      puntualidad: 'Puntualidad',
+      higiene: 'Higiene',
+      calidad: 'Calidad',
+      compromiso: 'Compromiso',
+      comunicacion: 'Comunicación',
+    };
+    const out: { label: string; nota: string }[] = [];
+    for (const tag of etiquetas) {
+      const m = String(tag).toLowerCase().match(/^(puntualidad|higiene|calidad|compromiso|comunicacion):([1-5])$/);
+      if (m) out.push({ label: mapa[m[1]] ?? m[1], nota: `${m[2]}/5` });
+    }
+    return out;
+  }
+
+  async copiarCodigo() {
+    try {
+      await navigator.clipboard.writeText(this.codigoJugador());
+      this.copiadoCodigo.set(true);
+      this.notificar('Código de jugador copiado.');
+      setTimeout(() => this.copiadoCodigo.set(false), 1800);
+    } catch {
+      this.notificar('No se pudo copiar el código.', 'error');
+    }
+  }
+
+  async copiarInvitacion() {
+    try {
+      await navigator.clipboard.writeText(this.mensajeInvitacion());
+      this.copiadoInvitacion.set(true);
+      this.notificar('Mensaje de invitación copiado.');
+      setTimeout(() => this.copiadoInvitacion.set(false), 1800);
+    } catch {
+      this.notificar('No se pudo copiar la invitación.', 'error');
+    }
+  }
+
   async ngOnInit() {
     const { data: { user } } = await this.db.auth.getUser();
     this.yoId = user?.id ?? '';
-    // reacciona si navegas de un perfil a otro sin recrear el componente
     this.sub = this.route.paramMap.subscribe(p => this.cargar(p.get('id') ?? ''));
   }
 

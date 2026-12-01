@@ -11,6 +11,20 @@ import { IconComponent } from '../../../shared/components/icon.component';
 
 const TEXTOS_ESTRELLAS = ['', 'Muy malo', 'Malo', 'Regular', 'Bueno', 'Excelente'];
 
+export interface CriterioEvaluacion {
+  clave: 'puntualidad' | 'higiene' | 'calidad' | 'compromiso' | 'comunicacion';
+  titulo: string;
+  detalle: string;
+}
+
+const CRITERIOS_TRABAJO: CriterioEvaluacion[] = [
+  { clave: 'puntualidad', titulo: 'Puntualidad', detalle: 'Entrega y llegada en los tiempos acordados' },
+  { clave: 'higiene', titulo: 'Higiene y orden', detalle: 'Limpieza, cuidado de insumos y espacio de trabajo' },
+  { clave: 'calidad', titulo: 'Calidad y acabado', detalle: 'Terminación de piezas, costura o material entregado' },
+  { clave: 'compromiso', titulo: 'Compromiso y esfuerzo', detalle: 'Responsabilidad con el lote o acuerdo pactado' },
+  { clave: 'comunicacion', titulo: 'Comunicación', detalle: 'Claridad en instrucciones, avances y pagos' },
+];
+
 @Component({
   selector: 'app-dejar-evaluacion',
   standalone: true,
@@ -21,6 +35,7 @@ export class DejarEvaluacionComponent implements OnInit {
   readonly ui = UI;
   readonly roles = ROL_ETIQUETA;
   readonly estrellasLista = [1, 2, 3, 4, 5];
+  readonly criterios = CRITERIOS_TRABAJO;
   readonly minComentario = 10;
   readonly maxComentario = 400;
   readonly maxEtiquetas = 4;
@@ -40,6 +55,13 @@ export class DejarEvaluacionComponent implements OnInit {
 
   estrellas = signal(5);
   hover = signal(0);
+  notasCriterios = signal<Record<string, number>>({
+    puntualidad: 5,
+    higiene: 5,
+    calidad: 5,
+    compromiso: 5,
+    comunicacion: 5,
+  });
   etiquetas = signal<string[]>([]);
   comentario = '';
 
@@ -76,7 +98,6 @@ export class DejarEvaluacionComponent implements OnInit {
       this.evaluado.set(perfil.data);
       this.miRol = yo.data?.rol ?? '';
 
-      // sólo se califica a quien tuviste un trato real (lo valida también la base de datos)
       if (permiso.data !== true && !previa.data) {
         this.error.set('Sólo puedes calificar a personas con las que tuviste un trabajo, una postulación aceptada o un equipo en común.');
         return;
@@ -85,8 +106,21 @@ export class DejarEvaluacionComponent implements OnInit {
       if (previa.data) {
         this.evaluacionId.set(previa.data.id);
         this.estrellas.set(previa.data.estrellas);
-        this.etiquetas.set(previa.data.etiquetas ?? []);
         this.comentario = previa.data.comentario ?? '';
+
+        const prevTags: string[] = Array.isArray(previa.data.etiquetas) ? previa.data.etiquetas : [];
+        const notasActuales = { ...this.notasCriterios() };
+        const tagsLimpias: string[] = [];
+        for (const tag of prevTags) {
+          const m = String(tag).toLowerCase().match(/^(puntualidad|higiene|calidad|compromiso|comunicacion):([1-5])$/);
+          if (m) {
+            notasActuales[m[1]] = Number(m[2]);
+          } else {
+            tagsLimpias.push(tag);
+          }
+        }
+        this.notasCriterios.set(notasActuales);
+        this.etiquetas.set(tagsLimpias);
       }
     } catch (e) {
       console.error(e);
@@ -97,6 +131,10 @@ export class DejarEvaluacionComponent implements OnInit {
   }
 
   elegirEstrellas(n: number) { this.estrellas.set(n); }
+
+  setNotaCriterio(clave: string, nota: number) {
+    this.notasCriterios.update(curr => ({ ...curr, [clave]: nota }));
+  }
 
   /** Permite elegir con las flechas del teclado (accesibilidad). */
   teclado(ev: KeyboardEvent) {
@@ -123,9 +161,16 @@ export class DejarEvaluacionComponent implements OnInit {
     }
     this.enviando.set(true);
     try {
-      const datos = { estrellas: this.estrellas(), comentario: this.comentario.trim(), etiquetas: this.etiquetas() };
+      const notas = this.notasCriterios();
+      const etiquetasCriterios = Object.entries(notas).map(([clave, val]) => `${clave}:${val}`);
+      const etiquetasFinales = [...this.etiquetas(), ...etiquetasCriterios];
 
-      // El promedio y el total del evaluado los recalcula un trigger en el servidor.
+      const datos = {
+        estrellas: this.estrellas(),
+        comentario: this.comentario.trim(),
+        etiquetas: etiquetasFinales,
+      };
+
       const { error } = this.evaluacionId()
         ? await this.db.from('evaluaciones').update(datos).eq('id', this.evaluacionId()!)
         : await this.db.from('evaluaciones').insert([{ evaluador_id: this.usuarioActualId, evaluado_id: this.evaluadoId, ...datos }]);

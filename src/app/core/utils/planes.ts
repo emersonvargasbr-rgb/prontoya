@@ -2,14 +2,14 @@ import { Rol } from './gamificacion';
 
 /**
  * Catálogo de planes SEPARADO por tipo de cuenta.
- * Enfocado en planes trimestrales (3 meses) y anuales (12 meses) con precios accesibles.
- *
- * AUTORIDAD: los precios y los límites reales viven en la tabla `planes` y se hacen cumplir en backend.
+ * - Suscripciones: modeladas en USDT / USDC (la autoridad final es la tabla `planes` y RPCs en backend).
+ * - Cortes manuales y divisiones entre compañeros: se liquidan en reales (BRL / R$), con cupo de compañeros extra por rol y plan.
  */
 export type PlanId = 'basico' | 'pro' | 'gold' | 'operario_pro';
 export type Ciclo = 'mensual' | 'trimestral' | 'anual';
 export type Grupo = 'empresa' | 'operario';
 export type MonedaStable = 'USDT' | 'USDC';
+export type MonedaCorte = 'BRL';
 
 export interface Beneficio {
   txt: string;
@@ -19,6 +19,8 @@ export interface Beneficio {
 
 export interface Limites {
   max_operarios?: number | null;
+  /** Máximo de compañeros extra que se pueden sumar a un corte manual (null = ilimitado). */
+  max_companeros_corte?: number | null;
   anuncios_activos_max?: number | null;
   anuncios_vip_mes?: number | null;
   postulaciones_max?: number | null;
@@ -45,6 +47,7 @@ export interface Plan {
 }
 
 export interface FuentePlanPerfil {
+  rol?: Rol | string | null;
   plan?: string | null;
   plan_vigente_hasta?: string | null;
 }
@@ -97,6 +100,23 @@ export const calcularPrecioCiclo = (mensualCentavos: number, ciclo: Ciclo): numb
   return Math.round(mensualCentavos * meses * (1 - desc));
 };
 
+/**
+ * Cupo de compañeros extra en cortes manuales (sin contar al titular):
+ * - Funcionario (operario): 1 en plan gratis/básico (casal/dúo), 5 en pago/pro.
+ * - Tienda / Oficina (empresa): 5 en gratis/básico, 15 en pro, ilimitado (null) en gold.
+ */
+export const maxCompanerosCorteDePlan = (
+  rol: string | null | undefined,
+  planId: PlanId | null | undefined
+): number | null => {
+  if (rol === 'funcionario') {
+    return planId === 'operario_pro' ? 5 : 1;
+  }
+  if (planId === 'gold') return null;
+  if (planId === 'pro') return 15;
+  return 5;
+};
+
 export const PLANES: Plan[] = [
   {
     id: 'basico',
@@ -108,6 +128,7 @@ export const PLANES: Plan[] = [
     resumen: 'Ideal para empezar por 3 o 12 meses con costo accesible para tu oficina o tienda.',
     limites: {
       max_operarios: 3,
+      max_companeros_corte: 5,
       anuncios_activos_max: 4,
       anuncios_vip_mes: 0,
       ofertas_corte_max: 3,
@@ -120,6 +141,7 @@ export const PLANES: Plan[] = [
       { txt: 'Perfil verificado para tu oficina o tienda' },
       { txt: 'Hasta 4 anuncios activos simultáneos' },
       { txt: 'Hasta 3 operarios en tu equipo' },
+      { txt: 'Hasta 5 compañeros por corte manual (en R$)' },
       { txt: 'Hasta 3 ofertas de corte activas' },
     ],
     apariencia: ['Fondo de color sólido para tu portada'],
@@ -135,6 +157,7 @@ export const PLANES: Plan[] = [
     resumen: 'Para talleres y tiendas con movimiento continuo en planes de 3 o 12 meses.',
     limites: {
       max_operarios: 12,
+      max_companeros_corte: 15,
       anuncios_activos_max: null,
       anuncios_vip_mes: 8,
       ofertas_corte_max: 15,
@@ -148,6 +171,7 @@ export const PLANES: Plan[] = [
       { txt: 'Anuncios activos en el feed' },
       { txt: '8 anuncios destacados al mes' },
       { txt: 'Hasta 12 operarios en tu equipo' },
+      { txt: 'Hasta 15 compañeros por corte manual (en R$)' },
       { txt: 'Control de cortes, piezas y liquidación' },
     ],
     apariencia: ['Patrones vectoriales para la portada', 'Iconos y avatares SVG'],
@@ -162,6 +186,7 @@ export const PLANES: Plan[] = [
     resumen: 'Mayor alcance y prioridad por trimestre o año a medida que sumamos funciones.',
     limites: {
       max_operarios: null,
+      max_companeros_corte: null,
       anuncios_activos_max: null,
       anuncios_vip_mes: null,
       ofertas_corte_max: null,
@@ -173,6 +198,7 @@ export const PLANES: Plan[] = [
     beneficios: [
       { txt: 'Todo lo del Taller Pro' },
       { txt: 'Sin límite de operarios ni anuncios activos' },
+      { txt: 'Compañeros ilimitados por corte manual (en R$)' },
       { txt: 'Destacados prioritarios' },
       { txt: 'Nuevas herramientas a medida que se habiliten', proximamente: true },
     ],
@@ -189,6 +215,7 @@ export const PLANES: Plan[] = [
     resumen: 'Planes trimestrales y anuales económicos para operarios que recién empiezan.',
     limites: {
       max_operarios: 0,
+      max_companeros_corte: 5,
       anuncios_activos_max: 6,
       anuncios_vip_mes: 0,
       postulaciones_max: 15,
@@ -201,7 +228,7 @@ export const PLANES: Plan[] = [
       { txt: 'Perfil verificado ante oficinas y tiendas' },
       { txt: 'Hasta 6 anuncios activos de disponibilidad' },
       { txt: 'Hasta 15 postulaciones activas' },
-      { txt: 'Registro de cortes manuales y trabajos por tu cuenta en USDT/USDC' },
+      { txt: 'Hasta 5 compañeros por corte manual (división en R$)' },
       { txt: 'Historial simple de tus pagos y vales' },
     ],
     apariencia: ['Iconos SVG y colores personalizados'],
@@ -214,11 +241,13 @@ export const INCLUYE_GRATIS: Record<Grupo, string[]> = {
     'Hasta 3 anuncios activos',
     'Hasta 3 ofertas de corte activas',
     '1 operario en tu equipo',
+    'Hasta 5 compañeros por corte manual (en R$)',
     'Fondo de color básico para tu portada',
   ],
   operario: [
     'Hasta 3 anuncios activos',
     'Hasta 3 postulaciones activas',
+    'Hasta 1 compañero extra por corte (modo pareja / casal en R$)',
     'Postularte y recibir trabajos asignados',
     'Historial básico de tus trabajos',
   ],
@@ -257,6 +286,16 @@ export const formatoPrecio = (
       maximumFractionDigits: digitos,
     }) + ` ${moneda}`
   );
+};
+
+/** Formatea montos de cortes y divisiones en reales brasileños (R$). */
+export const formatoBrl = (valor: number, decimales: number = 2): string => {
+  const digitos = Math.min(2, Math.max(2, Math.trunc(decimales)));
+  const monto = redondearDecimales(Number(valor) || 0, digitos);
+  return `R$ ${monto.toLocaleString('pt-BR', {
+    minimumFractionDigits: digitos,
+    maximumFractionDigits: digitos,
+  })}`;
 };
 
 /** Cuánto se ahorra pagando el ciclo frente a meses sueltos. */
