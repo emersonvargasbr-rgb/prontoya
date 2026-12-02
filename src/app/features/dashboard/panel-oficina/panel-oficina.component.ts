@@ -5,16 +5,26 @@ import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
-import { OPERACIONES, UI, abrirWhatsApp, claseEstado, mensajeAmigable, uno } from '../../../core/utils/helpers';
+import { RedService, TipoLista } from '../../../core/services/red.service';
+import { OPERACIONES, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
+import { fechaCorta, serieMensual, ultimoMes, variacion } from '../../../core/utils/series';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
+import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { SolicitudesVinculoComponent } from '../../../shared/components/solicitudes-vinculo.component';
+import {
+  AccionRapida, ItemActividad, PanelInicioComponent, TileResumen,
+} from '../../../shared/components/panel-inicio.component';
+import { RedPersonasComponent } from '../../../shared/components/red-personas.component';
+import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
 import { ControlLiquidacionCarritoComponent } from '../../../shared/control-liquidacion-carrito.component';
 import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
 
-
-type Seccion = 'produccion' | 'solicitudes' | 'equipo' | 'anuncios' | 'historial' | 'finanzas';
+type Seccion =
+  | 'inicio' | 'produccion' | 'solicitudes' | 'equipo' | 'red'
+  | 'anuncios' | 'historial' | 'finanzas' | 'cortes';
 
 const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verificado, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco';
 
@@ -27,7 +37,12 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     RouterModule,
     IconComponent,
     AvatarComponent,
+    TabsComponent,
+    ToastComponent,
     SolicitudesVinculoComponent,
+    PanelInicioComponent,
+    RedPersonasComponent,
+    ListaPersonasComponent,
     ControlLiquidacionCarritoComponent,
     CortesManualesComponent,
   ],
@@ -36,21 +51,24 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
 export class PanelOficinaComponent implements OnInit {
   readonly ui = UI;
   readonly claseEstado = claseEstado;
+  readonly moneda = moneda;
   usuarioId = '';
   readonly operaciones = OPERACIONES;
 
   // ---------------------------------------------------------------- estado UI
   cargando = signal(true);
-  seccion = signal<Seccion>('produccion');
-  aviso = signal<{ texto: string; tipo: 'ok' | 'error' } | null>(null);
+  seccion = signal<Seccion>('inicio');
+  aviso = signal<Aviso | null>(null);
   loteAbierto = signal<string | null>(null);
   loteConFormulario = signal<string | null>(null);
+  listaTipo = signal<TipoLista | null>(null);
 
   // --------------------------------------------------------------------- datos
   perfil = signal<any>(null);
   suscripcionActiva = signal<any>(null);
   planesCatalogo = signal<Record<string, string>>({});
   stats = signal({ seguidores: 0, siguiendo: 0 });
+  conexionesTotal = signal(0);
   lotes = signal<any[]>([]);              // todas las postulaciones donde participo
   asignaciones = signal<any[]>([]);       // sub-cortes y cortes a operarios
   equipo = signal<any[]>([]);
@@ -63,6 +81,8 @@ export class PanelOficinaComponent implements OnInit {
   private borradores: Record<string, { piezas: number; motivo: string }> = {};
 
   // ------------------------------------------------------------- derivados
+  statsRed = computed(() => ({ ...this.stats(), conexiones: this.conexionesTotal() }));
+
   totalGanadoPlataforma = computed(() =>
     this.historial().reduce((t, h) => t + Number(h.monto_total || 0), 0)
   );
@@ -86,15 +106,14 @@ export class PanelOficinaComponent implements OnInit {
     const vence = subVigente ? sub.expira_el : (planPerfil ? p?.plan_vigente_hasta : null);
     const estado = esPago ? (sub?.estado || 'Activa') : 'Gratis';
 
-    return {
-      planId,
-      nombrePlan,
-      inicio,
-      vence,
-      estado,
-      esPago,
-    };
+    return { planId, nombrePlan, inicio, vence, estado, esPago };
   });
+
+  resumenPlan = computed(() => ({
+    nombre: this.infoPlan().nombrePlan,
+    pago: this.infoPlan().esPago,
+    vence: this.infoPlan().vence,
+  }));
 
   /** Lo que la oficina está produciendo ahora (excluye vacantes de empleo). */
   produccion = computed(() =>
@@ -137,9 +156,53 @@ export class PanelOficinaComponent implements OnInit {
 
   equipoActivo = computed(() => this.equipo().filter(e => e.estado === 'Activo'));
 
+  // ---- datos para la pantalla de inicio
+  serieDinero = computed(() =>
+    serieMensual(this.historial(), h => h.fecha_cierre, h => Number(h.monto_total || 0))
+  );
+  variacionDinero = computed(() => variacion(this.serieDinero()));
+
+  tiles = computed<TileResumen[]>(() => [
+    { etq: 'Cobrado este mes', valor: moneda(ultimoMes(this.serieDinero())), icono: 'coin', delta: this.variacionDinero() },
+    { etq: 'En producción', valor: String(this.produccion().length), icono: 'layers', evento: 'produccion' },
+    { etq: 'Solicitudes', valor: String(this.pendientes()), icono: 'inbox', evento: 'solicitudes' },
+    { etq: 'Equipo activo', valor: String(this.equipoActivo().length), icono: 'users', evento: 'equipo' },
+  ]);
+
+  acciones = computed<AccionRapida[]>(() => [
+    { icono: 'plus', txt: 'Anuncio', ruta: ['/crear-publicacion'], destacada: true },
+    { icono: 'layers', txt: 'Producción', evento: 'produccion', badge: this.produccion().length },
+    { icono: 'inbox', txt: 'Solicitudes', evento: 'solicitudes', badge: this.pendientes() },
+    { icono: 'users', txt: 'Mi red', evento: 'red' },
+    { icono: 'coin', txt: 'Finanzas', evento: 'finanzas' },
+  ]);
+
+  actividad = computed<ItemActividad[]>(() =>
+    this.historial().slice(0, 5).map(h => ({
+      icono: 'check',
+      titulo: h.descripcion_corte || 'Lote cerrado',
+      sub: `${h.tienda?.nombre_completo ?? ''} · ${fechaCorta(h.fecha_cierre)}`,
+      monto: moneda(h.monto_total),
+      tono: 'pos' as const,
+    }))
+  );
+
+  tabs = computed<TabItem[]>(() => [
+    { id: 'inicio',      txt: 'Inicio',          icono: 'user' },
+    { id: 'produccion',  txt: 'Producción',      icono: 'layers',    n: this.produccion().length },
+    { id: 'solicitudes', txt: 'Solicitudes',     icono: 'inbox',     n: this.pendientes(), alerta: true },
+    { id: 'equipo',      txt: 'Equipo',          icono: 'users',     n: this.equipoActivo().length },
+    { id: 'red',         txt: 'Red',             icono: 'user-plus', n: this.conexionesTotal() },
+    { id: 'anuncios',    txt: 'Anuncios',        icono: 'megaphone', n: this.misPublicaciones().length },
+    { id: 'historial',   txt: 'Historial',       icono: 'archive',   n: this.historial().length },
+    { id: 'finanzas',    txt: 'Finanzas',        icono: 'coin' },
+    { id: 'cortes',      txt: 'Cortes manuales', icono: 'scissors' },
+  ]);
+
   constructor(
     private supabaseService: SupabaseService,
     private social: SocialService,
+    private red: RedService,
     private router: Router,
     readonly plan: PlanService,
   ) {}
@@ -158,7 +221,7 @@ export class PanelOficinaComponent implements OnInit {
     this.cargando.set(true);
     const id = this.usuarioId;
     try {
-      const [perf, pubs, lotes, hist, emp, asig, stats, sus, pls] = await Promise.all([
+      const [perf, pubs, lotes, hist, emp, asig, stats, sus, pls, nConexiones] = await Promise.all([
         this.db.from('perfiles').select('*').eq('id', id).single(),
         this.db.from('publicaciones').select('*').eq('creador_id', id).order('created_at', { ascending: false }),
         this.db
@@ -198,6 +261,7 @@ export class PanelOficinaComponent implements OnInit {
           .limit(1)
           .maybeSingle(),
         this.db.from('planes').select('id, nombre'),
+        this.red.contarConexiones(id).catch(() => 0),
       ]);
 
       [perf, pubs, lotes, hist, emp, asig, sus, pls].forEach(
@@ -218,6 +282,7 @@ export class PanelOficinaComponent implements OnInit {
       this.equipo.set((emp.data ?? []).map((e: any) => ({ ...e, funcionario: uno(e.funcionario) })));
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, funcionario: uno(a.funcionario) })));
       this.stats.set(stats);
+      this.conexionesTotal.set(nConexiones);
       await this.plan.cargarUso(id);
 
       this.lotes.set(
@@ -520,5 +585,5 @@ export class PanelOficinaComponent implements OnInit {
     }
   }
 
-  irA(seccion: Seccion) { this.seccion.set(seccion); }
+  irA(seccion: string) { this.seccion.set(seccion as Seccion); }
 }

@@ -1,0 +1,140 @@
+import { Injectable } from '@angular/core';
+import { SupabaseService } from './supabase.service';
+import { uno } from '../utils/helpers';
+
+/** Una persona en una lista (seguidor, seguido, conexión o integrante del equipo). */
+export interface PersonaRed {
+  id: string;
+  nombre_completo: string;
+  rol: string;
+  zona_ubicacion: string | null;
+  verificado: boolean;
+  promedio_estrellas: number | null;
+  avatar_svg_id: string | null;
+  avatar_icono: string | null;
+  avatar_color: string | null;
+  avatar_marco: string | null;
+  /** desde cuándo (seguimiento, conexión o ingreso al equipo) */
+  desde?: string | null;
+}
+
+export type TipoLista = 'seguidores' | 'siguiendo' | 'conexiones';
+
+const CAMPOS =
+  'id, nombre_completo, rol, zona_ubicacion, verificado, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco';
+
+/**
+ * - Listas de personas del perfil: quién me sigue, a quién sigo, mis conexiones y mi equipo.
+ * - Sólo lee datos; las acciones sociales (seguir, conectar) siguen en SocialService.
+ */
+@Injectable({ providedIn: 'root' })
+export class RedService {
+  constructor(private supabaseService: SupabaseService) {}
+
+  private get db() {
+    return this.supabaseService.supabase;
+  }
+
+  private normalizar(p: any, desde?: string | null): PersonaRed | null {
+    const x = uno(p) as any;
+    return x?.id ? { ...x, desde: desde ?? null } : null;
+  }
+
+  async contarConexiones(perfilId: string): Promise<number> {
+    const { count, error } = await this.db
+      .from('vinculos')
+      .select('id', { count: 'exact', head: true })
+      .eq('estado', 'Aceptado')
+      .or(`solicitante_id.eq.${perfilId},destinatario_id.eq.${perfilId}`);
+    if (error) throw error;
+    return count ?? 0;
+  }
+
+  async seguidores(perfilId: string, limite = 300): Promise<PersonaRed[]> {
+    const { data, error } = await this.db
+      .from('seguidores')
+      .select(`created_at, perfil:seguidor_id (${CAMPOS})`)
+      .eq('seguido_id', perfilId)
+      .order('created_at', { ascending: false })
+      .limit(limite);
+    if (error) throw error;
+    return (data ?? [])
+      .map((r: any) => this.normalizar(r.perfil, r.created_at))
+      .filter((p): p is PersonaRed => !!p);
+  }
+
+  async siguiendo(perfilId: string, limite = 300): Promise<PersonaRed[]> {
+    const { data, error } = await this.db
+      .from('seguidores')
+      .select(`created_at, perfil:seguido_id (${CAMPOS})`)
+      .eq('seguidor_id', perfilId)
+      .order('created_at', { ascending: false })
+      .limit(limite);
+    if (error) throw error;
+    return (data ?? [])
+      .map((r: any) => this.normalizar(r.perfil, r.created_at))
+      .filter((p): p is PersonaRed => !!p);
+  }
+
+  /** Conexiones aceptadas: siempre devuelve "la otra persona". */
+  async conexiones(perfilId: string, limite = 300): Promise<PersonaRed[]> {
+    const { data, error } = await this.db
+      .from('vinculos')
+      .select(`created_at, solicitante:solicitante_id (${CAMPOS}), destinatario:destinatario_id (${CAMPOS})`)
+      .eq('estado', 'Aceptado')
+      .or(`solicitante_id.eq.${perfilId},destinatario_id.eq.${perfilId}`)
+      .order('created_at', { ascending: false })
+      .limit(limite);
+    if (error) throw error;
+    return (data ?? [])
+      .map((r: any) => {
+        const s = uno(r.solicitante) as any;
+        const d = uno(r.destinatario) as any;
+        return this.normalizar(s?.id === perfilId ? d : s, r.created_at);
+      })
+      .filter((p): p is PersonaRed => !!p);
+  }
+
+  /**
+   * - Equipo contratado:
+   *  - tienda y oficina: sus operarios activos
+   *  - funcionario: los talleres y tiendas para los que trabaja
+   */
+  async equipo(perfilId: string, rol: string): Promise<PersonaRed[]> {
+    const empleador = rol !== 'funcionario';
+    const { data, error } = await this.db
+      .from('empleados')
+      .select(`fecha_ingreso, perfil:${empleador ? 'funcionario_id' : 'empleador_id'} (${CAMPOS})`)
+      .eq(empleador ? 'empleador_id' : 'funcionario_id', perfilId)
+      .eq('estado', 'Activo')
+      .order('fecha_ingreso', { ascending: false });
+    if (error) throw error;
+    return (data ?? [])
+      .map((r: any) => this.normalizar(r.perfil, r.fecha_ingreso))
+      .filter((p): p is PersonaRed => !!p);
+  }
+
+  /** Suma a alguien al equipo (o lo reactiva si ya estuvo). Los límites del plan los valida el servidor. */
+  async sumarAlEquipo(empleadorId: string, funcionarioId: string): Promise<void> {
+    const { data: previo, error: e1 } = await this.db
+      .from('empleados')
+      .select('id, estado')
+      .eq('empleador_id', empleadorId)
+      .eq('funcionario_id', funcionarioId)
+      .maybeSingle();
+    if (e1) throw e1;
+
+    if (!previo) {
+      const { error } = await this.db
+        .from('empleados')
+        .insert({ empleador_id: empleadorId, funcionario_id: funcionarioId, estado: 'Activo' });
+      if (error) throw error;
+    } else if (previo.estado !== 'Activo') {
+      const { error } = await this.db
+        .from('empleados')
+        .update({ estado: 'Activo', fecha_salida: null, fecha_ingreso: new Date().toISOString() })
+        .eq('id', previo.id);
+      if (error) throw error;
+    }
+  }
+}

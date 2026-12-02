@@ -4,19 +4,27 @@ import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
+import { RedService, TipoLista } from '../../../core/services/red.service';
 import { UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
+import { fechaCorta, serieMensual, ultimoMes, variacion } from '../../../core/utils/series';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { SolicitudesVinculoComponent } from '../../../shared/components/solicitudes-vinculo.component';
+import {
+  AccionRapida, ItemActividad, PanelInicioComponent, TileResumen,
+} from '../../../shared/components/panel-inicio.component';
+import { RedPersonasComponent } from '../../../shared/components/red-personas.component';
+import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
 
 import { ControlValesComponent } from '../../../shared/control-vales.component';
 import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
 
-
-type Seccion = 'resumen' | 'trabajos' | 'postulaciones' | 'anuncios' | 'insignias' | 'resenas' | 'finanzas';
+type Seccion =
+  | 'inicio' | 'trabajos' | 'postulaciones' | 'red' | 'anuncios'
+  | 'finanzas' | 'cortes' | 'insignias' | 'resenas';
 
 export interface Insignia {
   id: string; nombre: string; descripcion: string; icono: string; desbloqueada: boolean;
@@ -47,6 +55,9 @@ const NIVELES = [
     TabsComponent,
     ToastComponent,
     SolicitudesVinculoComponent,
+    PanelInicioComponent,
+    RedPersonasComponent,
+    ListaPersonasComponent,
     CortesManualesComponent,
     ControlValesComponent,
   ],
@@ -60,12 +71,14 @@ export class PanelFuncionarioComponent implements OnInit {
 
   totalCortesManuales = signal(0);
   cargando = signal(true);
-  seccion = signal<Seccion>('resumen');
+  seccion = signal<Seccion>('inicio');
   aviso = signal<Aviso | null>(null);
+  listaTipo = signal<TipoLista | null>(null);
 
   perfil = signal<any>(null);
   suscripcionActiva = signal<SuscripcionActiva | null>(null);
   stats = signal({ seguidores: 0, siguiendo: 0 });
+  conexionesTotal = signal(0);
   asignaciones = signal<any[]>([]);
   postulaciones = signal<any[]>([]);
   misPublicaciones = signal<any[]>([]);
@@ -73,6 +86,8 @@ export class PanelFuncionarioComponent implements OnInit {
   evaluaciones = signal<any[]>([]);
 
   // --------------------------------------------------------------- derivados
+  statsRed = computed(() => ({ ...this.stats(), conexiones: this.conexionesTotal() }));
+
   trabajosActivos = computed(() => this.asignaciones().filter(a => a.estado !== 'Cerrado'));
   trabajosCerrados = computed(() => this.asignaciones().filter(a => a.estado === 'Cerrado'));
 
@@ -103,6 +118,47 @@ export class PanelFuncionarioComponent implements OnInit {
     const id = this.planIdEfectivo();
     return id === 'free' ? 'Plan Gratis' : nombreDePlan(id);
   });
+
+  resumenPlan = computed(() => ({
+    nombre: this.nombrePlanActual(),
+    pago: this.esPlanPro(),
+    vence: this.suscripcionActiva()?.expira_el ?? null,
+  }));
+
+  // ---- datos para la pantalla de inicio (estilo dashboard)
+  serieGanado = computed(() =>
+    serieMensual(this.trabajosCerrados(), a => a.fecha_cierre, a => Number(a.monto_neto ?? a.monto_total ?? 0))
+  );
+  variacionGanado = computed(() => variacion(this.serieGanado()));
+
+  tiles = computed<TileResumen[]>(() => [
+    { etq: 'Cobrado este mes', valor: moneda(ultimoMes(this.serieGanado())), icono: 'coin', delta: this.variacionGanado() },
+    { etq: 'Por cobrar', valor: moneda(this.porCobrar()), icono: 'clock', evento: 'trabajos' },
+    { etq: 'Trabajos activos', valor: String(this.trabajosActivos().length), icono: 'layers', evento: 'trabajos' },
+    { etq: 'Valoración', valor: String(this.perfil()?.promedio_estrellas || '0.0'), icono: 'star', evento: 'resenas',
+      nota: this.evaluaciones().length + ' reseñas' },
+  ]);
+
+  acciones = computed<AccionRapida[]>(() => [
+    { icono: 'megaphone', txt: 'Publicarme', ruta: ['/crear-publicacion'], destacada: true },
+    { icono: 'layers', txt: 'Trabajos', evento: 'trabajos', badge: this.trabajosActivos().length },
+    { icono: 'briefcase', txt: 'Postulaciones', evento: 'postulaciones', badge: this.postulacionesPendientes() },
+    { icono: 'users', txt: 'Mi red', evento: 'red' },
+    { icono: 'scissors', txt: 'Cortes', evento: 'cortes' },
+  ]);
+
+  actividad = computed<ItemActividad[]>(() =>
+    [...this.trabajosCerrados()]
+      .sort((a, b) => new Date(b.fecha_cierre ?? 0).getTime() - new Date(a.fecha_cierre ?? 0).getTime())
+      .slice(0, 5)
+      .map(a => ({
+        icono: 'check',
+        titulo: a.descripcion_corte || 'Trabajo liquidado',
+        sub: `${a.empleador?.nombre_completo ?? ''} · ${fechaCorta(a.fecha_cierre)}`,
+        monto: moneda(a.monto_neto ?? a.monto_total),
+        tono: 'pos' as const,
+      }))
+  );
 
   gamificacion = computed(() => {
     const p = this.perfil();
@@ -190,18 +246,21 @@ export class PanelFuncionarioComponent implements OnInit {
   });
 
   tabs = computed<TabItem[]>(() => [
-    { id: 'resumen',        txt: 'Resumen',         icono: 'user' },
-    { id: 'trabajos',       txt: 'Mis trabajos',    icono: 'layers',    n: this.trabajosActivos().length },
-    { id: 'postulaciones',  txt: 'Postulaciones',   icono: 'briefcase', n: this.postulacionesPendientes() },
-    { id: 'anuncios',       txt: 'Anuncios',        icono: 'megaphone', n: this.misPublicaciones().length },
-    { id: 'finanzas',       txt: 'Cuentas y Vales', icono: 'wallet' },
-    { id: 'insignias',      txt: 'Insignias',       icono: 'verified' },
-    { id: 'resenas',        txt: 'Reseñas',         icono: 'star',      n: this.evaluaciones().length },
+    { id: 'inicio',         txt: 'Inicio',           icono: 'user' },
+    { id: 'trabajos',       txt: 'Mis trabajos',     icono: 'layers',    n: this.trabajosActivos().length },
+    { id: 'postulaciones',  txt: 'Postulaciones',    icono: 'briefcase', n: this.postulacionesPendientes() },
+    { id: 'red',            txt: 'Red',              icono: 'users',     n: this.conexionesTotal() },
+    { id: 'anuncios',       txt: 'Anuncios',         icono: 'megaphone', n: this.misPublicaciones().length },
+    { id: 'finanzas',       txt: 'Vales y cuentas',  icono: 'wallet' },
+    { id: 'cortes',         txt: 'Cortes manuales',  icono: 'scissors' },
+    { id: 'insignias',      txt: 'Insignias',        icono: 'verified' },
+    { id: 'resenas',        txt: 'Reseñas',          icono: 'star',      n: this.evaluaciones().length },
   ]);
 
   constructor(
     private supabaseService: SupabaseService,
     private social: SocialService,
+    private red: RedService,
     private router: Router,
     readonly plan: PlanService,
   ) {}
@@ -218,6 +277,10 @@ export class PanelFuncionarioComponent implements OnInit {
     }
     this.usuarioId = session.user.id;
     await this.cargar();
+  }
+
+  irA(s: string) {
+    this.seccion.set(s as Seccion);
   }
 
   private async cargarSuscripcionActiva(perfilId: string): Promise<SuscripcionActiva | null> {
@@ -242,7 +305,7 @@ export class PanelFuncionarioComponent implements OnInit {
     this.cargando.set(true);
     const id = this.usuarioId;
     try {
-      const [perf, subActiva, asig, post, pubs, emp, evals, stats] = await Promise.all([
+      const [perf, subActiva, asig, post, pubs, emp, evals, stats, nConexiones] = await Promise.all([
         this.db.from('perfiles').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db
@@ -274,6 +337,7 @@ export class PanelFuncionarioComponent implements OnInit {
           .eq('evaluado_id', id)
           .order('created_at', { ascending: false }),
         this.social.contar(id),
+        this.red.contarConexiones(id).catch(() => 0),
       ]);
       await this.plan.cargar();
 
@@ -284,6 +348,7 @@ export class PanelFuncionarioComponent implements OnInit {
       this.perfil.set(perf.data);
       this.suscripcionActiva.set(subActiva);
       this.stats.set(stats);
+      this.conexionesTotal.set(nConexiones);
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, empleador: uno(a.empleador) })));
       this.misPublicaciones.set(pubs.data ?? []);
       this.empleadores.set((emp.data ?? []).map((e: any) => ({ ...e, empleador: uno(e.empleador) })));
