@@ -54,7 +54,6 @@ const NIVELES = [
     AvatarComponent,
     TabsComponent,
     ToastComponent,
-    SolicitudesVinculoComponent,
     PanelInicioComponent,
     RedPersonasComponent,
     ListaPersonasComponent,
@@ -505,4 +504,32 @@ export class PanelFuncionarioComponent implements OnInit {
       this.notificar('Este usuario no tiene un número de WhatsApp disponible.', 'error');
     }
   }
+  mesAnteriorClave = computed(() => {
+    const ahora = new Date();
+    const prev = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
+    return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+  });
+
+  mesAnteriorEtiqueta = computed(() => {
+    const [anio, mes] = this.mesAnteriorClave().split('-');
+    return new Date(Number(anio), Number(mes) - 1, 1).toLocaleDateString('es-ES', {
+      month: 'long',
+      year: 'numeric',
+    });
+  });
+
+  liquidadoMesAnterior = computed(() => {
+    const clave = this.mesAnteriorClave();
+    return this.trabajosCerrados().reduce((acc, a) => {
+      const f = String(a.fecha_cierre ?? '');
+      if (f.slice(0, 7) !== clave) return acc;
+      return acc + Number(a.monto_neto ?? a.monto_total ?? 0);
+    }, 0);
+  });
+
+  kpiPrincipal = computed(() => ({
+    etq: `Liquidado (${this.mesAnteriorEtiqueta()})`,
+    valor: moneda(this.liquidadoMesAnterior()),
+    sub: 'Solo trabajos cerrados el mes anterior',
+  }));
 }

@@ -18,13 +18,16 @@
 
       <!-- ===================================================== INICIO -->
       <section *ngIf="seccion() === 'inicio'" class="space-y-4">
-        <app-solicitudes-vinculo (cambio)="cargar()" />
 
         <app-panel-inicio
           [perfil]="perfil()"
           rolTxt="Tienda"
           [plan]="resumenPlan()"
-          [principal]="{ etq: 'Invertido en producción', valor: moneda(totalInvertido()), sub: produccion().length + ' lotes en curso · ' + equipoActivo().length + ' operarios en tu equipo' }"
+       [principal]="{
+  etq: 'Invertido en producción · ' + mesAnteriorEtiqueta(),
+  valor: moneda(invertidoMesAnterior()),
+  sub: produccion().length + ' lotes en curso · ' + equipoActivo().length + ' operarios en tu equipo'
+}"
           [stats]="statsRed()"
           [heroEnEscritorio]="true"
           [acciones]="acciones()"

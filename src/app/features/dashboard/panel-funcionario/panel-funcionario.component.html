@@ -18,13 +18,16 @@
 
       <!-- ===================================================== INICIO -->
       <section *ngIf="seccion() === 'inicio'" class="space-y-4">
-        <app-solicitudes-vinculo (cambio)="cargar()" />
 
         <app-panel-inicio
           [perfil]="perfil()"
           rolTxt="Operario de confección"
           [plan]="resumenPlan()"
-          [principal]="{ etq: 'Total liquidado', valor: moneda(ganado()), sub: 'Por cobrar: ' + moneda(porCobrar()) }"
+        [principal]="{
+  etq: 'Liquidado · ' + mesAnteriorEtiqueta(),
+  valor: moneda(liquidadoMesAnterior()),
+  sub: 'Por cobrar: ' + moneda(porCobrar())
+}"
           [stats]="statsRed()"
           [heroEnEscritorio]="true"
           [acciones]="acciones()"

@@ -31,8 +31,8 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
           <p class="text-sm text-slate-500">{{ saludo }},</p>
           <h1 class="truncate text-2xl font-bold tracking-tight">{{ primerNombre }}</h1>
         </div>
-        <a routerLink="/editar-perfil" class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
-          <app-icon nombre="pencil" clase="w-3.5 h-3.5" /> Editar perfil
+        <a routerLink="/vista-perfil" class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+          <app-icon nombre="pencil" clase="w-3.5 h-3.5" />Ver perfil
         </a>
       </div>
 
@@ -95,7 +95,7 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
           <app-icon [nombre]="a.icono" clase="w-5 h-5 sm:w-6 sm:h-6" />
           <span *ngIf="a.badge" class="absolute -right-1 -top-1 min-w-[1.1rem] rounded-full bg-rose-600 px-1 text-center text-[10px] font-bold leading-[1.1rem] text-white ring-2 ring-white">{{ a.badge > 9 ? '9+' : a.badge }}</span>
         </span>
-        <span class="text-[11px] font-medium leading-tight text-slate-600 sm:text-xs">{{ a.txt }}</span>
+       
       </ng-template>
 
       <!-- Resumen del mes -->

@@ -18,13 +18,17 @@
 
       <!-- ===================================================== INICIO -->
       <section *ngIf="seccion() === 'inicio'" class="space-y-4">
-        <app-solicitudes-vinculo (cambio)="cargar()" />
+    
 
         <app-panel-inicio
           [perfil]="perfil()"
           rolTxt="Oficina de confección"
           [plan]="resumenPlan()"
-          [principal]="{ etq: 'Ganado en la plataforma', valor: moneda(totalGanadoPlataforma()), sub: equipoActivo().length + ' operarios activos · ' + produccion().length + ' lotes en producción' }"
+         [principal]="{
+  etq: 'Liquidado · ' + mesAnteriorEtiqueta(),
+  valor: moneda(ganadoMesAnterior()),
+  sub: equipoActivo().length + ' operarios activos · ' + produccion().length + ' lotes en producción'
+}"
           [stats]="statsRed()"
           [heroEnEscritorio]="true"
           [acciones]="acciones()"

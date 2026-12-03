@@ -462,7 +462,28 @@ export class PanelOficinaComponent implements OnInit {
       'No pudimos cambiar el estado de la operación.'
     );
   }
+mesAnteriorClave = computed(() => {
+    const ahora = new Date();
+    const prev = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
+    return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+  });
 
+  mesAnteriorEtiqueta = computed(() => {
+    const [anio, mes] = this.mesAnteriorClave().split('-');
+    return new Date(Number(anio), Number(mes) - 1, 1).toLocaleDateString('es-ES', {
+      month: 'long',
+      year: 'numeric',
+    });
+  });
+
+  ganadoMesAnterior = computed(() => {
+    const clave = this.mesAnteriorClave();
+    return this.historial().reduce((acc, h) => {
+      const f = String(h.fecha_cierre ?? '');
+      if (f.slice(0, 7) !== clave) return acc;
+      return acc + Number(h.monto_total || 0);
+    }, 0);
+  });
   borrador(s: any) {
     return (this.borradores[s.id] ??= {
       piezas: s.piezas_defectuosas || 0,
