@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { TipoLista } from '../../core/services/red.service';
@@ -7,6 +7,7 @@ import { UI } from '../../core/utils/helpers';
 import { IconComponent } from './icon.component';
 import { AvatarComponent } from './avatar.component';
 import { MiniGraficoComponent } from './mini-grafico.component';
+import { AgregarPerfilComponent } from './agregar-perfil.component';
 
 export interface AccionRapida { icono: string; txt: string; ruta?: any[]; evento?: string; badge?: number; destacada?: boolean; }
 export interface TileResumen { etq: string; valor: string; icono: string; delta?: number | null; nota?: string; evento?: string; }
@@ -21,23 +22,29 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
 @Component({
   selector: 'app-panel-inicio',
   standalone: true,
-  imports: [CommonModule, RouterModule, IconComponent, AvatarComponent, MiniGraficoComponent],
+  imports: [CommonModule, RouterModule, IconComponent, AvatarComponent, MiniGraficoComponent, AgregarPerfilComponent],
   template: `
     <div class="space-y-5">
 
-      <!-- Saludo -->
-      <div class="flex items-center justify-between gap-3">
+      <!-- Saludo + Acciones superiores -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="min-w-0">
           <p class="text-sm text-slate-500">{{ saludo }},</p>
           <h1 class="truncate text-2xl font-bold tracking-tight">{{ primerNombre }}</h1>
         </div>
-        <a routerLink="/vista-perfil" class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
-          <app-icon nombre="pencil" clase="w-3.5 h-3.5" />Ver perfil
-        </a>
+        <div class="flex items-center gap-2">
+          <button type="button" (click)="buscadorAbierto.set(true)"
+                  class="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 shadow-sm transition hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+            <app-icon nombre="user-plus" clase="w-3.5 h-3.5" />Agregar
+          </button>
+          <a routerLink="/vista-perfil" class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+            <app-icon nombre="pencil" clase="w-3.5 h-3.5" />Ver perfil
+          </a>
+        </div>
       </div>
 
       <!-- Tarjeta de perfil -->
-      <section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-teal-600 p-5 text-white shadow-lg shadow-teal-900/20 sm:p-6"
+      <section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-teal-600 p-4 text-white shadow-lg shadow-teal-900/20 sm:p-6"
                [ngClass]="heroEnEscritorio ? '' : 'lg:hidden'" aria-label="Resumen de tu cuenta">
         <svg class="pointer-events-none absolute -right-14 -top-14 h-60 w-60 text-white/10" viewBox="0 0 200 200" fill="none" aria-hidden="true">
           <circle cx="100" cy="100" r="95" stroke="currentColor" stroke-width="2" /><circle cx="100" cy="100" r="68" stroke="currentColor" stroke-width="2" /><circle cx="100" cy="100" r="40" stroke="currentColor" stroke-width="2" />
@@ -95,7 +102,6 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
           <app-icon [nombre]="a.icono" clase="w-5 h-5 sm:w-6 sm:h-6" />
           <span *ngIf="a.badge" class="absolute -right-1 -top-1 min-w-[1.1rem] rounded-full bg-rose-600 px-1 text-center text-[10px] font-bold leading-[1.1rem] text-white ring-2 ring-white">{{ a.badge > 9 ? '9+' : a.badge }}</span>
         </span>
-       
       </ng-template>
 
       <!-- Resumen del mes -->
@@ -176,6 +182,21 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
 
       <ng-content />
     </div>
+
+    <!-- Modal de búsqueda por código / ID -->
+    <div *ngIf="buscadorAbierto()" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-3 backdrop-blur-xs sm:items-center sm:p-4" (click)="buscadorAbierto.set(false)">
+      <div class="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl" (click)="$event.stopPropagation()">
+        <button type="button" (click)="buscadorAbierto.set(false)" aria-label="Cerrar buscador"
+                class="absolute right-4 top-4 z-10 rounded-full bg-stone-100 p-1.5 text-slate-500 transition hover:bg-stone-200 hover:text-slate-800">
+          <app-icon nombre="x" clase="w-4 h-4" />
+        </button>
+        <app-agregar-perfil
+          [perfilId]="perfil?.id"
+          [rol]="perfil?.rol"
+          [codigoInvitacion]="perfil?.codigo_invitacion"
+          (cambio)="redActualizada.emit()" />
+      </div>
+    </div>
   `,
 })
 export class PanelInicioComponent {
@@ -206,6 +227,10 @@ export class PanelInicioComponent {
   @Output() abrirLista = new EventEmitter<TipoLista>();
   /** Acciones y tiles sin ruta: el panel decide qué hacer (normalmente cambiar de pestaña). */
   @Output() accion = new EventEmitter<string>();
+  /** Emite cuando se sigue, conecta o agrega a alguien desde el buscador por código. */
+  @Output() redActualizada = new EventEmitter<void>();
+
+  buscadorAbierto = signal(false);
 
   get saludo(): string {
     const h = new Date().getHours();

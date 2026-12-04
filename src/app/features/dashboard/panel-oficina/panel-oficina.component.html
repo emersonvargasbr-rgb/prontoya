@@ -1,10 +1,10 @@
 <div class="min-h-screen bg-stone-50 pb-24 text-slate-900">
   <app-toast [aviso]="aviso()" />
 
-  <div class="mx-auto max-w-4xl px-4 sm:px-6">
+  <div class="mx-auto max-w-4xl px-2 sm:px-4">
 
     <!-- Navegación por secciones (fija arriba) -->
-    <div class="sticky top-0 z-30 -mx-4 bg-stone-50/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+    <div class="sticky top-0 z-30 -mx-4 bg-stone-50/90 px-2 py-3 backdrop-blur sm:-mx-4 sm:px-4">
       <app-tabs [items]="tabs()" [activo]="seccion()" (cambio)="irA($any($event))" />
     </div>
 
@@ -19,7 +19,6 @@
       <!-- ===================================================== INICIO -->
       <section *ngIf="seccion() === 'inicio'" class="space-y-4">
     
-
         <app-panel-inicio
           [perfil]="perfil()"
           rolTxt="Oficina de confección"
@@ -45,7 +44,7 @@
           (accion)="irA($event)">
 
           <!-- Plan suscrito -->
-          <div *ngIf="infoPlan() as planInfo" class="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div *ngIf="infoPlan() as planInfo" class="flex flex-col gap-3 rounded-2xl border border-stone-200 bg-white px-3 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div class="space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-[11px] font-semibold uppercase tracking-wide text-stone-500">Plan suscrito:</span>
@@ -89,7 +88,7 @@
 
           <!-- Cabecera del lote (acordeón) -->
           <button type="button" (click)="toggleLote(l.id)" [attr.aria-expanded]="loteAbierto() === l.id"
-                  class="flex w-full items-start gap-3.5 p-4 text-left transition hover:bg-stone-50/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 sm:p-5">
+                  class="flex w-full items-start gap-3.5 p-4 text-left transition hover:bg-stone-50/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 sm:p-3">
             <app-avatar [nombre]="l.contraparte?.nombre_completo" tamano="md" [verificado]="!!l.contraparte?.verificado"
                         [icono]="l.contraparte?.avatar_icono" [svgId]="l.contraparte?.avatar_svg_id" [color]="l.contraparte?.avatar_color" [marco]="l.contraparte?.avatar_marco" />
             <div class="min-w-0 flex-1">
@@ -119,7 +118,7 @@
           </button>
 
           <!-- Detalle desplegable -->
-          <div *ngIf="loteAbierto() === l.id" class="space-y-3 border-t border-stone-100 bg-stone-50/50 p-4 sm:p-5">
+          <div *ngIf="loteAbierto() === l.id" class="space-y-3 border-t border-stone-100 bg-stone-50/50 p-3 sm:p-4">
 
             <p *ngIf="l.subs.length === 0" class="text-sm text-stone-500">
               Aún no dividiste este lote. Asigna cada operación (Overlock, Reta, etc.) a un operario de tu equipo.
@@ -428,7 +427,7 @@
 
       <!-- ================================================== FINANZAS -->
       <section *ngIf="seccion() === 'finanzas'" class="space-y-4">
-        <div class="space-y-6 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <div class="space-y-6  p-0 sm:p-2">
           <div>
             <h2 class="text-base font-bold text-slate-900">Control financiero y liquidaciones</h2>
             <p class="mt-0.5 text-xs text-stone-500">Gestiona los pagos pendientes y el carrito de liquidación de tu equipo.</p>
@@ -443,7 +442,7 @@
 
       <!-- ============================================ CORTES MANUALES -->
       <section *ngIf="seccion() === 'cortes'" class="space-y-4">
-        <div class="space-y-4 rounded-3xl border border-stone-200/80 bg-white p-5 shadow-sm sm:p-6">
+        <div class="space-y-4  p-0 sm:p-1">
           <div>
             <h2 class="text-base font-bold text-slate-900">Cortes manuales</h2>
             <p class="mt-0.5 text-xs text-stone-500">Registra cortes de operarios y trabajos que gestionas fuera de los lotes de la plataforma.</p>
