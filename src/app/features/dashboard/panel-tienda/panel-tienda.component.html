@@ -89,6 +89,12 @@
               {{ perfil()?.bio_taller || 'Cuéntales a los talleres qué tipo de prendas produces.' }}
             </p>
           </div>
+          <app-informe-cuentas
+  rolActual="tienda"
+  [nombreTitular]="perfil()?.nombre_completo || 'Tienda'"
+   [cortesManuales]="cortesInforme()"
+  [cortesExternos]="externosInforme()"
+/>
         </app-panel-inicio>
       </section>
 

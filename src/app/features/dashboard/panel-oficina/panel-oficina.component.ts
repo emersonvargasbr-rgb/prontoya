@@ -21,6 +21,7 @@ import { RedPersonasComponent } from '../../../shared/components/red-personas.co
 import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
 import { ControlLiquidacionCarritoComponent } from '../../../shared/control-liquidacion-carrito.component';
 import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
+import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
 
 type Seccion =
   | 'inicio' | 'produccion' | 'solicitudes' | 'equipo' | 'red'
@@ -45,6 +46,7 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     ListaPersonasComponent,
     ControlLiquidacionCarritoComponent,
     CortesManualesComponent,
+ InformeCuentasComponent
   ],
   templateUrl: './panel-oficina.component.html',
 })
@@ -54,7 +56,9 @@ export class PanelOficinaComponent implements OnInit {
   readonly moneda = moneda;
   usuarioId = '';
   readonly operaciones = OPERACIONES;
-
+// Dentro de PanelOficinaComponent:
+readonly cortesInforme = signal<any[]>([]);
+readonly externosInforme = signal<any[]>([]);
   // ---------------------------------------------------------------- estado UI
   cargando = signal(true);
   seccion = signal<Seccion>('inicio');

@@ -70,6 +70,13 @@
               Gestionar plan
             </a>
           </div>
+<!-- panel-oficina.component.html (línea ~76) -->
+<app-informe-cuentas
+  rolActual="oficina"
+  [nombreTitular]="perfil()?.nombre_completo || 'Oficina'"
+  [cortesManuales]="cortesInforme()"
+  [cortesExternos]="externosInforme()"
+/>
         </app-panel-inicio>
       </section>
 

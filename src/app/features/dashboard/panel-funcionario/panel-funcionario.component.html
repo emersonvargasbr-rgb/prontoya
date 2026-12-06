@@ -104,6 +104,12 @@
             </span>
             <app-icon nombre="chevron-right" clase="w-4 h-4 text-slate-400" />
           </a>
+ <app-informe-cuentas
+  rolActual="funcionario"
+  [nombreTitular]="perfil()?.nombre_completo || 'Operario'"
+  [cortesManuales]="cortesInforme()"
+  [cortesExternos]="externosInforme()"
+/>
         </app-panel-inicio>
       </section>
 

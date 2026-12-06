@@ -19,6 +19,7 @@ import {
 } from '../../../shared/components/panel-inicio.component';
 import { RedPersonasComponent } from '../../../shared/components/red-personas.component';
 import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
+import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
 
 type Seccion = 'inicio' | 'produccion' | 'solicitudes' | 'equipo' | 'red' | 'anuncios' | 'historial';
 
@@ -45,6 +46,7 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     PanelInicioComponent,
     RedPersonasComponent,
     ListaPersonasComponent,
+    InformeCuentasComponent
   ],
   templateUrl: './panel-tienda.component.html',
 })
@@ -53,7 +55,8 @@ export class PanelTiendaComponent implements OnInit {
   readonly claseEstado = claseEstado;
   readonly moneda = moneda;
   usuarioId = '';
-
+readonly cortesInforme = signal<any[]>([]);
+readonly externosInforme = signal<any[]>([]);
   cargando = signal(true);
   seccion = signal<Seccion>('inicio');
   aviso = signal<Aviso | null>(null);

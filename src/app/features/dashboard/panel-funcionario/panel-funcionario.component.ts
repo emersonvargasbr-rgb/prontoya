@@ -12,7 +12,6 @@ import { IconComponent } from '../../../shared/components/icon.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
-import { SolicitudesVinculoComponent } from '../../../shared/components/solicitudes-vinculo.component';
 import {
   AccionRapida, ItemActividad, PanelInicioComponent, TileResumen,
 } from '../../../shared/components/panel-inicio.component';
@@ -21,6 +20,7 @@ import { ListaPersonasComponent } from '../../../shared/components/lista-persona
 
 import { ControlValesComponent } from '../../../shared/control-vales.component';
 import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
+import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
 
 type Seccion =
   | 'inicio' | 'trabajos' | 'postulaciones' | 'red' | 'anuncios'
@@ -59,6 +59,7 @@ const NIVELES = [
     ListaPersonasComponent,
     CortesManualesComponent,
     ControlValesComponent,
+  InformeCuentasComponent,
   ],
   templateUrl: './panel-funcionario.component.html',
 })
@@ -67,7 +68,9 @@ export class PanelFuncionarioComponent implements OnInit {
   readonly claseEstado = claseEstado;
   readonly moneda = moneda;
   usuarioId = '';
-
+// Dentro de PanelFuncionarioComponent (solo si no tienes esos signals aún):
+readonly cortesInforme = signal<any[]>([]);
+readonly externosInforme = signal<any[]>([]);
   totalCortesManuales = signal(0);
   cargando = signal(true);
   seccion = signal<Seccion>('inicio');
@@ -532,4 +535,5 @@ export class PanelFuncionarioComponent implements OnInit {
     valor: moneda(this.liquidadoMesAnterior()),
     sub: 'Solo trabajos cerrados el mes anterior',
   }));
+  
 }
