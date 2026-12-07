@@ -1,0 +1,127 @@
+<app-toast [aviso]="aviso()" />
+
+<div class="space-y-4">
+  <app-tabs *ngIf="!editando()" [items]="tabs()" [activo]="tipo()" (cambio)="tipo.set($any($event))" />
+
+  <!-- ============================================================ LISTA -->
+  <section *ngIf="!editando()" class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-xs text-slate-500">
+        <ng-container *ngIf="puedeCrear()">Puedes crear elementos nuevos.</ng-container>
+        <ng-container *ngIf="!puedeCrear()">Los patrones y marcos nuevos necesitan CSS en el código; aquí ajustas nivel, orden, visibilidad y fechas.</ng-container>
+      </p>
+      <button *ngIf="puedeCrear()" type="button" (click)="nuevo()" [ngClass]="ui.btnPrimario" class="!text-xs">
+        <app-icon nombre="plus" clase="w-3.5 h-3.5" /> {{ tipo() === 'icono' ? 'Nuevo avatar' : 'Nuevo color' }}
+      </button>
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <article *ngFor="let i of lista()" [ngClass]="ui.card" class="flex items-center gap-3 p-3" [class.opacity-55]="!i.activo">
+        <div class="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-stone-100 text-teal-800">
+          <ng-container [ngSwitch]="i.tipo">
+            <app-icon *ngSwitchCase="'icono'" [nombre]="i.id" clase="h-9 w-9" />
+            <span *ngSwitchCase="'color'" class="h-full w-full" [style.background]="i.id"></span>
+            <span *ngSwitchCase="'patron'" class="h-full w-full" [ngStyle]="estiloPortada('#134e4a', i.id)"></span>
+            <app-icon *ngSwitchDefault nombre="shield" clase="h-8 w-8" />
+          </ng-container>
+        </div>
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-sm font-bold">{{ i.nombre }}</p>
+          <p class="truncate font-mono text-[10px] text-slate-400">{{ i.id }}</p>
+          <p class="mt-0.5 flex flex-wrap gap-1">
+            <span [ngClass]="ui.chip">{{ etiquetaTier(i.tier) }}</span>
+            <span *ngIf="!i.activo" [ngClass]="ui.chip">Archivado</span>
+            <span *ngIf="i.seguidores_min" [ngClass]="ui.chip">{{ i.seguidores_min }}+ seguidores</span>
+          </p>
+        </div>
+        <div class="flex flex-col gap-1">
+          <button type="button" (click)="editar(i)" [ngClass]="ui.btnSecundario" class="!px-2 !py-1 !text-[11px]">Editar</button>
+          <button type="button" (click)="alternar(i)" [ngClass]="ui.btnSecundario" class="!px-2 !py-1 !text-[11px]">{{ i.activo ? 'Archivar' : 'Mostrar' }}</button>
+          <button *ngIf="!i.esDefecto" type="button" (click)="eliminar(i)" [ngClass]="ui.btnPeligro" class="!px-2 !py-1 !text-[11px]">Borrar</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ========================================================== EDITOR -->
+  <section *ngIf="editando() as f" class="grid gap-5 lg:grid-cols-[1fr_260px]">
+    <div class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold">{{ f.nuevo ? 'Nuevo elemento' : 'Editar ' + f.nombre }}</h2>
+        <button type="button" (click)="cerrar()" [ngClass]="ui.btnSecundario" class="!text-xs"><app-icon nombre="arrow-left" clase="w-3.5 h-3.5" /> Volver</button>
+      </div>
+
+      <div [ngClass]="ui.card" class="grid gap-3 p-4 sm:grid-cols-2">
+        <label [ngClass]="ui.etiqueta">Nombre
+          <input type="text" [(ngModel)]="f.nombre" [ngClass]="ui.inputGrande">
+        </label>
+        <label [ngClass]="ui.etiqueta">{{ f.tipo === 'color' ? 'Color (#rrggbb)' : 'Código' }}
+          <input type="text" [(ngModel)]="f.id" [disabled]="!f.nuevo" [ngClass]="ui.inputGrande" class="font-mono">
+        </label>
+        <label [ngClass]="ui.etiqueta">Quién lo desbloquea
+          <select [(ngModel)]="f.tier" [ngClass]="ui.inputGrande">
+            <option *ngFor="let t of tiers" [value]="t.id">{{ t.txt }}</option>
+          </select>
+        </label>
+        <label [ngClass]="ui.etiqueta">Orden
+          <input type="number" [(ngModel)]="f.orden" [ngClass]="ui.inputGrande">
+        </label>
+        <label [ngClass]="ui.etiqueta">Seguidores que lo desbloquean (opcional)
+          <input type="number" min="0" [(ngModel)]="f.seguidores_min" [ngClass]="ui.inputGrande" placeholder="Ej: 10">
+        </label>
+        <label [ngClass]="ui.etiqueta">Pista para el usuario (opcional)
+          <input type="text" [(ngModel)]="f.pista" [ngClass]="ui.inputGrande" placeholder="Colección de diciembre">
+        </label>
+        <label [ngClass]="ui.etiqueta">Disponible desde
+          <input type="datetime-local" [(ngModel)]="f.desde" [ngClass]="ui.inputGrande">
+        </label>
+        <label [ngClass]="ui.etiqueta">Disponible hasta
+          <input type="datetime-local" [(ngModel)]="f.hasta" [ngClass]="ui.inputGrande">
+        </label>
+        <label class="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" [(ngModel)]="f.activo"> Visible para elegir</label>
+      </div>
+
+      <!-- SVG del avatar -->
+      <div *ngIf="f.tipo === 'icono' && (f.nuevo || !f.esDefecto)" [ngClass]="ui.card" class="space-y-3 p-4">
+        <h3 class="text-sm font-bold">Dibujo del avatar</h3>
+        <label [ngClass]="ui.etiqueta">Pegar SVG completo (sólo se toman el viewBox y los paths)
+          <textarea [(ngModel)]="pegado" rows="3" [ngClass]="ui.input" class="font-mono text-xs" placeholder="&lt;svg viewBox=&quot;0 0 100 100&quot;&gt;&lt;path d=&quot;M10 10 L90 90&quot;/&gt;&lt;/svg&gt;"></textarea>
+        </label>
+        <button type="button" (click)="extraerDePegado()" [disabled]="!pegado.trim()" [ngClass]="ui.btnSecundario" class="!text-xs">Extraer viewBox y paths</button>
+        <label [ngClass]="ui.etiqueta">viewBox
+          <input type="text" [(ngModel)]="f.viewBox" (ngModelChange)="alCambiarSvg()" [ngClass]="ui.inputGrande" class="font-mono" placeholder="0 0 100 100">
+        </label>
+        <label [ngClass]="ui.etiqueta">Paths (uno por línea: sólo el valor de d)
+          <textarea [(ngModel)]="f.paths" (ngModelChange)="alCambiarSvg()" rows="6" [ngClass]="ui.input" class="font-mono text-xs"></textarea>
+        </label>
+        <p *ngIf="errorSvg()" class="rounded-lg bg-rose-50 p-2 text-xs font-medium text-rose-700">{{ errorSvg() }}</p>
+        <p class="text-[11px] text-slate-500">Por seguridad no se aceptan scripts, imágenes ni estilos: sólo trazos. El servidor valida lo mismo.</p>
+      </div>
+
+      <div class="flex gap-2">
+        <button type="button" (click)="cerrar()" [ngClass]="ui.btnSecundario" class="flex-1">Cancelar</button>
+        <button type="button" (click)="guardar()" [disabled]="guardando()" [ngClass]="ui.btnPrimario" class="flex-1">{{ guardando() ? 'Guardando...' : 'Guardar' }}</button>
+      </div>
+    </div>
+
+    <!-- Vista previa -->
+    <aside class="lg:sticky lg:top-4 lg:self-start">
+      <p class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Vista previa</p>
+      <div [ngClass]="ui.card" class="flex flex-col items-center gap-3 p-6">
+        <ng-container [ngSwitch]="f.tipo">
+          <ng-container *ngSwitchCase="'icono'">
+            <svg *ngIf="f.nuevo || !f.esDefecto; else integrado" [attr.viewBox]="f.viewBox || '0 0 100 100'" class="h-24 w-24 text-teal-800" fill="currentColor" aria-hidden="true">
+              <path *ngFor="let d of pathsDe(f)" [attr.d]="d" />
+            </svg>
+            <ng-template #integrado><app-icon [nombre]="f.id" clase="h-24 w-24 text-teal-800" /></ng-template>
+          </ng-container>
+          <span *ngSwitchCase="'color'" class="h-20 w-full rounded-xl" [style.background]="f.id"></span>
+          <span *ngSwitchCase="'patron'" class="h-20 w-full rounded-xl" [ngStyle]="estiloPortada('#134e4a', f.id)"></span>
+          <app-icon *ngSwitchDefault nombre="shield" clase="h-16 w-16 text-teal-800" />
+        </ng-container>
+        <p class="text-sm font-bold">{{ f.nombre || 'Sin nombre' }}</p>
+        <span [ngClass]="ui.chip">{{ etiquetaTier(f.tier) }}</span>
+      </div>
+    </aside>
+  </section>
+</div>

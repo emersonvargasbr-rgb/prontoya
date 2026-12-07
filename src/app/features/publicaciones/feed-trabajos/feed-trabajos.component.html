@@ -1,262 +1,238 @@
-<div class="min-h-screen bg-stone-50 px-3 py-4 pb-24 text-slate-900">
-  <div class="mx-auto max-w-3xl space-y-3.5">
+<div class="min-h-screen bg-stone-50 pb-28 text-slate-900">
+  <div class="mx-auto w-full max-w-5xl px-2.5 sm:px-4">
 
-    <!-- Banner compacto para invitados -->
-    <div *ngIf="!usuarioLogueado" class="flex items-center justify-between gap-2 rounded-xl bg-slate-900 px-3.5 py-2.5 text-white shadow-sm">
+    <!-- Invitados -->
+    <div *ngIf="!usuarioLogueado" class="mt-2 flex items-center justify-between gap-3 rounded-2xl bg-slate-900 px-3.5 py-2.5 text-white">
       <div class="min-w-0">
-        <p class="truncate text-xs font-bold">Ofertas textiles en São Paulo</p>
-        <p class="truncate text-[11px] text-slate-300">Regístrate gratis para contactar talleres.</p>
+        <p class="truncate text-sm font-semibold">Ofertas textiles en todo Brasil</p>
+        <p class="truncate text-xs text-slate-300">Crea tu cuenta gratis para contactar talleres y tiendas.</p>
       </div>
-      <button type="button" (click)="irAlRegistro()" [ngClass]="ui.btnPrimario" class="shrink-0 !px-3 !py-1.5 !text-xs">Crear cuenta</button>
+      <button type="button" (click)="irAlRegistro()" class="shrink-0 rounded-full bg-emerald-500 px-3.5 py-2 text-xs font-bold text-white active:bg-emerald-600">Crear cuenta</button>
     </div>
 
-    <!-- 1. BARRA SUPERIOR DE BÚSQUEDA Y FILTROS -->
-    <section aria-label="Búsqueda y filtros" class="space-y-2">
-      <div class="flex items-center gap-2">
-        <div class="relative flex-1">
-          <app-icon nombre="search" clase="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input type="search" [(ngModel)]="busquedaTexto" (input)="aplicarFiltros(true)"
-                 placeholder="Buscar lotes, talleres, máquinas..."
-                 class="w-full rounded-xl border border-stone-200 bg-white py-2.5 pl-9 pr-3 text-xs font-medium shadow-sm outline-none transition focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20">
-        </div>
-
-        <button type="button" (click)="mostrarFiltros.set(!mostrarFiltros())"
-                class="relative flex h-9.5 shrink-0 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-stone-50">
-          <app-icon nombre="sliders" clase="h-4 w-4 text-teal-700" />
-          <span class="hidden sm:inline">Filtros</span>
-          <span *ngIf="hayFiltros" class="absolute -right-1 -top-1 flex h-2.5 w-2.5 rounded-full bg-teal-600 ring-2 ring-white"></span>
-        </button>
+    <!-- BUSCADOR -->
+    <section aria-label="Búsqueda" class="flex items-center gap-2 pt-2.5">
+      <div class="relative flex-1">
+        <app-icon nombre="search" clase="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input type="search" [(ngModel)]="busquedaTexto" (input)="aplicarFiltros(true)"
+               placeholder="Busca lotes, talleres, ciudades"
+               class="h-11 w-full rounded-full border-0 bg-stone-200/70 pl-10 pr-4 text-sm outline-none transition placeholder:text-slate-500 focus:bg-white focus:ring-2 focus:ring-emerald-600/40">
       </div>
-
-      <!-- Panel desplegable de filtros -->
-      <div *ngIf="mostrarFiltros()" class="space-y-2.5 rounded-xl border border-stone-200 bg-white p-3 shadow-sm transition-all">
-        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <select [(ngModel)]="filtroZona" (change)="aplicarFiltros(true)" aria-label="Zona" class="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-2 text-xs font-medium outline-none focus:border-teal-600">
-            <option value="">Todas las zonas</option>
-            <option *ngFor="let z of zonas" [value]="z">{{ z }}</option>
-          </select>
-          <select [(ngModel)]="filtroTipo" (change)="aplicarFiltros(true)" aria-label="Tipo de anuncio" class="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-2 text-xs font-medium outline-none focus:border-teal-600">
-            <option value="">Todos los tipos</option>
-            <option *ngFor="let t of tiposDisponibles()" [value]="t.id">{{ t.txt }}</option>
-          </select>
-          <select [(ngModel)]="filtroMaquina" (change)="aplicarFiltros(true)" aria-label="Maquinaria" class="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-2 text-xs font-medium outline-none focus:border-teal-600">
-            <option value="">Toda la maquinaria</option>
-            <option *ngFor="let m of maquinas" [value]="m.id">{{ m.nombre }}</option>
-          </select>
-        </div>
-
-        <div class="flex items-center justify-between pt-0.5">
-          <label *ngIf="usuarioLogueado" class="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
-            <input type="checkbox" [(ngModel)]="soloSeguidos" (change)="aplicarFiltros(true)" class="h-3.5 w-3.5 rounded accent-teal-700">
-            Solo de quienes sigo
-          </label>
-          <button *ngIf="hayFiltros" type="button" (click)="limpiarFiltros()" class="ml-auto text-[11px] font-bold text-teal-700 hover:underline">Limpiar filtros</button>
-        </div>
-      </div>
+      <button type="button" (click)="mostrarFiltros.set(true)" aria-label="Abrir filtros"
+              class="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-stone-200/70 text-slate-700 transition active:bg-stone-300">
+        <app-icon nombre="sliders" clase="h-5 w-5" />
+        <span *ngIf="numFiltros > 0" class="absolute -right-0.5 -top-0.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-emerald-600 px-1 text-[11px] font-bold text-white">{{ numFiltros }}</span>
+      </button>
     </section>
 
-    <!-- 2. CARRUSEL DE ANUNCIOS DESTACADOS / VIP -->
-    <section *ngIf="!cargando() && destacados().length > 0" aria-label="Anuncios destacados" class="space-y-2">
-      <div #carruselVip (scroll)="onScrollCarrusel()"
-           class="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <!-- CATEGORÍAS -->
+    <section aria-label="Categorías" class="mt-3">
+      <div class="mb-1.5 flex items-center justify-between px-0.5">
+        <h2 class="text-base font-bold">Categorías</h2>
+        <button type="button" (click)="elegirTipoRapido('')" class="text-xs font-semibold text-slate-500">Ver todo</button>
+      </div>
+      <nav class="-mx-2.5 flex gap-2 overflow-x-auto px-2.5 pb-1 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <button type="button" (click)="elegirTipoRapido('')" [attr.aria-pressed]="!filtroTipo"
+                class="shrink-0 rounded-full px-5 py-2 text-sm font-semibold transition"
+                [ngClass]="!filtroTipo ? 'bg-emerald-600 text-white shadow-sm' : 'bg-stone-200/70 text-slate-700 active:bg-stone-300'">Todos</button>
+        <button type="button" *ngFor="let t of tiposDisponibles()" (click)="elegirTipoRapido(t.id)" [attr.aria-pressed]="filtroTipo === t.id"
+                class="shrink-0 rounded-full px-5 py-2 text-sm font-semibold transition"
+                [ngClass]="filtroTipo === t.id ? 'bg-emerald-600 text-white shadow-sm' : 'bg-stone-200/70 text-slate-700 active:bg-stone-300'">{{ t.txt }}</button>
+      </nav>
+    </section>
 
-        <article *ngFor="let vip of destacados()" (click)="abrirPublicacion(vip.id)"
-                 class="relative w-full shrink-0 snap-center cursor-pointer overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-700 via-teal-700 to-teal-800 p-4 text-white shadow-md transition active:scale-[0.99]">
+    <!-- BANNER VIP: queda fijo arriba al desplazar y rota solo -->
+    <section *ngIf="!cargando() && destacados().length > 0" aria-label="Anuncios destacados"
+             class="sticky top-[var(--app-header-h,0px)] z-30 -mx-2.5 mt-1.5 bg-stone-50/90 px-2.5 py-1.5 backdrop-blur sm:-mx-4 sm:px-4 supports-[backdrop-filter]:bg-stone-50/75"
+             (mouseenter)="mantenerPausa(true)" (mouseleave)="mantenerPausa(false)">
+      <div class="relative">
+        <div #carruselVip (scroll)="onScrollCarrusel()" (touchstart)="pausarCarrusel()"
+             class="flex snap-x snap-mandatory gap-2 overflow-x-auto rounded-3xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <article *ngFor="let vip of destacados()" (click)="abrirPublicacion(vip.id)" tabindex="0" role="link" (keydown.enter)="abrirPublicacion(vip.id)"
+                   class="relative flex min-h-[7rem] w-full shrink-0 cursor-pointer snap-start items-stretch overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 text-white">
+            <!-- formas decorativas -->
+            <span aria-hidden="true" class="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10"></span>
+            <span aria-hidden="true" class="pointer-events-none absolute -bottom-12 right-10 h-28 w-28 rounded-full border-[14px] border-white/10"></span>
 
-          <div class="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/10 blur-xl"></div>
-
-          <div class="flex items-center justify-between gap-3">
-            <div class="min-w-0 flex-1 space-y-1">
-              <div class="flex items-center gap-1.5">
-                <span class="rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-900">
-                  {{ vip.es_promo ? '★ Espacio VIP' : 'VIP Destacado' }}
-                </span>
-                <span class="truncate text-[11px] font-medium text-teal-100">• {{ vip.zona }}</span>
-              </div>
-
-              <h2 class="line-clamp-1 text-base font-extrabold leading-tight tracking-tight">
-                {{ vip.titulo }}
-              </h2>
-              <p class="line-clamp-1 text-xs text-teal-100/90">
-                {{ vip.es_promo ? vip.empresa : (vip.empresa + ' · ' + dato(vip)) }}
+            <div class="relative z-10 flex min-w-0 flex-1 flex-col justify-center gap-1.5 py-3 pl-4 pr-2">
+              <p class="flex items-center gap-1.5 text-[11px] font-medium text-emerald-100">
+                <span class="shrink-0 rounded-full bg-yellow-300 px-2 py-0.5 text-[10px] font-bold text-emerald-950">{{ vip.es_promo ? 'Para ti' : 'Destacado' }}</span>
+                <span class="truncate">{{ vip.es_promo ? vip.zona : vip.empresa }}</span>
               </p>
-            </div>
-
-            <div class="flex shrink-0 flex-col items-end gap-1.5">
-              <app-avatar *ngIf="!vip.es_promo"
-                          [nombre]="vip.empresa"
-                          [icono]="vip.icono"
-                          [svgId]="vip.svgId"
-                          [color]="vip.color"
-                          [marco]="vip.marco"
-                          tamano="md"
-                          [verificado]="true" />
-              <span class="rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-teal-900 shadow-sm">
-                {{ vip.es_promo ? 'Destacar' : 'Ver oferta' }}
+              <h2 class="line-clamp-1 text-[17px] font-extrabold leading-tight sm:line-clamp-2 sm:text-xl">{{ vip.titulo }}</h2>
+              <p *ngIf="vip.es_promo" class="line-clamp-1 text-xs text-emerald-100">{{ vip.empresa }}</p>
+              <span class="mt-0.5 inline-flex w-fit items-center rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm">
+                {{ vip.es_promo ? 'Destacar mi anuncio' : 'Ver oferta' }}
               </span>
             </div>
-          </div>
-        </article>
-      </div>
 
-      <div *ngIf="destacados().length > 1" class="flex items-center justify-center gap-1.5">
-        <button *ngFor="let item of destacados(); let i = index"
-                type="button"
-                (click)="irASlide(i)"
-                [attr.aria-label]="'Ir al anuncio destacado ' + (i + 1)"
-                class="h-1.5 rounded-full transition-all duration-300"
-                [ngClass]="slideActual() === i ? 'w-4 bg-slate-900' : 'w-1.5 bg-stone-300 hover:bg-stone-400'">
-        </button>
+            <div class="relative z-10 flex w-24 shrink-0 items-center justify-center pr-5 sm:w-32">
+              <app-avatar *ngIf="!vip.es_promo" [nombre]="vip.empresa" [icono]="vip.icono" [svgId]="vip.svgId" [color]="vip.color" [marco]="vip.marco" tamano="lg" [verificado]="true" />
+              <span *ngIf="vip.es_promo" class="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 ring-4 ring-white/10">
+                <app-icon nombre="star" clase="h-8 w-8 text-yellow-300" />
+              </span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Indicadores verticales, como en la referencia -->
+        <div *ngIf="destacados().length > 1" class="pointer-events-none absolute right-2 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1">
+          <span *ngFor="let item of destacados(); let i = index" class="w-1 rounded-full transition-all duration-300"
+                [ngClass]="slideActual() === i ? 'h-4 bg-white' : 'h-1 bg-white/50'"></span>
+        </div>
       </div>
     </section>
 
-    <!-- Estado de Carga -->
-    <div *ngIf="cargando()" class="grid grid-cols-2 gap-3 sm:grid-cols-3" aria-busy="true">
-      <div *ngFor="let n of [1,2,3,4,5,6]" class="h-48 animate-pulse rounded-2xl bg-stone-200/70"></div>
+    <!-- TÍTULO DE LA LISTA -->
+    <div *ngIf="!cargando() && !error() && visibles().length > 0" class="mb-1.5 mt-2.5 flex items-center justify-between gap-2 px-0.5">
+      <h2 class="text-base font-bold">Anuncios recientes</h2>
+      <div class="flex items-center gap-3">
+        <span class="text-xs text-slate-500">{{ visibles().length }} en {{ diasVigencia }} días</span>
+        <button *ngIf="hayFiltros" type="button" (click)="limpiarFiltros()" class="text-xs font-bold text-emerald-700">Limpiar</button>
+      </div>
+    </div>
+
+    <!-- Carga -->
+    <div *ngIf="cargando()" class="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4" aria-busy="true">
+      <div *ngFor="let n of [1,2,3,4,5,6]" class="h-56 animate-pulse rounded-2xl bg-stone-200/70"></div>
     </div>
 
     <!-- Error -->
-    <div *ngIf="!cargando() && error()" [ngClass]="ui.vacio">
+    <div *ngIf="!cargando() && error()" [ngClass]="ui.vacio" class="mt-3">
       <app-icon nombre="alert" clase="mx-auto h-8 w-8 text-rose-400" />
       <p class="mt-3 text-sm font-semibold">No pudimos cargar los anuncios</p>
       <button type="button" (click)="cargarFeed()" [ngClass]="ui.btnOscuro" class="mt-4">Reintentar</button>
     </div>
 
     <!-- Vacío -->
-    <div *ngIf="!cargando() && !error() && visibles().length === 0" [ngClass]="ui.vacio">
+    <div *ngIf="!cargando() && !error() && visibles().length === 0" [ngClass]="ui.vacio" class="mt-3">
       <app-icon nombre="search" clase="mx-auto h-8 w-8 text-stone-400" />
-      <p class="mt-3 text-sm font-semibold">No hay anuncios recientes con esos filtros</p>
-      <p class="mt-1 text-xs text-slate-500">Los anuncios duran 3 días activos. Prueba con otra zona o quita algún filtro.</p>
+      <p class="mt-3 text-sm font-semibold">No hay anuncios con esos filtros</p>
+      <p class="mt-1 text-xs text-slate-500">Los anuncios se muestran durante {{ diasVigencia }} días. Prueba otra ciudad o quita algún filtro.</p>
       <button *ngIf="hayFiltros" type="button" (click)="limpiarFiltros()" [ngClass]="ui.btnSecundario" class="mt-4">Limpiar filtros</button>
     </div>
 
-    <!-- 3. CUADRÍCULA DE HASTA 20 ANUNCIOS POR PÁGINA -->
-    <ul *ngIf="!cargando() && anunciosPagina().length > 0" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      <li *ngFor="let t of anunciosPagina()">
-        <article (click)="abrirPublicacion(t.id)" (keydown.enter)="abrirPublicacion(t.id)" tabindex="0" role="link"
-                 class="group flex h-full cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600"
-                 [ngClass]="t.verificado ? 'border-amber-400/60 ring-1 ring-amber-400/30' : 'border-stone-200/80 hover:border-teal-300'">
+    <!-- LISTA: 2 columnas en móvil -->
+    <ul *ngIf="!cargando() && anunciosPagina().length > 0" class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+      <ng-container *ngFor="let t of anunciosPagina(); let i = index">
+        <li>
+          <app-tarjeta-trabajo class="block h-full" [trabajo]="t" [logueado]="usuarioLogueado" (abrir)="abrirPublicacion($event)" />
+        </li>
 
-          <!-- Cabecera Visual más compacta y ajustada -->
-          <div class="relative h-20 w-full p-2 transition-colors"
-               [style.background]="obtenerFondoCabecera(t)"
-               style="background-repeat: no-repeat; background-size: cover;">
-
-            <div class="flex items-center gap-1.5 pr-6">
-              <app-avatar [nombre]="t.empresa"
-                          [icono]="t.icono"
-                          [svgId]="t.svgId"
-                          [color]="t.color"
-                          [marco]="t.marco"
-                          tamano="sm"
-                          [verificado]="t.verificado" />
-              <span class="truncate text-[11px] font-semibold text-white/95">{{ t.empresa }}</span>
-            </div>
-
-            <span class="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-slate-800 shadow-sm"
-                  [title]="tipos[t.tipo_publicacion]?.txt || 'Anuncio'">
-              <app-icon [nombre]="t.tipo_publicacion === 'busco_corte' ? 'scissors' : (t.tipo_publicacion === 'busco_oficina' ? 'building' : 'user')" clase="h-3.5 w-3.5 text-teal-700" />
+        <!-- Banner intermedio para publicar -->
+        <li *ngIf="i === indiceBanner()" class="col-span-full">
+          <button type="button" (click)="publicar()"
+                  class="relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-700 px-4 py-3.5 text-left text-white active:opacity-95">
+            <span aria-hidden="true" class="pointer-events-none absolute -left-6 -top-8 h-24 w-24 rounded-full bg-white/10"></span>
+            <span class="relative min-w-0">
+              <span class="block text-lg font-extrabold leading-tight">{{ bannerInline().titulo }}</span>
+              <span class="mt-0.5 block text-xs text-emerald-100">{{ bannerInline().texto }}</span>
             </span>
-
-            <div class="absolute bottom-0 left-0 inline-flex max-w-[85%] items-center gap-1 rounded-tr-xl bg-white px-2 py-0.5 text-[10px] font-bold"
-                 [ngClass]="t.verificado ? 'text-amber-900' : 'text-slate-700'">
-              <app-icon nombre="pin" clase="h-3 w-3 shrink-0" [ngClass]="t.verificado ? 'text-amber-600' : 'text-teal-600'" />
-              <span class="truncate">{{ t.zona }}</span>
-            </div>
-          </div>
-
-          <!-- Cuerpo de la Tarjeta -->
-          <div class="flex flex-1 flex-col justify-between p-2.5 pt-2">
-            <div>
-              <h2 class="line-clamp-2 text-xs font-extrabold leading-snug text-slate-900 group-hover:text-teal-800">
-                {{ t.titulo }}
-              </h2>
-
-              <div class="mt-1 flex items-center gap-1 text-[11px] text-slate-500">
-                <app-icon nombre="star" clase="h-3 w-3 shrink-0 text-amber-500" />
-                <span class="font-bold text-slate-700">{{ t.rating || '0.0' }}</span>
-                <span *ngIf="t.maquinas_requeridas?.length" class="truncate text-[10px] text-slate-400">
-                  · {{ t.maquinas_requeridas[0] }}
-                </span>
-              </div>
-            </div>
-
-            <div class="mt-2.5 flex items-center justify-between gap-1.5 border-t border-stone-100 pt-2">
-              <span class="truncate text-xs font-extrabold text-slate-900">
-                {{ dato(t) }}
-              </span>
-
-              <span class="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white shadow-sm transition group-hover:bg-emerald-700">
-                <app-icon [nombre]="usuarioLogueado ? 'eye' : 'lock'" clase="h-3 w-3" />
-                <span>{{ usuarioLogueado ? 'Ver' : 'Entrar' }}</span>
-              </span>
-            </div>
-          </div>
-
-        </article>
-      </li>
+            <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-emerald-800">
+              <app-icon nombre="arrow-left" clase="h-5 w-5 rotate-180" />
+            </span>
+          </button>
+        </li>
+      </ng-container>
     </ul>
 
-    <!-- 4. NAVEGADOR INFERIOR DE PÁGINAS (20 POR PÁGINA) -->
-    <nav *ngIf="!cargando() && !error() && visibles().length > tamanoPagina"
-         aria-label="Paginación de anuncios"
-         class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200/80 bg-white px-3 py-2.5 shadow-sm">
-
-      <span class="text-[11px] font-medium text-slate-500">
-        Página <strong>{{ paginaActual() }}</strong> de <strong>{{ totalPaginas() }}</strong> · {{ visibles().length }} anuncios (últimos 3 días)
-      </span>
-
+    <!-- PAGINACIÓN -->
+    <nav *ngIf="!cargando() && !error() && visibles().length > tamanoPagina" aria-label="Paginación de anuncios"
+         class="mt-3 flex flex-col items-center gap-2 rounded-2xl bg-white px-3 py-3 shadow-sm sm:flex-row sm:justify-between">
+      <span class="text-xs text-slate-500">Página <strong>{{ paginaActual() }}</strong> de <strong>{{ totalPaginas() }}</strong></span>
       <div class="flex items-center gap-1">
-        <button type="button"
-                (click)="irAPagina(paginaActual() - 1)"
-                [disabled]="paginaActual() <= 1"
-                class="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40">
-          Ant.
-        </button>
-
+        <button type="button" (click)="irAPagina(paginaActual() - 1)" [disabled]="paginaActual() <= 1"
+                class="h-9 rounded-full bg-stone-100 px-3.5 text-sm font-semibold text-slate-700 transition active:bg-stone-200 disabled:opacity-40">Anterior</button>
         <ng-container *ngFor="let item of itemsPaginacion()">
-          <span *ngIf="item === 'dots'"
-                aria-hidden="true"
-                class="inline-flex h-7 w-7 items-center justify-center text-xs font-extrabold tracking-widest text-slate-400">
-            •••
-          </span>
-
-          <button *ngIf="item !== 'dots'"
-                  type="button"
-                  (click)="irAPagina(item)"
-                  [attr.aria-current]="paginaActual() === item ? 'page' : null"
-                  class="h-7 min-w-7 rounded-lg px-2 text-xs font-bold transition"
-                  [ngClass]="paginaActual() === item
-                    ? 'bg-teal-700 text-white shadow-sm'
-                    : 'border border-stone-200 bg-white text-slate-700 hover:bg-stone-50'">
-            {{ item }}
-          </button>
+          <span *ngIf="item === 'dots'" aria-hidden="true" class="inline-flex h-9 w-6 items-center justify-center text-slate-400">…</span>
+          <button *ngIf="item !== 'dots'" type="button" (click)="irAPagina(item)" [attr.aria-current]="paginaActual() === item ? 'page' : null"
+                  class="h-9 min-w-[2.25rem] rounded-full px-2 text-sm font-bold transition"
+                  [ngClass]="paginaActual() === item ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-slate-700 active:bg-stone-200'">{{ item }}</button>
         </ng-container>
-
-        <button type="button"
-                (click)="irAPagina(paginaActual() + 1)"
-                [disabled]="paginaActual() >= totalPaginas()"
-                class="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40">
-          Sig.
-        </button>
+        <button type="button" (click)="irAPagina(paginaActual() + 1)" [disabled]="paginaActual() >= totalPaginas()"
+                class="h-9 rounded-full bg-stone-100 px-3.5 text-sm font-semibold text-slate-700 transition active:bg-stone-200 disabled:opacity-40">Siguiente</button>
       </div>
     </nav>
-
   </div>
 
-  <!-- Modal invitados -->
+  <!-- FILTROS: hoja inferior en móvil, diálogo centrado en pantallas grandes -->
+  <div *ngIf="mostrarFiltros()" class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby="titulo-filtros">
+    <button type="button" class="absolute inset-0 bg-slate-900/50" aria-label="Cerrar filtros" (click)="mostrarFiltros.set(false)"></button>
+
+    <div class="relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-xl sm:rounded-3xl">
+      <div class="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300 sm:hidden"></div>
+      <div class="flex items-center justify-between px-4 pb-2 pt-3">
+        <h3 id="titulo-filtros" class="text-base font-bold">Filtros</h3>
+        <button type="button" (click)="mostrarFiltros.set(false)" aria-label="Cerrar" class="flex h-9 w-9 items-center justify-center rounded-full bg-stone-100 active:bg-stone-200"><app-icon nombre="x" clase="h-4 w-4" /></button>
+      </div>
+
+      <div class="space-y-3.5 overflow-y-auto px-4 pb-4">
+        <label class="block text-sm font-medium text-slate-700">Ciudad o zona
+          <select [(ngModel)]="filtroZona" (change)="aplicarFiltros(true)" class="mt-1 h-11 w-full rounded-xl border-0 bg-stone-100 px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-600/40">
+            <option value="">Todo Brasil</option>
+            <optgroup label="São Paulo (zonas)">
+              <option *ngFor="let z of zonas" [value]="z">{{ z }}</option>
+            </optgroup>
+            <optgroup *ngIf="zonasExtra().length" label="Otras ciudades con anuncios hoy">
+              <option *ngFor="let z of zonasExtra()" [value]="z">{{ z }}</option>
+            </optgroup>
+            <optgroup label="Más">
+              <option [value]="zonaOtras">Todas las que no están en la lista</option>
+            </optgroup>
+          </select>
+        </label>
+
+        <label class="block text-sm font-medium text-slate-700">Rubro o puesto
+          <select [(ngModel)]="filtroRubro" (change)="aplicarFiltros(true)" class="mt-1 h-11 w-full rounded-xl border-0 bg-stone-100 px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-600/40">
+            <option value="">Todos los rubros</option>
+            <optgroup label="Servicios de taller">
+              <option *ngFor="let r of rubrosTaller" [value]="r">{{ r }}</option>
+            </optgroup>
+            <optgroup label="Puestos y oficios">
+              <option *ngFor="let r of rubrosPuesto" [value]="r">{{ r }}</option>
+            </optgroup>
+            <optgroup label="Más">
+              <option [value]="otro">Otros rubros (escritos a mano)</option>
+            </optgroup>
+          </select>
+        </label>
+
+        <label class="block text-sm font-medium text-slate-700">Maquinaria
+          <select [(ngModel)]="filtroMaquina" (change)="aplicarFiltros(true)" class="mt-1 h-11 w-full rounded-xl border-0 bg-stone-100 px-3 text-sm outline-none focus:ring-2 focus:ring-emerald-600/40">
+            <option value="">Toda la maquinaria</option>
+            <option *ngFor="let m of maquinas" [value]="m.id">{{ m.nombre }}</option>
+            <option [value]="otro">Otra máquina</option>
+          </select>
+        </label>
+
+        <label *ngIf="usuarioLogueado" class="flex cursor-pointer items-center gap-3 rounded-xl bg-stone-100 px-3 py-3 text-sm font-medium text-slate-700">
+          <input type="checkbox" [(ngModel)]="soloSeguidos" (change)="aplicarFiltros(true)" class="h-4 w-4 accent-emerald-600">
+          Solo anuncios de quienes sigo
+        </label>
+      </div>
+
+      <div class="flex gap-3 border-t border-stone-200 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <button type="button" (click)="limpiarFiltros()" class="flex-1 rounded-full bg-stone-100 py-3 text-sm font-semibold text-slate-700 active:bg-stone-200">Limpiar</button>
+        <button type="button" (click)="mostrarFiltros.set(false)" class="flex-[2] rounded-full bg-emerald-600 py-3 text-sm font-bold text-white active:bg-emerald-700">
+          Ver {{ visibles().length }} {{ visibles().length === 1 ? 'anuncio' : 'anuncios' }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Invitados -->
   <div *ngIf="mostrarModalInvitado()" class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="titulo-invitado">
-    <div class="w-full max-w-sm space-y-4 rounded-2xl bg-white p-6 text-center shadow-xl">
-      <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-teal-50 text-teal-700"><app-icon nombre="lock" clase="h-6 w-6" /></span>
+    <div class="w-full max-w-sm space-y-4 rounded-3xl bg-white p-6 text-center shadow-xl pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <span class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><app-icon nombre="lock" clase="h-6 w-6" /></span>
       <div>
         <h3 id="titulo-invitado" class="text-base font-bold">Únete a CosturaPronta</h3>
         <p class="mt-1 text-sm text-slate-500">{{ mensajeInvitado }}</p>
       </div>
       <div class="space-y-2">
-        <button type="button" (click)="irAlRegistro()" [ngClass]="ui.btnPrimario" class="w-full !py-2.5">Crear cuenta gratuita</button>
-        <button type="button" (click)="irAlLogin()" [ngClass]="ui.btnSecundario" class="w-full !py-2.5">Ya tengo cuenta</button>
+        <button type="button" (click)="irAlRegistro()" class="w-full rounded-full bg-emerald-600 py-3 text-sm font-bold text-white active:bg-emerald-700">Crear cuenta gratuita</button>
+        <button type="button" (click)="irAlLogin()" class="w-full rounded-full bg-stone-100 py-3 text-sm font-semibold text-slate-700 active:bg-stone-200">Ya tengo cuenta</button>
       </div>
-      <button type="button" (click)="mostrarModalInvitado.set(false)" class="text-xs font-semibold text-slate-500 hover:text-slate-700">Seguir mirando como invitado</button>
+      <button type="button" (click)="mostrarModalInvitado.set(false)" class="text-xs font-semibold text-slate-500">Seguir mirando como invitado</button>
     </div>
   </div>
 </div>

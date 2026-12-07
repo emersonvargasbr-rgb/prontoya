@@ -1,0 +1,203 @@
+<div class="space-y-4">
+  <app-toast [aviso]="aviso()" />
+
+  <header class="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      <h2 class="text-lg font-bold">Denuncias y cuentas en alerta</h2>
+      <p class="text-sm text-slate-500">
+        Alerta preventiva desde {{ umbralAlerta }} denuncias · Bloqueo/revisión crítica desde {{ umbralBloqueo }}.
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="relative">
+        <app-icon nombre="search" clase="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)"
+               placeholder="Usuario, motivo o teléfono"
+               class="w-52 rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20">
+      </div>
+      <button type="button" (click)="cargar()" [ngClass]="ui.btnSecundario" aria-label="Actualizar denuncias">
+        Actualizar
+      </button>
+    </div>
+  </header>
+
+  <!-- Resumen -->
+  <dl class="grid grid-cols-3 gap-3">
+    <div [ngClass]="ui.card" class="p-3 text-center">
+      <dt class="text-[11px] text-slate-500">Cuentas en alerta</dt>
+      <dd class="text-xl font-bold" [class.text-rose-600]="cuentasEnAlerta().length > 0">{{ cuentasEnAlerta().length }}</dd>
+    </div>
+    <div [ngClass]="ui.card" class="p-3 text-center">
+      <dt class="text-[11px] text-slate-500">Denuncias por revisar</dt>
+      <dd class="text-xl font-bold text-amber-700">{{ pendientes().length }}</dd>
+    </div>
+    <div [ngClass]="ui.card" class="p-3 text-center">
+      <dt class="text-[11px] text-slate-500">Resueltas</dt>
+      <dd class="text-xl font-bold text-teal-800">{{ resueltas().length }}</dd>
+    </div>
+  </dl>
+
+  <app-tabs [items]="tabs()" [activo]="pestana()" (cambio)="pestana.set($any($event))" />
+
+  <div *ngIf="cargando()" class="space-y-3" aria-busy="true">
+    <div class="h-32 animate-pulse rounded-xl bg-stone-200/70"></div>
+    <div class="h-32 animate-pulse rounded-xl bg-stone-200/70"></div>
+  </div>
+
+  <ng-container *ngIf="!cargando()">
+
+    <!-- ===================================================== CUENTAS EN ALERTA -->
+    <section *ngIf="pestana() === 'alertas'" class="space-y-3">
+      <div *ngIf="cuentasEnAlerta().length === 0" [ngClass]="ui.vacio">
+        <app-icon nombre="check" clase="mx-auto h-8 w-8 text-stone-400" />
+        <p class="mt-3 text-sm font-semibold">No hay cuentas con alerta activa</p>
+        <p class="mt-1 text-sm text-slate-500">Aquí aparecerán las cuentas que alcancen {{ umbralAlerta }} denuncias o estén restringidas/suspendidas.</p>
+      </div>
+
+      <article *ngFor="let c of cuentasEnAlerta()" [ngClass]="ui.card"
+               class="space-y-3 border-l-4 p-4"
+               [ngClass]="c.total >= umbralBloqueo || c.perfil?.estado_cuenta === 'suspendida' ? 'border-l-rose-600' : 'border-l-amber-500'">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <app-avatar [nombre]="c.perfil?.nombre_completo"
+                        [icono]="c.perfil?.avatar_icono"
+                        [svgId]="c.perfil?.avatar_svg_id"
+                        [color]="c.perfil?.avatar_color"
+                        [marco]="c.perfil?.avatar_marco"
+                        [verificado]="!!c.perfil?.verificado" />
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <a [routerLink]="['/perfil-usuario', c.id]" class="text-sm font-bold hover:underline">
+                  {{ c.perfil?.nombre_completo || 'Usuario sin nombre' }}
+                </a>
+                <span class="rounded-md px-2 py-0.5 text-[11px] font-bold" [ngClass]="claseEstadoCuenta(c.perfil?.estado_cuenta)">
+                  {{ c.perfil?.estado_cuenta || 'activa' }}
+                </span>
+              </div>
+              <p class="text-xs text-slate-500">
+                {{ c.perfil?.rol || 'sin rol' }}
+                <span *ngIf="c.perfil?.zona_ubicacion"> · {{ c.perfil.zona_ubicacion }}</span>
+                <span *ngIf="c.perfil?.telefono"> · {{ c.perfil.telefono }}</span>
+              </p>
+            </div>
+          </div>
+
+          <div class="text-right">
+            <p class="text-lg font-extrabold" [class.text-rose-600]="c.total >= umbralBloqueo" [class.text-amber-700]="c.total < umbralBloqueo">
+              {{ c.total }} denuncias
+            </p>
+            <p class="text-[11px] font-semibold" [class.text-rose-700]="c.total >= umbralBloqueo" [class.text-amber-800]="c.total < umbralBloqueo">
+              {{ c.total >= umbralBloqueo ? 'Umbral crítico alcanzado (≥100)' : 'Alerta preventiva (≥50)' }}
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-slate-500">Motivos:</span>
+          <span *ngFor="let m of c.motivos" class="rounded-md bg-stone-100 px-2 py-0.5 font-medium text-slate-700">{{ m }}</span>
+        </div>
+
+        <div class="flex flex-wrap justify-end gap-2 border-t border-stone-100 pt-3">
+          <button *ngIf="c.perfil?.estado_cuenta !== 'restringida'" type="button"
+                  (click)="actualizarEstadoCuenta(c.id, 'restringida')"
+                  [disabled]="procesando() === c.id" [ngClass]="ui.btnSecundario" class="!text-xs">
+            Restringir
+          </button>
+          <button *ngIf="c.perfil?.estado_cuenta !== 'suspendida'" type="button"
+                  (click)="actualizarEstadoCuenta(c.id, 'suspendida')"
+                  [disabled]="procesando() === c.id" [ngClass]="ui.btnPeligro" class="!text-xs">
+            Suspender cuenta
+          </button>
+          <button *ngIf="c.perfil?.estado_cuenta !== 'activa'" type="button"
+                  (click)="actualizarEstadoCuenta(c.id, 'activa')"
+                  [disabled]="procesando() === c.id" [ngClass]="ui.btnPrimario" class="!text-xs">
+            Reactivar cuenta
+          </button>
+        </div>
+      </article>
+    </section>
+
+    <!-- ===================================================== POR REVISAR -->
+    <section *ngIf="pestana() === 'pendientes'" class="space-y-3">
+      <div *ngIf="pendientes().length === 0" [ngClass]="ui.vacio">
+        <app-icon nombre="check" clase="mx-auto h-8 w-8 text-stone-400" />
+        <p class="mt-3 text-sm font-semibold">No hay denuncias pendientes</p>
+      </div>
+
+      <article *ngFor="let d of pendientes()" [ngClass]="ui.card" class="space-y-3 p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="text-sm font-bold">
+              Denunciado:
+              <a [routerLink]="['/perfil-usuario', d.denunciado_id]" class="text-teal-800 hover:underline">
+                {{ d.denunciado?.nombre_completo || d.denunciado_id }}
+              </a>
+              <span class="ml-2 rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                {{ d.total_denuncias_cuenta }} acum.
+              </span>
+            </p>
+            <p class="text-xs text-slate-500">
+              Reportado por {{ d.denunciador?.nombre_completo || 'Usuario' }} · {{ d.created_at | date:'dd/MM HH:mm' }}
+            </p>
+          </div>
+          <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold" [ngClass]="claseEstadoDenuncia(d.estado)">
+            {{ d.estado }}
+          </span>
+        </div>
+
+        <div class="rounded-lg bg-stone-50 p-3 text-xs space-y-1">
+          <p><span class="font-semibold text-slate-700">Motivo:</span> {{ d.motivo }}</p>
+          <p *ngIf="d.detalle" class="text-slate-600"><span class="font-semibold text-slate-700">Detalle:</span> {{ d.detalle }}</p>
+          <p *ngIf="d.publicacion" class="text-slate-600"><span class="font-semibold text-slate-700">Publicación:</span> {{ d.publicacion.titulo }}</p>
+        </div>
+
+<div>
+  <input type="text"
+         [value]="obtenerNota(d.id)"
+         (input)="setNota(d.id, $any($event.target).value)"
+         placeholder="Nota interna de moderación (opcional)"
+         class="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs outline-none focus:border-teal-600">
+</div>
+
+        <div class="flex flex-wrap gap-2">
+          <button type="button" (click)="cambiarEstadoDenuncia(d, 'desestimada')"
+                  [disabled]="procesando() === d.id" [ngClass]="ui.btnSecundario" class="!text-xs">
+            Desestimar
+          </button>
+          <button type="button" (click)="cambiarEstadoDenuncia(d, 'revisada')"
+                  [disabled]="procesando() === d.id" [ngClass]="ui.btnSecundario" class="!text-xs">
+            Marcar revisada
+          </button>
+          <button type="button" (click)="cambiarEstadoDenuncia(d, 'sancionada')"
+                  [disabled]="procesando() === d.id" [ngClass]="ui.btnPeligro" class="!text-xs sm:ml-auto">
+            Sancionar denuncia
+          </button>
+        </div>
+      </article>
+    </section>
+
+    <!-- ===================================================== RESUELTAS -->
+    <section *ngIf="pestana() === 'resueltas'" class="space-y-2">
+      <div *ngIf="resueltas().length === 0" [ngClass]="ui.vacio">
+        <app-icon nombre="archive" clase="mx-auto h-8 w-8 text-stone-400" />
+        <p class="mt-3 text-sm font-semibold">Aún no hay denuncias resueltas</p>
+      </div>
+
+      <article *ngFor="let d of resueltas()" [ngClass]="ui.card" class="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div class="min-w-0 flex-1">
+          <p class="flex flex-wrap items-center gap-2 text-sm font-bold">
+            {{ d.denunciado?.nombre_completo || d.denunciado_id }}
+            <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold" [ngClass]="claseEstadoDenuncia(d.estado)">
+              {{ d.estado }}
+            </span>
+          </p>
+          <p class="text-xs text-slate-500">
+            Motivo: {{ d.motivo }} · {{ d.created_at | date:'dd/MM/yyyy' }}
+          </p>
+        </div>
+        <span class="text-xs font-semibold text-slate-600">{{ d.total_denuncias_cuenta }} denuncias</span>
+      </article>
+    </section>
+
+  </ng-container>
+</div>

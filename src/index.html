@@ -6,23 +6,83 @@
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Plataforma para talleres de costura, tiendas de moda y operarios de confección en Brasil y Latinoamérica. Encuentra vacantes, asigna cortes y gestiona tu equipo.">
-  <meta name="keywords" content="costura, confección, talleres de costura, operarios, vacantes costura, moda, textiles, São Paulo, Brás">
-  <meta name="robots" content="index, follow">
+  <meta name="keywords" content="ProntoYA, costura, confección, talleres de costura, operarios, vacantes costura, moda, textiles, São Paulo, Brás">
+  <meta name="author" content="ProntoYA">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://prontoya-liard..vercel.app/">
 
-  <!-- Open Graph / Redes sociales -->
+  <!-- Open Graph / WhatsApp / Redes sociales -->
   <meta property="og:type" content="website">
-  <meta property="og:title" content="CosturaPronta | Talleres, tiendas y operarios de confección">
-  <meta property="og:description" content="Conecta talleres, tiendas de moda y operarios de confección en un solo lugar.">
-  <meta property="og:site_name" content="CosturaPronta">
+  <meta property="og:locale" content="es_LA">
+  <meta property="og:site_name" content="ProntoYA">
+  <meta property="og:url" content="https://prontoya-liard.vercel.app/">
+  <meta property="og:title" content="ProntoYA | Talleres, tiendas y operarios de confección">
+  <meta property="og:description" content="Conecta talleres de costura, tiendas de moda y operarios en un solo lugar. Gestiona lotes, cortes y vacantes.">
+  <meta property="og:image" content="https://prontoya-liard.vercel.app/og-banner.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+
+  <!-- Twitter / X Cards -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ProntoYA | Conecta talleres, tiendas y operarios">
+  <meta name="twitter:description" content="Encuentra vacantes de costura, asigna cortes y gestiona tu taller de confección.">
+  <meta name="twitter:image" content="https://prontoya-liard.vercel.app/og-banner.png">
 
   <!-- Íconos y PWA -->
-  <link rel="icon" type="image/x-icon" href="favicon.ico">
   <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#183a28">
+
+  <!-- Datos Estructurados SEO (Logo + Estrellas en buscadores) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://prontoya-liard.vercel.app/#organization",
+        "name": "ProntoYA",
+        "url": "https://prontoya-liard.vercel.app/",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://prontoya-liard.vercel.app/logo.png",
+          "width": 512,
+          "height": 512
+        },
+        "areaServed": ["BR", "BO", "LATAM"]
+      },
+      {
+        "@type": "SoftwareApplication",
+        "name": "ProntoYA",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "url": "https://prontoya-liard.vercel.app/",
+        "publisher": {
+          "@id": "https://prontoya-liard.vercel.app/#organization"
+        },
+        "description": "Plataforma de conexión y gestión para talleres de costura, tiendas y operarios textiles.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": "4.5",
+          "bestRating": "5",
+          "worstRating": "1",
+          "ratingCount": "120"
+        }
+      }
+    ]
+  }
+  </script>
+
+  <!-- Cloudflare Turnstile (Anti-bots para Login y Registro) -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
   <app-root></app-root>

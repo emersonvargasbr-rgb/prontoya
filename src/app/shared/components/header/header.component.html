@@ -40,17 +40,20 @@
       <!-- ===================================================== CON SESIÓN -->
       <ng-container *ngIf="sesion.logueado()">
 
-        <!-- Botón azul para anunciar / ver Voladoras (fin de semana)-->
-        <a
-          [routerLink]="rutaVoladoras"
-          title="Anunciar o ver Voladoras de sábado tarde y domingo"
-          aria-label="Anunciar voladoras"
-          class="inline-flex items-center justify-center rounded-xl bg-blue-600 p-2.5 text-sm font-bold text-white shadow-2xs transition hover:bg-blue-700 active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 md:px-4 md:py-2"
+        <!-- Botón Voladoras (bloque ? estilo Mario, sin texto) -->
+        <div
+          class="button"
+          title="Voladoras de fin de semana"
         >
-          <app-icon nombre="plus" clase="h-4 w-4 shrink-0" />
-          <span class="ml-2 hidden md:inline">Anunciar voladora</span>
-          <span class="ml-1.5 hidden sm:inline md:hidden">Voladoras</span>
-        </a>
+          <a
+            [routerLink]="rutaVoladoras"
+            aria-label="Voladoras de fin de semana"
+          ></a>
+          <span></span>
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
 
         <!-- Pendientes -->
         <a [routerLink]="sesion.rutaPanel()" class="relative rounded-lg p-2 text-slate-600 transition hover:bg-stone-100 hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#183a28]"

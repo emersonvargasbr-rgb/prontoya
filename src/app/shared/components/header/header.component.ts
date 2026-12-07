@@ -17,6 +17,7 @@ const RUTA_VOLADORAS = '/voladoras';
   standalone: true,
   imports: [CommonModule, RouterModule, IconComponent, AvatarComponent],
   templateUrl: './header.component.html',
+  styleUrl: './header.component.css',
 })
 export class HeaderComponent implements OnInit {
   readonly ui = UI;

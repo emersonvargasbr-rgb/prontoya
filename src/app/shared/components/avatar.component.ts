@@ -1,6 +1,6 @@
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ICONOS_DISPONIBLES, IconComponent } from './icon.component';
+import { ICONOS_DINAMICOS, ICONOS_DISPONIBLES, IconComponent } from './icon.component';
 
 export const AVATAR_PALETAS = [
   { id: 'teal',   nombre: 'Verde',    clase: 'bg-teal-100 text-teal-800' },
@@ -80,7 +80,7 @@ export class AvatarComponent {
   get rutaImagen(): string { return `assets/avatars/${(this.iconoEfectivo ?? '').slice(4)}.svg`; }
   get iconoValido(): boolean {
     const id = this.iconoEfectivo;
-    return !!id && !id.startsWith('img:') && id in ICONOS_DISPONIBLES;
+    return !!id && !id.startsWith('img:') && (id in ICONOS_DISPONIBLES || id in ICONOS_DINAMICOS());
   }
 
   get iniciales(): string {

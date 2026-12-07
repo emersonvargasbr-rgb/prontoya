@@ -23,11 +23,11 @@
           [perfil]="perfil()"
           rolTxt="Tienda"
           [plan]="resumenPlan()"
-       [principal]="{
-  etq: 'Invertido en producción · ' + mesAnteriorEtiqueta(),
-  valor: moneda(invertidoMesAnterior()),
-  sub: produccion().length + ' lotes en curso · ' + equipoActivo().length + ' operarios en tu equipo'
-}"
+          [principal]="{
+            etq: 'Invertido en producción · ' + mesAnteriorEtiqueta(),
+            valor: moneda(invertidoMesAnterior()),
+            sub: produccion().length + ' lotes en curso · ' + equipoActivo().length + ' operarios en tu equipo'
+          }"
           [stats]="statsRed()"
           [heroEnEscritorio]="true"
           [acciones]="acciones()"
@@ -90,11 +90,11 @@
             </p>
           </div>
           <app-informe-cuentas
-  rolActual="tienda"
-  [nombreTitular]="perfil()?.nombre_completo || 'Tienda'"
-   [cortesManuales]="cortesInforme()"
-  [cortesExternos]="externosInforme()"
-/>
+            rolActual="tienda"
+            [nombreTitular]="perfil()?.nombre_completo || 'Tienda'"
+            [cortesManuales]="cortesInforme()"
+            [cortesExternos]="externosInforme()"
+          />
         </app-panel-inicio>
       </section>
 
@@ -376,6 +376,6 @@
     </main>
   </div>
 
-  <!-- Lista de seguidores / siguiendo / conexiones -->
+  <!-- Lista de seguidores / siguiendo / conexiones / amigos -->
   <app-lista-personas [perfilId]="usuarioId" [tipo]="listaTipo()" (cerrar)="listaTipo.set(null)" />
 </div>

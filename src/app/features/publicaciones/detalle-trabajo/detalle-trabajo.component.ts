@@ -8,8 +8,10 @@ import { ROL_PANEL, TIPO_PUBLICACION, UI, abrirWhatsApp, claseEstado, mensajeAmi
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { nombreMaquina } from '../../../core/utils/catalogos';
 
-type Accion = 'login' | 'mio' | 'proponer' | 'postular_lote' | 'postular_empleo' | 'contactar_operario' | 'ninguna';
+
+type Accion = 'login' | 'cerrado' | 'mio' | 'proponer' | 'postular_lote' | 'postular_empleo' | 'contactar_operario' | 'ninguna';
 
 const CAMPOS_CREADOR = `id, nombre_completo, rol, verificado, zona_ubicacion, promedio_estrellas,
   total_evaluaciones, especialidad_principal, visibilidad_whatsapp,
@@ -24,6 +26,7 @@ export class DetalleTrabajoComponent implements OnInit {
   readonly ui = UI;
   readonly tipos = TIPO_PUBLICACION;
   readonly claseEstado = claseEstado;
+  readonly nombreMaquina = nombreMaquina;
 
   trabajoId = '';
   private _usuarioId = signal<string>('');
@@ -49,6 +52,8 @@ export class DetalleTrabajoComponent implements OnInit {
   // ----------------------------------------------------------------- derivados
   tipo = computed(() => this.trabajo()?.tipo_publicacion as string | undefined);
   esMio = computed(() => !!this.usuarioId && this.trabajo()?.creador_id === this.usuarioId);
+  /** Un anuncio oculto o vencido no recibe postulaciones (el servidor también lo bloquea). */
+  activo = computed(() => ['activo', 'activa'].includes(String(this.trabajo()?.estado ?? '').toLowerCase()));
   autor = computed(() => this.trabajo()?.creador);
 
   /** Qué botón de negocio corresponde a este usuario con este anuncio. */
@@ -56,6 +61,7 @@ export class DetalleTrabajoComponent implements OnInit {
     const t = this.tipo();
     if (!this.usuarioId) return 'login';
     if (this.esMio()) return 'mio';
+    if (!this.activo()) return 'cerrado';
     if (t === 'busco_corte' && this.rolUsuario === 'tienda') return 'proponer';
     if (t === 'busco_oficina' && this.rolUsuario === 'oficina') return 'postular_lote';
     if (t === 'busco_funcionario' && this.rolUsuario === 'funcionario') return 'postular_empleo';
@@ -76,6 +82,7 @@ export class DetalleTrabajoComponent implements OnInit {
     if (t.cantidad_piezas > 0) h.push({ etq: 'Volumen', val: `${Number(t.cantidad_piezas).toLocaleString('pt-BR')} piezas` });
     if (t.cantidad_piezas > 0 && t.pago_por_pieza > 0 && !esEmpleo) h.push({ etq: 'Total estimado', val: moneda(t.cantidad_piezas * t.pago_por_pieza) });
     if (t.puesto_trabajo) h.push({ etq: esEmpleo ? 'Puesto' : 'Especialidad', val: t.puesto_trabajo });
+    if (t.tipo_publicacion === 'busco_oficina' && t.tipo_tejido) h.push({ etq: 'Tejido', val: t.tipo_tejido });
     if (t.tipo_publicacion === 'busco_corte') {
       if (t.especialidad_taller) h.push({ etq: 'Especialidad', val: t.especialidad_taller });
       if (t.tipo_tejido) h.push({ etq: 'Tejido', val: t.tipo_tejido });
@@ -263,6 +270,18 @@ export class DetalleTrabajoComponent implements OnInit {
       return false;
     } finally {
       this.enviando.set(false);
+    }
+  }
+
+  /** Texto del estado de la postulación (antes todo lo que no era Pendiente/Aceptado decía "rechazada"). */
+  textoEstado(estado: string): string {
+    switch (estado) {
+      case 'Pendiente': return 'Tu solicitud está en revisión.';
+      case 'Aceptado': return 'Fue aceptada.';
+      case 'En Proceso': return 'El trabajo está en proceso.';
+      case 'Terminado': return 'El trabajo fue marcado como terminado.';
+      case 'Cerrado': return 'La operación está cerrada.';
+      default: return 'Fue rechazada.';
     }
   }
 

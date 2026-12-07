@@ -5,7 +5,7 @@ import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
-import { RedService, TipoLista } from '../../../core/services/red.service';
+import { PersonaRed, RedService, TipoLista } from '../../../core/services/red.service';
 import { OPERACIONES, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
 import { fechaCorta, serieMensual, ultimoMes, variacion } from '../../../core/utils/series';
@@ -46,7 +46,7 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     ListaPersonasComponent,
     ControlLiquidacionCarritoComponent,
     CortesManualesComponent,
- InformeCuentasComponent
+    InformeCuentasComponent,
   ],
   templateUrl: './panel-oficina.component.html',
 })
@@ -56,9 +56,11 @@ export class PanelOficinaComponent implements OnInit {
   readonly moneda = moneda;
   usuarioId = '';
   readonly operaciones = OPERACIONES;
-// Dentro de PanelOficinaComponent:
-readonly cortesInforme = signal<any[]>([]);
-readonly externosInforme = signal<any[]>([]);
+
+  // Dentro de PanelOficinaComponent:
+  readonly cortesInforme = signal<any[]>([]);
+  readonly externosInforme = signal<any[]>([]);
+
   // ---------------------------------------------------------------- estado UI
   cargando = signal(true);
   seccion = signal<Seccion>('inicio');
@@ -73,6 +75,11 @@ readonly externosInforme = signal<any[]>([]);
   planesCatalogo = signal<Record<string, string>>({});
   stats = signal({ seguidores: 0, siguiendo: 0 });
   conexionesTotal = signal(0);
+  amigosTotal = signal(0);
+  listaAmigos = signal<PersonaRed[]>([]);
+  solicitudesAmistad = signal<any[]>([]);
+  procesandoAmistad = signal(false);
+
   lotes = signal<any[]>([]);              // todas las postulaciones donde participo
   asignaciones = signal<any[]>([]);       // sub-cortes y cortes a operarios
   equipo = signal<any[]>([]);
@@ -85,7 +92,11 @@ readonly externosInforme = signal<any[]>([]);
   private borradores: Record<string, { piezas: number; motivo: string }> = {};
 
   // ------------------------------------------------------------- derivados
-  statsRed = computed(() => ({ ...this.stats(), conexiones: this.conexionesTotal() }));
+  statsRed = computed(() => ({
+    ...this.stats(),
+    conexiones: this.conexionesTotal(),
+    amigos: this.amigosTotal(),
+  }));
 
   totalGanadoPlataforma = computed(() =>
     this.historial().reduce((t, h) => t + Number(h.monto_total || 0), 0)
@@ -157,6 +168,7 @@ readonly externosInforme = signal<any[]>([]);
   );
 
   pendientes = computed(() => this.ofertasRecibidas().length + this.candidatos().length);
+  totalSolicitudesPendientes = computed(() => this.pendientes() + this.solicitudesAmistad().length);
 
   equipoActivo = computed(() => this.equipo().filter(e => e.estado === 'Activo'));
 
@@ -169,15 +181,15 @@ readonly externosInforme = signal<any[]>([]);
   tiles = computed<TileResumen[]>(() => [
     { etq: 'Cobrado este mes', valor: moneda(ultimoMes(this.serieDinero())), icono: 'coin', delta: this.variacionDinero() },
     { etq: 'En producción', valor: String(this.produccion().length), icono: 'layers', evento: 'produccion' },
-    { etq: 'Solicitudes', valor: String(this.pendientes()), icono: 'inbox', evento: 'solicitudes' },
+    { etq: 'Solicitudes', valor: String(this.totalSolicitudesPendientes()), icono: 'inbox', evento: 'solicitudes' },
     { etq: 'Equipo activo', valor: String(this.equipoActivo().length), icono: 'users', evento: 'equipo' },
   ]);
 
   acciones = computed<AccionRapida[]>(() => [
     { icono: 'plus', txt: 'Anuncio', ruta: ['/crear-publicacion'], destacada: true },
     { icono: 'layers', txt: 'Producción', evento: 'produccion', badge: this.produccion().length },
-    { icono: 'inbox', txt: 'Solicitudes', evento: 'solicitudes', badge: this.pendientes() },
-    { icono: 'users', txt: 'Mi red', evento: 'red' },
+    { icono: 'inbox', txt: 'Solicitudes', evento: 'solicitudes', badge: this.totalSolicitudesPendientes() },
+    { icono: 'users', txt: 'Mi red', evento: 'red', badge: this.solicitudesAmistad().length },
     { icono: 'coin', txt: 'Finanzas', evento: 'finanzas' },
   ]);
 
@@ -194,9 +206,9 @@ readonly externosInforme = signal<any[]>([]);
   tabs = computed<TabItem[]>(() => [
     { id: 'inicio',      txt: 'Inicio',          icono: 'user' },
     { id: 'produccion',  txt: 'Producción',      icono: 'layers',    n: this.produccion().length },
-    { id: 'solicitudes', txt: 'Solicitudes',     icono: 'inbox',     n: this.pendientes(), alerta: true },
+    { id: 'solicitudes', txt: 'Solicitudes',     icono: 'inbox',     n: this.totalSolicitudesPendientes(), alerta: true },
     { id: 'equipo',      txt: 'Equipo',          icono: 'users',     n: this.equipoActivo().length },
-    { id: 'red',         txt: 'Red',             icono: 'user-plus', n: this.conexionesTotal() },
+    { id: 'red',         txt: 'Red',             icono: 'user-plus', n: this.solicitudesAmistad().length || this.conexionesTotal() },
     { id: 'anuncios',    txt: 'Anuncios',        icono: 'megaphone', n: this.misPublicaciones().length },
     { id: 'historial',   txt: 'Historial',       icono: 'archive',   n: this.historial().length },
     { id: 'finanzas',    txt: 'Finanzas',        icono: 'coin' },
@@ -220,12 +232,90 @@ readonly externosInforme = signal<any[]>([]);
     await Promise.all([this.cargar(), this.plan.cargar()]);
   }
 
+  async cargarAmigos(perfilId = this.usuarioId): Promise<void> {
+    if (!perfilId) return;
+    try {
+      const [total, listado] = await Promise.all([
+        this.red.contarAmigos(perfilId),
+        this.red.amigos(perfilId),
+      ]);
+      this.amigosTotal.set(total);
+      this.listaAmigos.set(listado);
+    } catch {
+      this.amigosTotal.set(0);
+      this.listaAmigos.set([]);
+    }
+  }
+
+  async cargarSolicitudesAmistad(perfilId = this.usuarioId): Promise<void> {
+    if (!perfilId) return;
+    try {
+      const { data, error } = await this.db
+        .from('amistades')
+        .select(`id, created_at,
+          solicitante:solicitante_id (${PERFIL_MIN})`)
+        .eq('destinatario_id', perfilId)
+        .eq('estado', 'Pendiente')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      this.solicitudesAmistad.set(
+        (data ?? []).map((item: any) => ({
+          ...item,
+          solicitante: uno(item.solicitante),
+        }))
+      );
+    } catch (e) {
+      console.error('Error cargando solicitudes de amistad:', e);
+      this.solicitudesAmistad.set([]);
+    }
+  }
+
+  async responderSolicitudAmistad(amistadId: string, aceptar: boolean): Promise<void> {
+    if (!amistadId || this.procesandoAmistad()) return;
+    this.procesandoAmistad.set(true);
+    try {
+      const { error } = await this.db
+        .from('amistades')
+        .update({
+          estado: aceptar ? 'Aceptada' : 'Rechazada',
+          respondido_en: new Date().toISOString(),
+        })
+        .eq('id', amistadId);
+
+      if (error) throw error;
+
+      this.solicitudesAmistad.update(lista => lista.filter(item => item.id !== amistadId));
+      await this.cargarAmigos(this.usuarioId);
+      this.notificar(aceptar ? 'Solicitud aceptada. Ahora son amigos.' : 'Solicitud de amistad rechazada.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo responder la solicitud.'), 'error');
+    } finally {
+      this.procesandoAmistad.set(false);
+    }
+  }
+
+  async alAbrirLista(tipo: TipoLista): Promise<void> {
+    if (tipo === 'amigos') {
+      await this.cargarAmigos(this.usuarioId);
+    }
+    this.listaTipo.set(tipo);
+  }
+
+  async alCerrarLista(): Promise<void> {
+    const eraAmigos = this.listaTipo() === 'amigos';
+    this.listaTipo.set(null);
+    if (eraAmigos) {
+      await this.cargarAmigos(this.usuarioId);
+    }
+  }
+
   // ===================================================================== CARGA
   async cargar() {
     this.cargando.set(true);
     const id = this.usuarioId;
     try {
-      const [perf, pubs, lotes, hist, emp, asig, stats, sus, pls, nConexiones] = await Promise.all([
+      const [perf, pubs, lotes, hist, emp, asig, stats, sus, pls, nConexiones, nAmigos] = await Promise.all([
         this.db.from('perfiles').select('*').eq('id', id).single(),
         this.db.from('publicaciones').select('*').eq('creador_id', id).order('created_at', { ascending: false }),
         this.db
@@ -266,6 +356,7 @@ readonly externosInforme = signal<any[]>([]);
           .maybeSingle(),
         this.db.from('planes').select('id, nombre'),
         this.red.contarConexiones(id).catch(() => 0),
+        this.red.contarAmigos(id).catch(() => 0),
       ]);
 
       [perf, pubs, lotes, hist, emp, asig, sus, pls].forEach(
@@ -287,7 +378,8 @@ readonly externosInforme = signal<any[]>([]);
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, funcionario: uno(a.funcionario) })));
       this.stats.set(stats);
       this.conexionesTotal.set(nConexiones);
-      await this.plan.cargarUso(id);
+      this.amigosTotal.set(nAmigos);
+      await Promise.all([this.plan.cargarUso(id), this.cargarSolicitudesAmistad(id)]);
 
       this.lotes.set(
         (lotes.data ?? []).map((l: any) => {
@@ -466,7 +558,8 @@ readonly externosInforme = signal<any[]>([]);
       'No pudimos cambiar el estado de la operación.'
     );
   }
-mesAnteriorClave = computed(() => {
+
+  mesAnteriorClave = computed(() => {
     const ahora = new Date();
     const prev = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
     return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
@@ -488,6 +581,7 @@ mesAnteriorClave = computed(() => {
       return acc + Number(h.monto_total || 0);
     }, 0);
   });
+
   borrador(s: any) {
     return (this.borradores[s.id] ??= {
       piezas: s.piezas_defectuosas || 0,

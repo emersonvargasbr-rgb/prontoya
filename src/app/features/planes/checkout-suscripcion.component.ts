@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
 
 import { UI, mensajeAmigable } from '../../core/utils/helpers';
-import { Ciclo, ETIQUETA_CICLO, PLANES, PlanId, nombreDePlan } from '../../core/utils/planes';
+import { Ciclo, ETIQUETA_CICLO, PLANES, nombreDePlan } from '../../core/utils/planes';
 import { IconComponent } from '../../shared/components/icon.component';
 import { CotizacionSuscripcion, PlanService } from '../../core/services/plan.service';
 
@@ -187,7 +187,7 @@ export class CheckoutSuscripcionComponent implements OnInit {
   readonly ciclosDisponibles = CICLOS_VALIDOS;
   readonly qrUrl = QR_BINANCE_URL;
 
-  planId = signal<PlanId>('pro');
+  planId = signal<string>('pro');
   ciclo = signal<Ciclo>('trimestral');
 
   cargando = signal(true);
@@ -228,8 +228,14 @@ export class CheckoutSuscripcionComponent implements OnInit {
     if (!session?.user) { this.router.navigate(['/login']); return; }
 
     const q = this.route.snapshot.queryParamMap;
-    const planParam = (q.get('plan') ?? '').toLowerCase().trim() as PlanId;
-    const planValido = PLANES.some(p => p.id === planParam) ? planParam : 'pro';
+    // El catálogo se administra en la tabla `planes`: un plan creado desde el admin también es válido.
+    await this.planService.cargarCatalogo();
+    const planParam = (q.get('plan') ?? '').toLowerCase().trim();
+    const existe = (id: string) =>
+      this.planService.catalogo().some(p => p.id === id && !p.es_gratis) || PLANES.some(p => p.id === id);
+    const planValido = existe(planParam)
+      ? planParam
+      : (existe('pro') ? 'pro' : (this.planService.catalogo().find(p => !p.es_gratis)?.id ?? 'pro'));
     const cicloParam = (q.get('ciclo') ?? '').toLowerCase().trim() as Ciclo;
     const cicloValido = CICLOS_VALIDOS.includes(cicloParam) ? cicloParam : 'trimestral';
 

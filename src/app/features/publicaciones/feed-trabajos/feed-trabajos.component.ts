@@ -1,11 +1,19 @@
-import { Component, computed, signal, afterNextRender, ElementRef, ViewChild, OnDestroy, OnInit } from '@angular/core';
+import {
+  Component, ElementRef, HostListener, OnDestroy, ViewChild, afterNextRender, computed, signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { MAQUINAS, TIPO_PUBLICACION, UI, ZONAS, moneda, uno } from '../../../core/utils/helpers';
+import { TIPO_PUBLICACION, UI, ZONAS, uno } from '../../../core/utils/helpers';
+import {
+  ESPECIALIDADES_TALLER, MAQUINARIA, OTRO, PUESTOS_Y_OFICIOS, ZONA_OTRAS,
+  esMaquinaDelCatalogo, esZonaDelCatalogo,
+} from '../../../core/utils/catalogos';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { TarjetaTrabajoComponent } from '../../../shared/components/tarjeta-trabajo/tarjeta-trabajo.component';
+
 
 /** Qué anuncios le sirven a cada perfil. Un invitado ve todo en modo lectura. */
 const TIPOS_POR_ROL: Record<string, string[]> = {
@@ -16,38 +24,52 @@ const TIPOS_POR_ROL: Record<string, string[]> = {
 const TODOS = ['busco_oficina', 'busco_corte', 'busco_funcionario', 'busco_trabajo'];
 const TAMANO_PAGINA = 20;
 const DIAS_VIGENCIA = 7;
+const MAX_VIP = 6;
+const AUTOPLAY_MS = 4500;
+const PAUSA_TRAS_TOQUE_MS = 8000;
+const GAP_SLIDES = 8; // = gap-2 del carrusel
+
+const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_piezas, pago_por_pieza,
+  modalidad_pago, maquinas_requeridas, especialidad_taller, tipo_tejido, modalidad_alojamiento,
+  puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado,
+  creador:creador_id (id, nombre_completo, verificado, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
 
 @Component({
   selector: 'app-feed-trabajos',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TarjetaTrabajoComponent],
   templateUrl: './feed-trabajos.component.html',
 })
-export class FeedTrabajosComponent implements OnInit, OnDestroy {
+export class FeedTrabajosComponent implements OnDestroy {
   readonly ui = UI;
   readonly zonas = ZONAS;
-  readonly maquinas = MAQUINAS;
+  readonly maquinas = MAQUINARIA;
   readonly tipos = TIPO_PUBLICACION;
-  readonly moneda = moneda;
   readonly tamanoPagina = TAMANO_PAGINA;
+  readonly diasVigencia = DIAS_VIGENCIA;
+  readonly rubrosTaller = ESPECIALIDADES_TALLER;
+  readonly rubrosPuesto = PUESTOS_Y_OFICIOS;
+  readonly otro = OTRO;
+  readonly zonaOtras = ZONA_OTRAS;
 
   mostrarFiltros = signal(false);
   cargando = signal(true);
   error = signal(false);
   lista = signal<any[]>([]);
+  vips = signal<any[]>([]);
   visibles = signal<any[]>([]);
+  vipsVisibles = signal<any[]>([]);
   paginaActual = signal(1);
   mostrarModalInvitado = signal(false);
 
-  /** Referencia al elemento del carrusel VIP en el HTML */
   @ViewChild('carruselVip') carruselVip?: ElementRef<HTMLElement>;
 
   slideActual = signal(0);
   private intervaloCarrusel?: ReturnType<typeof setInterval>;
+  private reanudarCarrusel?: ReturnType<typeof setTimeout>;
+  private carruselPausado = false;
 
-  /**
-   * ESTADO REACTIVO con Signals para evitar conflictos NG0100 en modo zoneless.
-   */
+  /** Estado reactivo con signals para evitar NG0100 en modo zoneless. */
   private logueado = signal(false);
   private rol = signal('');
   get usuarioLogueado(): boolean { return this.logueado(); }
@@ -60,80 +82,75 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
   busquedaTexto = '';
   filtroZona = '';
   filtroTipo = '';
+  filtroRubro = '';
   filtroMaquina = '';
   soloSeguidos = false;
 
-  /** Los tipos del selector dependen del rol y se recalculan al conocer al usuario. */
   tiposDisponibles = computed(() => {
     const ids = this.logueado() ? (TIPOS_POR_ROL[this.rol()] ?? TODOS) : TODOS;
     return ids.map(id => ({ id, ...TIPO_PUBLICACION[id] }));
   });
 
-  /** Total de páginas según los anuncios filtrados (20 por página). */
+  /** Ciudades que existen hoy en el feed y no están en la lista fija (Americana, Caruaru...). */
+  zonasExtra = computed(() => {
+    const set = new Set<string>();
+    [...this.lista(), ...this.vips()].forEach(t => { if (t.zona && !esZonaDelCatalogo(t.zona)) set.add(t.zona); });
+    return [...set].sort((a, b) => a.localeCompare(b, 'es'));
+  });
+
   totalPaginas = computed(() => Math.max(1, Math.ceil(this.visibles().length / TAMANO_PAGINA)));
 
-  /** Subconjunto de anuncios de la página actual (máximo 20). */
   anunciosPagina = computed(() => {
     const pag = Math.min(Math.max(1, this.paginaActual()), this.totalPaginas());
     const inicio = (pag - 1) * TAMANO_PAGINA;
     return this.visibles().slice(inicio, inicio + TAMANO_PAGINA);
   });
 
-  /** Items de paginación con separador '...' cuando hay muchas páginas. */
   itemsPaginacion = computed<(number | 'dots')[]>(() => {
     const total = this.totalPaginas();
     const actual = Math.min(Math.max(1, this.paginaActual()), total);
-    if (total <= 7) {
-      return Array.from({ length: total }, (_, idx) => idx + 1);
-    }
-
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
     const items: (number | 'dots')[] = [1];
     const start = Math.max(2, actual - 1);
     const end = Math.min(total - 1, actual + 1);
-
     if (start > 2) items.push('dots');
     for (let i = start; i <= end; i++) items.push(i);
     if (end < total - 1) items.push('dots');
     items.push(total);
-
     return items;
   });
 
-  /** Computed para filtrar los anuncios destacados / VIP o mostrar cartel promocional si no hay ninguno */
-  destacados = computed(() => {
-    const todos = this.visibles();
-    const vips = todos.filter(item => item.es_vip || item.destacado);
+  /** Sólo quien puede pagar un VIP (tienda/oficina) o un invitado ve el espacio promocional. */
+  private puedeVerPromo = computed(() => !this.logueado() || ['tienda', 'oficina'].includes(this.rol()));
 
-    if (vips.length > 0) {
-      return vips.slice(0, 5);
-    }
-
+  destacados = computed<any[]>(() => {
+    const v = this.vipsVisibles();
+    if (v.length > 0) return v;
+    if (!this.puedeVerPromo()) return [];
     return [{
-      id: 'promo-vip',
-      es_promo: true,
-      titulo: '¡Destaca tu taller o marca aquí!',
-      empresa: 'Contrata un plan Pro/Gold o adquiere anuncios VIP para llegar a más clientes.',
-      zona: 'Espacio VIP'
+      id: 'promo-vip', es_promo: true,
+      titulo: 'Destaca tu taller o tu marca',
+      empresa: 'Tu anuncio fijo arriba del feed',
+      zona: 'Para tu negocio',
     }];
   });
 
   constructor(private supabaseService: SupabaseService, public router: Router) {
-    // Sólo en el navegador: en el servidor no hay sesión y así no se pide dos veces.
+    // Sólo en el navegador: en el servidor no hay sesión.
     afterNextRender(() => { this.inicializarDatos(); });
   }
 
-  ngOnInit(): void {}
-
   ngOnDestroy(): void {
-    if (this.intervaloCarrusel) {
-      clearInterval(this.intervaloCarrusel);
-    }
+    this.detenerAutoPlay();
   }
+
+  @HostListener('document:keydown.escape')
+  cerrarConEscape() { this.mostrarFiltros.set(false); }
 
   private get db() { return this.supabaseService.supabase; }
 
   private async inicializarDatos() {
-    this.iniciarAutoPlayCarrusel();
+    this.iniciarAutoPlay();
     await this.verificarUsuario();
     await this.cargarFeed();
   }
@@ -148,10 +165,7 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
   private async verificarUsuario() {
     try {
       const { data: { session }, error: sessionError } = await this.db.auth.getSession();
-      if (sessionError || !session?.user) {
-        this.limpiarSesionLocal();
-        return;
-      }
+      if (sessionError || !session?.user) { this.limpiarSesionLocal(); return; }
 
       const { data: { user }, error: userError } = await this.db.auth.getUser();
       if (userError || !user) {
@@ -159,14 +173,12 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
         this.limpiarSesionLocal();
         return;
       }
-
       this.usuarioId = user.id;
 
       const [perfil, seg] = await Promise.all([
         this.db.from('perfiles').select('rol').eq('id', user.id).maybeSingle(),
         this.db.from('seguidores').select('seguido_id').eq('seguidor_id', user.id),
       ]);
-
       this.seguidos = new Set((seg.data ?? []).map((s: any) => s.seguido_id));
       this.rol.set(perfil.data?.rol ?? '');
       this.logueado.set(true);
@@ -175,45 +187,51 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
     }
   }
 
+  private mapear(pub: any) {
+    const c = uno(pub.creador) as any;
+    const esEmpleo = pub.tipo_publicacion === 'busco_funcionario' || pub.tipo_publicacion === 'busco_trabajo';
+    return {
+      ...pub,
+      zona: pub.zona_ubicacion || c?.zona_ubicacion || 'Sin zona',
+      rubro: esEmpleo ? pub.puesto_trabajo : (pub.tipo_publicacion === 'busco_corte' ? pub.especialidad_taller : null),
+      empresa: c?.nombre_completo || 'Anunciante',
+      verificado: !!c?.verificado,
+      rating: c?.promedio_estrellas ?? 0,
+      icono: c?.avatar_icono || c?.avatar_svg_id || null,
+      svgId: c?.avatar_svg_id ?? null,
+      color: c?.avatar_color ?? null,
+      marco: c?.avatar_marco ?? null,
+      vip: !!(pub.es_vip || pub.destacado),
+    };
+  }
+
   async cargarFeed() {
     this.cargando.set(true);
     this.error.set(false);
     try {
       const limiteVigencia = new Date(Date.now() - DIAS_VIGENCIA * 24 * 60 * 60 * 1000).toISOString();
 
-      let query = this.db.from('publicaciones')
-        .select(`id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_piezas, pago_por_pieza,
-          modalidad_pago, maquinas_requeridas, especialidad_taller, tipo_tejido, modalidad_alojamiento,
-          puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado,
-          creador:creador_id (id, nombre_completo, verificado, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`)
-        .eq('estado', 'Activo')
-        .gte('created_at', limiteVigencia)
-        .order('created_at', { ascending: false })
-        .limit(200);
+      const base = () => {
+        let q: any = this.db.from('publicaciones').select(CAMPOS)
+          .eq('estado', 'Activo').gte('created_at', limiteVigencia);
+        if (this.logueado()) {
+          const permitidos = TIPOS_POR_ROL[this.rol()];
+          if (permitidos) q = q.in('tipo_publicacion', permitidos);
+          if (this.usuarioId) q = q.neq('creador_id', this.usuarioId);
+        }
+        return q;
+      };
 
-      if (this.logueado()) {
-        const permitidos = TIPOS_POR_ROL[this.rol()];
-        if (permitidos) query = query.in('tipo_publicacion', permitidos);
-        if (this.usuarioId) query = query.neq('creador_id', this.usuarioId);
-      }
+      // Los VIP van en su propia consulta: aunque haya más de 200 anuncios, ninguno queda fuera del carrusel.
+      const [general, destacados] = await Promise.all([
+        base().order('created_at', { ascending: false }).limit(200),
+        base().or('es_vip.eq.true,destacado.eq.true').order('created_at', { ascending: false }).limit(24),
+      ]);
+      if (general.error) throw general.error;
 
-      const { data, error } = await query;
-      if (error) throw error;
-
-      this.lista.set((data ?? []).map((pub: any) => {
-        const c = uno(pub.creador) as any;
-        return {
-          ...pub,
-          zona: pub.zona_ubicacion || c?.zona_ubicacion || 'São Paulo',
-          empresa: c?.nombre_completo || 'Anunciante',
-          verificado: !!c?.verificado,
-          rating: c?.promedio_estrellas ?? 0,
-          icono: c?.avatar_icono || c?.avatar_svg_id || null,
-          svgId: c?.avatar_svg_id ?? null,
-          color: c?.avatar_color ?? null,
-          marco: c?.avatar_marco ?? null,
-        };
-      }));
+      const lista = (general.data ?? []).map((p: any) => this.mapear(p));
+      this.lista.set(lista);
+      this.vips.set(destacados.error ? lista.filter((p: any) => p.vip) : (destacados.data ?? []).map((p: any) => this.mapear(p)));
       this.aplicarFiltros(true);
     } catch (e) {
       console.error(e);
@@ -223,92 +241,133 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
     }
   }
 
-  aplicarFiltros(resetPagina = true) {
+  // ================================================================= FILTROS
+  private pasaFiltros(t: any): boolean {
     const q = this.busquedaTexto.toLowerCase().trim();
-    const filtrados = this.lista().filter(t => {
-      const texto = !q || [t.titulo, t.empresa, t.descripcion, t.puesto_trabajo].some(v => (v ?? '').toLowerCase().includes(q));
-      const zona = !this.filtroZona || t.zona === this.filtroZona;
-      const tipo = !this.filtroTipo || t.tipo_publicacion === this.filtroTipo;
-      const maq = !this.filtroMaquina || (t.maquinas_requeridas ?? []).includes(this.filtroMaquina);
-      const seg = !this.soloSeguidos || this.seguidos.has(t.creador_id);
-      return texto && zona && tipo && maq && seg;
-    });
+    if (q && ![t.titulo, t.empresa, t.descripcion, t.puesto_trabajo, t.zona, t.rubro, t.tipo_tejido]
+      .some(v => (v ?? '').toLowerCase().includes(q))) return false;
 
-    this.visibles.set(filtrados);
-    if (resetPagina) {
-      this.paginaActual.set(1);
-    } else if (this.paginaActual() > this.totalPaginas()) {
-      this.paginaActual.set(this.totalPaginas());
+    if (this.filtroZona) {
+      if (this.filtroZona === ZONA_OTRAS ? esZonaDelCatalogo(t.zona) : t.zona !== this.filtroZona) return false;
     }
+    if (this.filtroTipo && t.tipo_publicacion !== this.filtroTipo) return false;
+
+    if (this.filtroRubro) {
+      const enLista = ESPECIALIDADES_TALLER.includes(t.rubro) || PUESTOS_Y_OFICIOS.includes(t.rubro);
+      if (this.filtroRubro === OTRO ? !(t.rubro && !enLista) : t.rubro !== this.filtroRubro) return false;
+    }
+    if (this.filtroMaquina) {
+      const maq: string[] = t.maquinas_requeridas ?? [];
+      if (this.filtroMaquina === OTRO ? !maq.some(m => !esMaquinaDelCatalogo(m)) : !maq.includes(this.filtroMaquina)) return false;
+    }
+    if (this.soloSeguidos && !this.seguidos.has(t.creador_id)) return false;
+    return true;
+  }
+
+  aplicarFiltros(resetPagina = true) {
+    this.visibles.set(this.lista().filter(t => this.pasaFiltros(t)));
+    this.vipsVisibles.set(this.vips().filter(t => this.pasaFiltros(t)).slice(0, MAX_VIP));
+    this.slideActual.set(0);
+    this.carruselVip?.nativeElement.scrollTo({ left: 0 });
+
+    if (resetPagina) this.paginaActual.set(1);
+    else if (this.paginaActual() > this.totalPaginas()) this.paginaActual.set(this.totalPaginas());
+  }
+
+  elegirTipoRapido(id: string) {
+    this.filtroTipo = id;
+    this.aplicarFiltros(true);
+  }
+
+  limpiarFiltros() {
+    this.busquedaTexto = this.filtroZona = this.filtroTipo = this.filtroRubro = this.filtroMaquina = '';
+    this.soloSeguidos = false;
+    this.aplicarFiltros(true);
+  }
+
+  /** Filtros activos dentro del panel (el buscador y los chips de tipo se ven en pantalla). */
+  get numFiltros(): number {
+    return [this.filtroZona, this.filtroRubro, this.filtroMaquina, this.soloSeguidos ? '1' : ''].filter(Boolean).length;
+  }
+
+  get hayFiltros(): boolean {
+    return !!(this.busquedaTexto || this.filtroTipo || this.numFiltros);
   }
 
   irAPagina(pagina: number) {
     const destino = Math.min(Math.max(1, pagina), this.totalPaginas());
     if (destino === this.paginaActual()) return;
     this.paginaActual.set(destino);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ================================================================= BANNER INTERMEDIO
+  /** Posición del banner dentro de la lista: después de la 4.ª tarjeta (o al final si hay menos). */
+  indiceBanner = computed(() => Math.min(3, this.anunciosPagina().length - 1));
+
+  bannerInline = computed(() => {
+    if (!this.logueado()) return { titulo: 'Publica gratis tu anuncio', texto: 'Crea tu cuenta y llega a talleres y tiendas de todo Brasil.' };
+    switch (this.rol()) {
+      case 'tienda':      return { titulo: 'Publica tu lote', texto: 'Un taller lo toma y lo confecciona.' };
+      case 'oficina':     return { titulo: 'Ofrece tu taller', texto: 'Las tiendas te envían propuestas.' };
+      case 'funcionario': return { titulo: 'Ofrece tu disponibilidad', texto: 'Talleres y tiendas te encuentran.' };
+      default:            return { titulo: 'Publica tu anuncio', texto: 'Llega a todo el rubro textil de Brasil.' };
     }
-  }
+  });
 
-  limpiarFiltros() {
-    this.busquedaTexto = this.filtroZona = this.filtroTipo = this.filtroMaquina = '';
-    this.soloSeguidos = false;
-    this.aplicarFiltros(true);
-  }
+  // ================================================================= CARRUSEL VIP
+  private iniciarAutoPlay(): void {
+    this.detenerAutoPlay();
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
-  get hayFiltros(): boolean {
-    return !!(this.busquedaTexto || this.filtroZona || this.filtroTipo || this.filtroMaquina || this.soloSeguidos);
-  }
-
-  esEmpleo(t: any) { return t.tipo_publicacion === 'busco_funcionario' || t.tipo_publicacion === 'busco_trabajo'; }
-
-  /** Línea de "dato clave" de la tarjeta según el tipo de anuncio. */
-  dato(t: any): string {
-    if (this.esEmpleo(t)) {
-      const pago = t.pago_por_pieza > 0 ? moneda(t.pago_por_pieza) : 'Pago a convenir';
-      const mod = t.modalidad_pago === 'salario_mensual' ? ' mensual' : t.modalidad_pago === 'salario_semanal' ? ' semanal' : ' por pieza';
-      return t.pago_por_pieza > 0 ? pago + mod : pago;
-    }
-    if (t.cantidad_piezas > 0) return `${Number(t.cantidad_piezas).toLocaleString('pt-BR')} piezas · ${moneda(t.pago_por_pieza)} c/u`;
-    return t.especialidad_taller || 'Capacidad disponible';
-  }
-
-  /** Métodos para el control del carrusel VIP automático */
-  iniciarAutoPlayCarrusel(): void {
-    if (this.intervaloCarrusel) clearInterval(this.intervaloCarrusel);
     this.intervaloCarrusel = setInterval(() => {
+      if (this.carruselPausado || document.hidden) return;
       const total = this.destacados().length;
       if (total <= 1) return;
-      const siguiente = (this.slideActual() + 1) % total;
-      this.irASlide(siguiente);
-    }, 3000);
+      this.irASlide((this.slideActual() + 1) % total);
+    }, AUTOPLAY_MS);
+  }
+
+  private detenerAutoPlay(): void {
+    if (this.intervaloCarrusel) clearInterval(this.intervaloCarrusel);
+    if (this.reanudarCarrusel) clearTimeout(this.reanudarCarrusel);
+  }
+
+  /** Si la persona toca o desliza, el autoplay espera unos segundos antes de seguir. */
+  pausarCarrusel(): void {
+    this.carruselPausado = true;
+    if (this.reanudarCarrusel) clearTimeout(this.reanudarCarrusel);
+    this.reanudarCarrusel = setTimeout(() => { this.carruselPausado = false; }, PAUSA_TRAS_TOQUE_MS);
+  }
+
+  /** Ratón encima: pausa mientras esté ahí. */
+  mantenerPausa(valor: boolean): void {
+    if (this.reanudarCarrusel) clearTimeout(this.reanudarCarrusel);
+    this.carruselPausado = valor;
+  }
+
+  private pasoSlide(el: HTMLElement): number {
+    const primero = el.children[0] as HTMLElement | undefined;
+    return (primero?.offsetWidth ?? el.clientWidth) + GAP_SLIDES;
   }
 
   irASlide(indice: number): void {
     this.slideActual.set(indice);
     const el = this.carruselVip?.nativeElement;
-    if (el) {
-      const anchoSlide = el.clientWidth + 12;
-      el.scrollTo({ left: anchoSlide * indice, behavior: 'smooth' });
-    }
+    if (el) el.scrollTo({ left: this.pasoSlide(el) * indice, behavior: 'smooth' });
   }
 
   onScrollCarrusel(): void {
     const el = this.carruselVip?.nativeElement;
     if (!el) return;
-    const anchoSlide = el.clientWidth + 12;
-    const nuevoIndice = Math.round(el.scrollLeft / anchoSlide);
-    if (nuevoIndice !== this.slideActual()) {
-      this.slideActual.set(nuevoIndice);
-    }
+    const i = Math.round(el.scrollLeft / this.pasoSlide(el));
+    if (i !== this.slideActual()) this.slideActual.set(i);
   }
 
+  // ================================================================= NAVEGACIÓN
   abrirPublicacion(id: string) {
-    if (id === 'promo-vip') {
-      this.publicar();
-      return;
-    }
+    if (id === 'promo-vip') { this.publicar(); return; }
     if (!this.usuarioLogueado) {
       this.solicitarAccionInvitado('Crea una cuenta gratuita para ver los detalles y contactar al anunciante.');
       return;
@@ -324,29 +383,6 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
   solicitarAccionInvitado(mensaje: string) {
     this.mensajeInvitado = mensaje;
     this.mostrarModalInvitado.set(true);
-  }
-
-  obtenerFondoCabecera(t: any): string {
-    if (t.verificado) {
-      return 'linear-gradient(to bottom right, #0f172a, #1c1917, #451a03)';
-    }
-
-    const tipo = (t.tipo_publicacion || '').toLowerCase().trim();
-
-    if (tipo.includes('corte')) {
-      return 'linear-gradient(to bottom right, #065f46, #115e59, #042f2e)';
-    }
-    if (tipo.includes('oficina')) {
-      return 'linear-gradient(to bottom right, #3730a3, #581c87, #0f172a)';
-    }
-    if (tipo.includes('funcionario')) {
-      return 'linear-gradient(to bottom right, #1e40af, #312e81, #0f172a)';
-    }
-    if (tipo.includes('trabajo')) {
-      return 'linear-gradient(to bottom right, #115e59, #155e75, #0f172a)';
-    }
-
-    return 'linear-gradient(to bottom right, #1e293b, #0f172a, #042f2e)';
   }
 
   irAlLogin() { this.router.navigate(['/login']); }

@@ -70,15 +70,18 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
             <p *ngIf="principal.sub" class="mt-1 text-xs text-teal-100">{{ principal.sub }}</p>
           </div>
 
-          <div class="mt-5 grid grid-cols-3 divide-x divide-white/15 overflow-hidden rounded-2xl bg-white/10 backdrop-blur-sm" role="group" aria-label="Tu red">
-            <button type="button" (click)="abrirLista.emit('seguidores')" class="px-2 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
+          <div class="mt-5 grid grid-cols-4 divide-x divide-white/15 overflow-hidden rounded-2xl bg-white/10 backdrop-blur-sm" role="group" aria-label="Tu red">
+            <button type="button" (click)="abrirLista.emit('seguidores')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
               <span class="block text-lg font-bold">{{ stats.seguidores }}</span><span class="block text-[11px] text-teal-100">Seguidores</span>
             </button>
-            <button type="button" (click)="abrirLista.emit('siguiendo')" class="px-2 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
+            <button type="button" (click)="abrirLista.emit('siguiendo')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
               <span class="block text-lg font-bold">{{ stats.siguiendo }}</span><span class="block text-[11px] text-teal-100">Siguiendo</span>
             </button>
-            <button type="button" (click)="abrirLista.emit('conexiones')" class="px-2 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
+            <button type="button" (click)="abrirLista.emit('conexiones')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
               <span class="block text-lg font-bold">{{ stats.conexiones }}</span><span class="block text-[11px] text-teal-100">Conexiones</span>
+            </button>
+            <button type="button" (click)="abrirLista.emit('amigos')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
+              <span class="block text-lg font-bold">{{ stats.amigos ?? 0 }}</span><span class="block text-[11px] text-teal-100">Amigos</span>
             </button>
           </div>
         </div>
@@ -206,7 +209,12 @@ export class PanelInicioComponent {
   @Input() rolTxt = '';
   @Input() plan: PlanResumen | null = null;
   @Input() principal: { etq: string; valor: string; sub?: string } = { etq: '', valor: '' };
-  @Input() stats: { seguidores: number; siguiendo: number; conexiones: number } = { seguidores: 0, siguiendo: 0, conexiones: 0 };
+  @Input() stats: { seguidores: number; siguiendo: number; conexiones: number; amigos?: number } = {
+    seguidores: 0,
+    siguiendo: 0,
+    conexiones: 0,
+    amigos: 0,
+  };
   /** En escritorio la tarjeta de perfil ya está en la columna lateral; por defecto se oculta ahí. */
   @Input() heroEnEscritorio = false;
 

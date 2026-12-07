@@ -125,7 +125,16 @@
           Entiendo y acepto que ProntoYA / CosturaPronta es exclusivamente una plataforma tecnológica de carácter informativo y de contacto directo entre usuarios; no es empleador, agencia de colocación, contratista, aval, garante financiero ni intermediario de pagos, entregas o calidad de producción.
         </p>
       </div>
+<!-- Widget Cloudflare Turnstile -->
+      <div class="flex justify-center pt-1">
+        <div #turnstileContainer></div>
+      </div>
 
+      <!-- Enviar -->
+      <button type="submit" [disabled]="!registroForm.form.valid || !aceptoTerminos || !captchaToken || cargando"
+              class="w-full rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold py-3 px-4 text-sm transition shadow-sm">
+        {{ cargando ? 'Creando cuenta...' : 'Crear mi cuenta' }}
+      </button>
       <!-- Enviar -->
       <button type="submit" [disabled]="!registroForm.form.valid || !aceptoTerminos || cargando"
               class="w-full rounded-xl bg-teal-700 hover:bg-teal-800 disabled:bg-stone-300 disabled:cursor-not-allowed text-white font-bold py-3 px-4 text-sm transition shadow-sm">

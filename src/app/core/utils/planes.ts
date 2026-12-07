@@ -15,6 +15,8 @@ export interface Beneficio {
   txt: string;
   /** true = todavía no está construido en la app; se muestra como "Próximamente". */
   proximamente?: boolean;
+  /** true = la generó el admin a partir de los límites; se regenera sola. */
+  auto?: boolean;
 }
 
 export interface Limites {
@@ -23,7 +25,10 @@ export interface Limites {
   max_companeros_corte?: number | null;
   anuncios_activos_max?: number | null;
   anuncios_vip_mes?: number | null;
+  /** Postulaciones en espera de respuesta, sumando todos los tipos (lotes, vacantes, propuestas y voladoras). */
   postulaciones_max?: number | null;
+  /** Voladoras (turnos de fin de semana) activas a la vez. */
+  voladoras_activas_max?: number | null;
   ofertas_corte_max?: number | null;
   erp_completo?: boolean;
   reportes?: boolean;
@@ -122,14 +127,16 @@ export const PLANES: Plan[] = [
     id: 'basico',
     nombre: 'Básico',
     grupo: 'empresa',
-    mensual: 1490,
-    trimestral: 3990,
-    anual: 13990,
+    mensual: 799,
+    trimestral: 2133,
+    anual: 7479,
     resumen: 'Ideal para empezar por 3 o 12 meses con costo accesible para tu oficina o tienda.',
     limites: {
       max_operarios: 3,
       max_companeros_corte: 5,
       anuncios_activos_max: 4,
+      postulaciones_max: 6,
+      voladoras_activas_max: 3,
       anuncios_vip_mes: 0,
       ofertas_corte_max: 3,
       erp_completo: false,
@@ -143,6 +150,7 @@ export const PLANES: Plan[] = [
       { txt: 'Hasta 3 operarios en tu equipo' },
       { txt: 'Hasta 5 compañeros por corte manual (en R$)' },
       { txt: 'Hasta 3 ofertas de corte activas' },
+      { txt: 'Hasta 6 postulaciones en espera' },
     ],
     apariencia: ['Fondo de color sólido para tu portada'],
   },
@@ -150,14 +158,16 @@ export const PLANES: Plan[] = [
     id: 'pro',
     nombre: 'Taller Pro',
     grupo: 'empresa',
-    mensual: 2990,
-    trimestral: 7990,
-    anual: 27990,
+    mensual: 999,
+    trimestral: 2667,
+    anual: 9351,
     popular: true,
     resumen: 'Para talleres y tiendas con movimiento continuo en planes de 3 o 12 meses.',
     limites: {
       max_operarios: 12,
       max_companeros_corte: 15,
+      postulaciones_max: 12,
+      voladoras_activas_max: 8,
       anuncios_activos_max: null,
       anuncios_vip_mes: 8,
       ofertas_corte_max: 15,
@@ -173,6 +183,7 @@ export const PLANES: Plan[] = [
       { txt: 'Hasta 12 operarios en tu equipo' },
       { txt: 'Hasta 15 compañeros por corte manual (en R$)' },
       { txt: 'Control de cortes, piezas y liquidación' },
+      { txt: 'Hasta 12 postulaciones en espera' },
     ],
     apariencia: ['Patrones vectoriales para la portada', 'Iconos y avatares SVG'],
   },
@@ -180,13 +191,15 @@ export const PLANES: Plan[] = [
     id: 'gold',
     nombre: 'Élite / Gold',
     grupo: 'empresa',
-    mensual: 4990,
-    trimestral: 12990,
-    anual: 44990,
+    mensual: 1499,
+    trimestral: 4002,
+    anual: 14031,
     resumen: 'Mayor alcance y prioridad por trimestre o año a medida que sumamos funciones.',
     limites: {
       max_operarios: null,
       max_companeros_corte: null,
+      postulaciones_max: null,
+      voladoras_activas_max: null,
       anuncios_activos_max: null,
       anuncios_vip_mes: null,
       ofertas_corte_max: null,
@@ -199,6 +212,7 @@ export const PLANES: Plan[] = [
       { txt: 'Todo lo del Taller Pro' },
       { txt: 'Sin límite de operarios ni anuncios activos' },
       { txt: 'Compañeros ilimitados por corte manual (en R$)' },
+      { txt: 'Postulaciones y voladoras ilimitadas' },
       { txt: 'Destacados prioritarios' },
       { txt: 'Nuevas herramientas a medida que se habiliten', proximamente: true },
     ],
@@ -208,9 +222,9 @@ export const PLANES: Plan[] = [
     id: 'operario_pro',
     nombre: 'Operario Pro',
     grupo: 'operario',
-    mensual: 790,
-    trimestral: 1990,
-    anual: 6990,
+    mensual: 399,
+    trimestral: 1065,
+    anual: 3735,
     popular: true,
     resumen: 'Planes trimestrales y anuales económicos para operarios que recién empiezan.',
     limites: {
@@ -218,7 +232,8 @@ export const PLANES: Plan[] = [
       max_companeros_corte: 5,
       anuncios_activos_max: 6,
       anuncios_vip_mes: 0,
-      postulaciones_max: 15,
+      postulaciones_max: 12,
+      voladoras_activas_max: 5,
       erp_completo: false,
       reportes: true,
       registro_manual: true,
@@ -227,7 +242,7 @@ export const PLANES: Plan[] = [
     beneficios: [
       { txt: 'Perfil verificado ante oficinas y tiendas' },
       { txt: 'Hasta 6 anuncios activos de disponibilidad' },
-      { txt: 'Hasta 15 postulaciones activas' },
+      { txt: 'Hasta 12 postulaciones en espera' },
       { txt: 'Hasta 5 compañeros por corte manual (división en R$)' },
       { txt: 'Historial simple de tus pagos y vales' },
     ],
@@ -241,12 +256,13 @@ export const INCLUYE_GRATIS: Record<Grupo, string[]> = {
     'Hasta 3 anuncios activos',
     'Hasta 3 ofertas de corte activas',
     '1 operario en tu equipo',
+    'Hasta 3 postulaciones en espera (lotes, vacantes y voladoras)',
     'Hasta 5 compañeros por corte manual (en R$)',
     'Fondo de color básico para tu portada',
   ],
   operario: [
     'Hasta 3 anuncios activos',
-    'Hasta 3 postulaciones activas',
+    'Hasta 3 postulaciones en espera (lotes, vacantes y voladoras)',
     'Hasta 1 compañero extra por corte (modo pareja / casal en R$)',
     'Postularte y recibir trabajos asignados',
     'Historial básico de tus trabajos',
@@ -313,7 +329,8 @@ export const planVigente = (plan?: string | null, hasta?: string | null): PlanId
   if (['free', 'gratis'].includes(normalizado)) return null;
   if (hasta && new Date(hasta).getTime() <= Date.now()) return null;
   const match = PLANES.find(p => p.id === normalizado);
-  return match ? match.id : null;
+  // Un plan creado desde el admin no está en PLANES: sigue siendo un plan de pago vigente.
+  return (match ? match.id : normalizado) as PlanId;
 };
 
 /** Resuelve el plan vigente combinando suscripción activa y perfil. */

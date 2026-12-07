@@ -1,11 +1,43 @@
 <div class="min-h-[calc(100dvh-var(--header-h,4rem))] bg-stone-50 px-4 py-6 text-slate-900">
   <app-toast [aviso]="aviso()" />
 
-  <div class="mx-auto max-w-4xl space-y-5">
+  <div class="mx-auto max-w-5xl space-y-5">
+
+    <div>
+      <h1 class="text-xl font-bold">Administración</h1>
+      <p class="text-sm text-slate-500">Pagos, denuncias, planes, apariencia y medallas: todo se cambia aquí, sin tocar el código.</p>
+    </div>
+    <app-tabs [items]="seccionesTabs()" [activo]="seccion()" (cambio)="seccion.set($any($event))" />
+
+    <app-admin-denuncias *ngIf="seccion() === 'denuncias'" />
+    <app-admin-planes *ngIf="seccion() === 'planes'" />
+    <app-admin-apariencia *ngIf="seccion() === 'apariencia'" />
+    <app-admin-medallas *ngIf="seccion() === 'medallas'" />
+
+    <ng-container *ngIf="seccion() === 'pagos'">
+
+    <!-- Control rápido de cuentas denunciadas en alerta -->
+    <div *ngIf="cuentasAlerta().length > 0"
+         class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+      <div class="flex items-center gap-2.5">
+        <app-icon nombre="alert" clase="h-4 w-4 shrink-0 text-rose-600" />
+        <div>
+          <p class="font-bold">
+            {{ cuentasAlerta().length }} cuenta(s) en alerta o restringida/suspendida
+          </p>
+          <p class="text-rose-800">
+            Revisa las cuentas con ≥{{ umbralAlertaDenuncias }} denuncias para aplicar restricción o suspensión.
+          </p>
+        </div>
+      </div>
+      <button type="button" (click)="seccion.set('denuncias')" [ngClass]="ui.btnPeligro" class="!px-3 !py-1.5 !text-xs">
+        Ver cuentas en alerta
+      </button>
+    </div>
 
     <header class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-xl font-bold">Gestión de suscripciones</h1>
+        <h2 class="text-lg font-bold">Pagos de suscripciones</h2>
         <p class="text-sm text-slate-500">Revisa los comprobantes, verifica el pago y activa los planes.</p>
       </div>
       <div class="flex items-center gap-2">
@@ -72,6 +104,7 @@
               <p class="text-sm font-bold text-teal-800">
                 {{ montoSuscripcion(s) }}
               </p>
+              <p *ngIf="precioCambio(s)" class="mt-0.5 text-[11px] font-semibold text-amber-700">El precio del plan cambió desde esta solicitud</p>
             </div>
           </div>
 
@@ -89,6 +122,10 @@
                   {{ copiado() === s.id ? 'Copiado' : 'Copiar' }}
                 </button>
               </dd>
+            </div>
+            <div *ngIf="s.binance_pagador" class="min-w-0">
+              <dt class="text-[11px] text-slate-500">Pagador en Binance</dt>
+              <dd class="truncate font-mono text-xs font-semibold">{{ s.binance_pagador }}</dd>
             </div>
             <div class="min-w-0">
               <dt class="text-[11px] text-slate-500">Método de pago</dt>
@@ -186,6 +223,7 @@
         </article>
       </section>
 
+    </ng-container>
     </ng-container>
   </div>
 </div>

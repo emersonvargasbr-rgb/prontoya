@@ -1,0 +1,115 @@
+<app-toast [aviso]="aviso()" />
+
+<!-- ============================================================ LISTA -->
+<div *ngIf="!editando()" class="space-y-5">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p class="text-xs text-slate-500">Cada medalla mide una métrica y se gana al llegar a la meta. El XP sube el nivel del perfil.</p>
+    <button type="button" (click)="nueva()" [ngClass]="ui.btnPrimario" class="!text-xs"><app-icon nombre="plus" clase="w-3.5 h-3.5" /> Nueva medalla</button>
+  </div>
+
+  <section *ngFor="let g of grupos()" class="space-y-2">
+    <h2 class="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-slate-500">
+      <app-icon [nombre]="g.icono" clase="w-4 h-4" /> {{ g.txt }}
+    </h2>
+    <article *ngFor="let m of g.items" [ngClass]="ui.card" class="flex flex-wrap items-center gap-3 p-3" [class.opacity-55]="!m.activo">
+      <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700">
+        <app-icon [nombre]="m.icono" clase="h-5 w-5" />
+      </span>
+      <div class="min-w-0 flex-1">
+        <p class="flex flex-wrap items-center gap-2 text-sm font-bold">
+          {{ m.nombre }}
+          <span [ngClass]="ui.chip">{{ m.xp }} XP</span>
+          <span *ngIf="!m.activo" [ngClass]="ui.chip">Desactivada</span>
+        </p>
+        <p class="truncate text-xs text-slate-500">{{ m.descripcion }}</p>
+        <p class="font-mono text-[10px] text-slate-400">{{ m.id }} · {{ m.metrica }} ≥ {{ m.meta }}</p>
+      </div>
+      <div class="flex gap-1.5">
+        <button type="button" (click)="editar(m)" [ngClass]="ui.btnSecundario" class="!px-2.5 !py-1 !text-xs">Editar</button>
+        <button type="button" (click)="alternar(m)" [ngClass]="ui.btnSecundario" class="!px-2.5 !py-1 !text-xs">{{ m.activo ? 'Desactivar' : 'Activar' }}</button>
+        <button *ngIf="!m.esDefecto" type="button" (click)="eliminar(m)" [ngClass]="ui.btnPeligro" class="!px-2.5 !py-1 !text-xs" aria-label="Eliminar medalla">
+          <app-icon nombre="trash" clase="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </article>
+  </section>
+</div>
+
+<!-- ========================================================== EDITOR -->
+<div *ngIf="editando() as f" class="grid gap-5 lg:grid-cols-[1fr_260px]">
+  <div class="space-y-4">
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-bold">{{ f.nuevo ? 'Nueva medalla' : 'Editar ' + f.nombre }}</h2>
+      <button type="button" (click)="cerrar()" [ngClass]="ui.btnSecundario" class="!text-xs"><app-icon nombre="arrow-left" clase="w-3.5 h-3.5" /> Volver</button>
+    </div>
+
+    <div [ngClass]="ui.card" class="grid gap-3 p-4 sm:grid-cols-2">
+      <label [ngClass]="ui.etiqueta">Nombre
+        <input type="text" [(ngModel)]="f.nombre" [ngClass]="ui.inputGrande">
+      </label>
+      <label [ngClass]="ui.etiqueta">Código (no se puede cambiar)
+        <input type="text" [(ngModel)]="f.id" [disabled]="!f.nuevo" [ngClass]="ui.inputGrande" class="font-mono" placeholder="diez_cortes">
+      </label>
+      <label [ngClass]="ui.etiqueta" class="sm:col-span-2">Descripción (qué hay que hacer)
+        <input type="text" [(ngModel)]="f.descripcion" [ngClass]="ui.inputGrande" placeholder="Cierra 10 trabajos.">
+      </label>
+      <label [ngClass]="ui.etiqueta">Categoría
+        <select [(ngModel)]="f.categoria" [ngClass]="ui.inputGrande">
+          <option *ngFor="let c of categorias" [value]="c.id">{{ c.txt }}</option>
+        </select>
+      </label>
+      <label [ngClass]="ui.etiqueta">XP que da
+        <input type="number" min="0" step="10" [(ngModel)]="f.xp" [ngClass]="ui.inputGrande">
+      </label>
+      <label [ngClass]="ui.etiqueta">Qué mide
+        <select [(ngModel)]="f.metrica" [ngClass]="ui.inputGrande">
+          <option *ngFor="let m of metricas" [value]="m.id">{{ m.etq }}</option>
+        </select>
+        <span class="text-[11px] text-slate-400">{{ ayudaMetrica(f) }}</span>
+      </label>
+      <label [ngClass]="ui.etiqueta">Meta (se gana al llegar a)
+        <input type="number" min="0" [step]="esDecimalMetrica(f) ? 0.1 : 1" [(ngModel)]="f.meta" [ngClass]="ui.inputGrande">
+      </label>
+      <label [ngClass]="ui.etiqueta">Orden
+        <input type="number" [(ngModel)]="f.orden" [ngClass]="ui.inputGrande">
+      </label>
+      <label class="flex items-center gap-2 self-end text-sm"><input type="checkbox" [(ngModel)]="f.activo"> Activa</label>
+
+      <fieldset class="sm:col-span-2">
+        <legend class="mb-1 text-xs font-semibold text-slate-600">Para quién</legend>
+        <div class="flex flex-wrap gap-3">
+          <label *ngFor="let r of roles" class="flex items-center gap-2 text-sm">
+            <input type="checkbox" [checked]="tieneRol(f, r.id)" (change)="alternarRol(f, r.id)"> {{ r.txt }}
+          </label>
+        </div>
+      </fieldset>
+    </div>
+
+    <div [ngClass]="ui.card" class="space-y-2 p-4">
+      <h3 class="text-sm font-bold">Ícono</h3>
+      <div class="flex flex-wrap gap-2">
+        <button *ngFor="let ic of iconos" type="button" (click)="f.icono = ic"
+                class="flex h-10 w-10 items-center justify-center rounded-lg border transition"
+                [ngClass]="f.icono === ic ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-stone-200 text-slate-500 hover:bg-stone-50'"
+                [attr.aria-label]="ic" [attr.aria-pressed]="f.icono === ic">
+          <app-icon [nombre]="ic" clase="h-5 w-5" />
+        </button>
+      </div>
+    </div>
+
+    <div class="flex gap-2">
+      <button type="button" (click)="cerrar()" [ngClass]="ui.btnSecundario" class="flex-1">Cancelar</button>
+      <button type="button" (click)="guardar()" [disabled]="guardando()" [ngClass]="ui.btnPrimario" class="flex-1">{{ guardando() ? 'Guardando...' : 'Guardar medalla' }}</button>
+    </div>
+  </div>
+
+  <aside class="lg:sticky lg:top-4 lg:self-start">
+    <p class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Vista previa</p>
+    <div [ngClass]="ui.card" class="flex flex-col items-center gap-2 p-6 text-center">
+      <span class="flex h-16 w-16 items-center justify-center rounded-full bg-amber-50 text-amber-700"><app-icon [nombre]="f.icono" clase="h-8 w-8" /></span>
+      <p class="text-sm font-bold">{{ f.nombre || 'Nombre de la medalla' }}</p>
+      <p class="text-xs text-slate-500">{{ f.descripcion }}</p>
+      <span [ngClass]="ui.chip">+{{ f.xp }} XP</span>
+    </div>
+  </aside>
+</div>

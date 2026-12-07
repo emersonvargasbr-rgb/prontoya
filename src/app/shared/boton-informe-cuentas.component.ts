@@ -1,7 +1,11 @@
-import { Component, Input, computed, signal } from '@angular/core';
+import { Component, Input, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { IconComponent } from './components/icon.component';
+import { PlanService } from '../core/services/plan.service';
+import { SupabaseService } from '../core/services/supabase.service';
+
 
 export type RolInforme = 'tienda' | 'oficina' | 'funcionario';
 export type TipoContraparte = 'funcionario' | 'oficina' | 'tienda';
@@ -26,10 +30,18 @@ export interface RegistroInforme {
 @Component({
   selector: 'app-informe-cuentas',
   standalone: true,
-  imports: [CommonModule, FormsModule, IconComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent],
   template: `
-    <!-- Botón disparador compacto para insertar en cualquier panel -->
-    <button
+  
+    <a *ngIf="!planService.puedeGenerarInforme()" routerLink="/planes"
+       class="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+       title="El informe de cuentas es parte de los planes de pago">
+      <app-icon nombre="lock" clase="w-3.5 h-3.5" />
+      <span>Informe · Plan</span>
+    </a>
+
+
+    <button *ngIf="planService.puedeGenerarInforme()"
       type="button"
       (click)="abrir()"
       class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-emerald-950/15 transition hover:bg-emerald-800 active:scale-95"
@@ -42,7 +54,7 @@ export interface RegistroInforme {
     </button>
 
     <!-- Modal de Liquidación / Estado de Cuenta -->
-    <div *ngIf="abierto()"
+    <div *ngIf="abierto() && planService.puedeGenerarInforme()"
          class="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-1.5 backdrop-blur-xs sm:items-center sm:p-4"
          (click)="abierto.set(false)">
       <section class="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl bg-white shadow-2xl"
@@ -66,6 +78,9 @@ export interface RegistroInforme {
 
         <!-- Cuerpo desplazable -->
         <div class="flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+
+          <p *ngIf="errorCarga()" class="rounded-xl bg-rose-50 p-2 text-xs font-semibold text-rose-700">{{ errorCarga() }}</p>
+          <p *ngIf="cargando()" class="text-center text-[11px] text-slate-500">Cargando tus cuentas…</p>
 
           <!-- 1. Filtros de Tipo de Contraparte + Persona/Taller/Tienda -->
           <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -240,7 +255,7 @@ export interface RegistroInforme {
         <footer class="grid grid-cols-3 gap-1.5 border-t border-slate-200 bg-slate-50 p-2.5">
           <button type="button" (click)="copiarTexto()"
                   class="inline-flex items-center justify-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100">
-            <app-icon [nombre]="copiado() ? 'check' : 'file-text'" clase="w-3.5 h-3.5 text-emerald-700" />
+            <app-icon [nombre]="copiado() ? 'check' : 'copy'" clase="w-3.5 h-3.5 text-emerald-700" />
             <span>{{ copiado() ? 'Copiado' : 'Texto' }}</span>
           </button>
 
@@ -252,7 +267,7 @@ export interface RegistroInforme {
 
           <button type="button" (click)="compartirWhatsApp()"
                   class="inline-flex items-center justify-center gap-1 rounded-full bg-emerald-700 px-2.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800">
-            <app-icon nombre="share-2" clase="w-3.5 h-3.5" />
+            <app-icon nombre="share" clase="w-3.5 h-3.5" />
             <span>Enviar</span>
           </button>
         </footer>
@@ -260,9 +275,44 @@ export interface RegistroInforme {
     </div>
   `,
 })
-export class InformeCuentasComponent {
+export class InformeCuentasComponent implements OnInit {
   @Input() rolActual: RolInforme = 'funcionario';
   @Input() nombreTitular = 'Usuario';
+  /**
+   * true  = los datos vienen del servidor (RPC informe_cuentas, que exige plan de pago). Recomendado.
+   * false = usa los @Input cortesManuales / cortesExternos / vales que le pase el panel (sin control de plan en servidor).
+   */
+  @Input() desdeServidor = true;
+
+  readonly planService = inject(PlanService);
+  private readonly supabaseService = inject(SupabaseService);
+  cargando = signal(false);
+  errorCarga = signal('');
+
+  ngOnInit() { this.planService.cargar().catch(() => {}); }
+
+  /** Pide los datos al servidor. Si el plan venció o es gratis, el servidor responde PLAN_REQUERIDO. */
+  private async cargarDesdeServidor() {
+    this.cargando.set(true);
+    this.errorCarga.set('');
+    try {
+      const { data, error } = await this.supabaseService.supabase.rpc('informe_cuentas');
+      if (error) {
+        this.errorCarga.set(String(error.message).startsWith('PLAN_REQUERIDO')
+          ? 'El informe de cuentas es parte de los planes de pago.'
+          : 'No se pudo cargar el informe. Intenta de nuevo.');
+        return;
+      }
+      this.manualSig.set(Array.isArray(data?.manuales) ? data.manuales : []);
+      this.externosSig.set(Array.isArray(data?.externos) ? data.externos : []);
+      const suma = (Array.isArray(data?.vales) ? data.vales : [])
+        .filter((v: any) => String(v?.estado ?? 'Pendiente').toLowerCase() !== 'descontado')
+        .reduce((acc: number, v: any) => acc + (Number(v?.monto) || 0), 0);
+      this.valesBrl.set(suma);
+    } finally {
+      this.cargando.set(false);
+    }
+  }
 
   private manualSig = signal<any[]>([]);
   private externosSig = signal<any[]>([]);
@@ -300,6 +350,7 @@ export class InformeCuentasComponent {
     }
     this.contraparteSeleccionada.set('__TODOS__');
     this.abierto.set(true);
+    if (this.desdeServidor) void this.cargarDesdeServidor();
   }
 
   cambiarTipoContraparte(nuevo: TipoContraparte) {

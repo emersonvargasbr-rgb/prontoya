@@ -1,8 +1,10 @@
 import { Component, Input, computed, signal } from '@angular/core';
+
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { CATEGORIAS, Gamificacion, calcularGamificacion } from '../../../core/utils/gamificacion';
 import { IconComponent } from '../icon.component';
+import { CatalogoService } from '../../../core/services/catalogo.service';
 
 
 /**
@@ -111,7 +113,12 @@ export class GamificacionComponent {
   private perfilSig = signal<any>(null);
   @Input() set perfil(v: any) { this.perfilSig.set(v); }
 
-  g = computed<Gamificacion | null>(() => (this.perfilSig() ? calcularGamificacion(this.perfilSig()) : null));
+  constructor(private catalogo: CatalogoService) {
+    this.catalogo.cargar();
+  }
+
+  g = computed<Gamificacion | null>(() =>
+    this.perfilSig() ? calcularGamificacion(this.perfilSig(), this.catalogo.logros()) : null);
 
   grupos = computed(() => {
     const x = this.g();

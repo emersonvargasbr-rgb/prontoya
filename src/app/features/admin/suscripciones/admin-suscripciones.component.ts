@@ -10,8 +10,13 @@ import { IconComponent } from '../../../shared/components/icon.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
+import { AdminPlanesComponent } from '../admin-planes/admin-planes.component';
+import { AdminAparienciaComponent } from '../admin-apariencia/admin-apariencia.component';
+import { AdminMedallasComponent } from '../admin-medallas/admin-medallas.component';
+import { AdminDenunciasComponent } from '../admin-denuncias/admin-denuncias.component';
 
 type Pestana = 'pendientes' | 'activas' | 'historial';
+type Seccion = 'pagos' | 'planes' | 'apariencia' | 'medallas' | 'denuncias';
 
 interface Verificacion {
   estado: 'coincide' | 'no_coincide' | 'no_encontrado' | 'no_disponible';
@@ -22,25 +27,32 @@ interface Verificacion {
 }
 
 /**
- * Gestión de suscripciones (sólo administradores).
+ * Gestión de suscripciones, catálogo y moderación (sólo administradores).
  * Ruta: /admin/suscripciones (protegida con adminGuard)
  */
 @Component({
   selector: 'app-admin-suscripciones',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TabsComponent, ToastComponent],
+  imports: [
+    CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TabsComponent, ToastComponent,
+    AdminPlanesComponent, AdminAparienciaComponent, AdminMedallasComponent, AdminDenunciasComponent,
+  ],
   templateUrl: './admin-suscripciones.component.html',
 })
 export class AdminSuscripcionesComponent implements OnInit {
   readonly ui = UI;
   readonly moneda = moneda;
   readonly formatoPrecio = formatoPrecio;
+  readonly umbralAlertaDenuncias = 50;
 
   cargando = signal(true);
   aviso = signal<Aviso | null>(null);
   pestana = signal<Pestana>('pendientes');
+  /** Sección del admin: pagos, catálogo (planes, apariencia, medallas) o denuncias. */
+  seccion = signal<Seccion>('pagos');
   busqueda = signal('');
   lista = signal<any[]>([]);
+  cuentasAlerta = signal<any[]>([]);
 
   /** id de la suscripción con una acción en curso, para bloquear doble clic */
   procesando = signal<string | null>(null);
@@ -73,6 +85,14 @@ export class AdminSuscripcionesComponent implements OnInit {
     { id: 'historial',  txt: 'Historial',   icono: 'archive',  n: this.historial().length },
   ]);
 
+  seccionesTabs = computed<TabItem[]>(() => [
+    { id: 'pagos',      txt: 'Pagos',      icono: 'wallet',      n: this.pendientes().length, alerta: true },
+    { id: 'denuncias',  txt: 'Denuncias',  icono: 'alert',       n: this.cuentasAlerta().length, alerta: this.cuentasAlerta().length > 0 },
+    { id: 'planes',     txt: 'Planes',     icono: 'layers' },
+    { id: 'apariencia', txt: 'Apariencia', icono: 'avatar-pato' },
+    { id: 'medallas',   txt: 'Medallas',   icono: 'star' },
+  ]);
+
   constructor(private supabaseService: SupabaseService) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -82,15 +102,24 @@ export class AdminSuscripcionesComponent implements OnInit {
   async cargar() {
     this.cargando.set(true);
     try {
-      const { data, error } = await this.db
-        .from('suscripciones')
-        .select(`
-          id, ciclo, estado, inicia_el, expira_el, metodo_pago, comprobante_url, referencia_pago, created_at,
-          perfil:perfil_id (id, nombre_completo, rol, telefono, correo, zona_ubicacion, verificado, plan, plan_vigente_hasta, avatar_svg_id, avatar_icono, avatar_color, avatar_marco),
-          plan:plan_id (id, nombre, grupo, mensual, anual)
-        `)
-        .order('created_at', { ascending: false })
-        .limit(400);
+      const [{ data, error }, { data: alertasData, error: alertasError }] = await Promise.all([
+        this.db
+          .from('suscripciones')
+          .select(`
+            id, ciclo, estado, inicia_el, expira_el, metodo_pago, comprobante_url, referencia_pago, created_at,
+            verificacion, monto_usdt, binance_pagador,
+            perfil:perfil_id (id, nombre_completo, rol, telefono, correo, zona_ubicacion, verificado, plan, plan_vigente_hasta, avatar_svg_id, avatar_icono, avatar_color, avatar_marco),
+            plan:plan_id (id, nombre, grupo, mensual, trimestral, anual)
+          `)
+          .order('created_at', { ascending: false })
+          .limit(400),
+        this.db
+          .from('perfiles')
+          .select('id, nombre_completo, rol, telefono, zona_ubicacion, estado_cuenta, total_denuncias')
+          .or(`total_denuncias.gte.${this.umbralAlertaDenuncias},estado_cuenta.in.(restringida,suspendida)`)
+          .order('total_denuncias', { ascending: false })
+          .limit(50),
+      ]);
 
       if (error) throw error;
 
@@ -101,6 +130,9 @@ export class AdminSuscripcionesComponent implements OnInit {
           plan: uno(s.plan),
         }))
       );
+
+      // Si la columna total_denuncias o estado_cuenta aún no existe tras limpiar el esquema, no rompe la carga
+      this.cuentasAlerta.set(alertasError ? [] : (alertasData ?? []));
     } catch (e: any) {
       console.error(e);
       this.notificar(mensajeAmigable(e, 'No se pudieron cargar las suscripciones.'), 'error');
@@ -109,12 +141,30 @@ export class AdminSuscripcionesComponent implements OnInit {
     }
   }
 
-  montoSuscripcion(s: any): string {
-    const mensual = Number(s.plan?.mensual || 0);
-    if (!mensual) return formatoPrecio(0);
+  /** Precio del plan HOY para el ciclo de la solicitud, en centavos (columnas de `planes`). */
+  private precioActualCentavos(s: any): number {
     const ciclo = (s.ciclo || 'mensual') as Ciclo;
-    if (ciclo === 'anual' && s.plan?.anual) return formatoPrecio(Number(s.plan.anual));
-    return formatoPrecio(calcularPrecioCiclo(mensual, ciclo));
+    const p = s.plan;
+    if (!p) return 0;
+    const mensual = Number(p.mensual || 0);
+    const propio = Number(p[ciclo] || 0);
+    return ciclo === 'mensual' ? mensual : (propio > 0 ? propio : calcularPrecioCiclo(mensual, ciclo));
+  }
+
+  /** Lo que el usuario debía pagar: el monto congelado en la solicitud (lo que verifica Binance); si no hay, el precio actual. */
+  montoSuscripcion(s: any): string {
+    if (s.monto_usdt !== null && s.monto_usdt !== undefined) {
+      return `${Number(s.monto_usdt).toFixed(2)} USDT`;
+    }
+    const c = this.precioActualCentavos(s);
+    return c ? `${(c / 100).toFixed(2)} USDT` : '—';
+  }
+
+  /** ¿Cambió el precio del plan después de que el usuario hizo la solicitud? Para avisarte antes de aprobar. */
+  precioCambio(s: any): boolean {
+    if (s.monto_usdt === null || s.monto_usdt === undefined) return false;
+    const actual = this.precioActualCentavos(s);
+    return actual > 0 && Math.abs(actual / 100 - Number(s.monto_usdt)) > 0.009;
   }
 
   diasRestantes(s: any): number {

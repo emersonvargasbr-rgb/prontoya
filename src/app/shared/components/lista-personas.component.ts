@@ -10,11 +10,18 @@ import { AvatarComponent } from './avatar.component';
 /** Ruta del perfil público. Si la tuya se llama distinto, cámbiala aquí. */
 const RUTA_PERFIL = '/perfil-usuario';
 
-const TITULOS: Record<TipoLista, string> = { seguidores: 'Seguidores', siguiendo: 'Siguiendo', conexiones: 'Conexiones' };
+const TITULOS: Record<TipoLista, string> = {
+  seguidores: 'Seguidores',
+  siguiendo: 'Siguiendo',
+  conexiones: 'Conexiones',
+  amigos: 'Amigos',
+};
+
 const VACIOS: Record<TipoLista, string> = {
   seguidores: 'Todavía nadie te sigue.',
   siguiendo: 'Aún no sigues a nadie.',
   conexiones: 'Todavía no tienes conexiones.',
+  amigos: 'Todavía no tienes amigos.',
 };
 
 /**
@@ -124,7 +131,7 @@ export class ListaPersonasComponent {
   @HostListener('document:keydown.escape')
   cerrarConEscape() { if (this.tipoActual()) this.cerrar.emit(); }
 
-  async cargar() {
+ async cargar() {
     const tipo = this.tipoActual();
     if (!tipo || !this.perfilIdSig) return;
     const mia = ++this.ronda;
@@ -132,9 +139,11 @@ export class ListaPersonasComponent {
     this.error.set('');
     this.personas.set([]);
     try {
-      const lista = tipo === 'seguidores' ? await this.red.seguidores(this.perfilIdSig)
-                  : tipo === 'siguiendo'  ? await this.red.siguiendo(this.perfilIdSig)
-                  : await this.red.conexiones(this.perfilIdSig);
+      const lista =
+        tipo === 'seguidores' ? await this.red.seguidores(this.perfilIdSig) :
+        tipo === 'siguiendo'  ? await this.red.siguiendo(this.perfilIdSig) :
+        tipo === 'amigos'     ? await this.red.amigos(this.perfilIdSig) :
+                                await this.red.conexiones(this.perfilIdSig);
       if (mia === this.ronda) this.personas.set(lista);
     } catch (e) {
       console.error(e);

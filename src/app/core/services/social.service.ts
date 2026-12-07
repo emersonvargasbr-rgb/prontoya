@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 
 export type EstadoVinculo = 'ninguno' | 'enviado' | 'recibido' | 'conectado';
-
+export type EstadoAmistad = 'ninguno' | 'enviada' | 'recibida' | 'amigos';
 @Injectable({ providedIn: 'root' })
 export class SocialService {
   constructor(private sb: SupabaseService) {}
@@ -14,7 +14,73 @@ export class SocialService {
     if (!user) throw new Error('Sesión no iniciada');
     return user.id;
   }
+  
+// ---------------------------------------------------------------- AMISTADES
+  async estadoAmistad(otroId: string): Promise<{ estado: EstadoAmistad; id?: string }> {
+    const yo = await this.uid();
+    const { data } = await this.db.from('amistades')
+      .select('id, estado, solicitante_id, created_at')
+      .or(`and(solicitante_id.eq.${yo},destinatario_id.eq.${otroId}),and(solicitante_id.eq.${otroId},destinatario_id.eq.${yo})`)
+      .in('estado', ['Pendiente', 'Aceptada'])
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
+    if (!data) return { estado: 'ninguno' };
+    if (data.estado === 'Aceptada') return { estado: 'amigos', id: data.id };
+    return { estado: data.solicitante_id === yo ? 'enviada' : 'recibida', id: data.id };
+  }
+
+  async solicitarAmistad(otroId: string) {
+    const yo = await this.uid();
+    const { error } = await this.db.from('amistades')
+      .insert({ solicitante_id: yo, destinatario_id: otroId, estado: 'Pendiente' });
+    if (error) throw error;
+  }
+
+  async responderAmistad(amistadId: string, aceptar: boolean) {
+    const { error } = await this.db.from('amistades')
+      .update({
+        estado: aceptar ? 'Aceptada' : 'Rechazada',
+        respondido_en: new Date().toISOString(),
+      })
+      .eq('id', amistadId);
+    if (error) throw error;
+  }
+
+  async eliminarAmistad(amistadId: string) {
+    const { error } = await this.db.from('amistades').delete().eq('id', amistadId);
+    if (error) throw error;
+  }
+
+  async solicitudesAmistadRecibidas() {
+    const yo = await this.uid();
+    const { data, error } = await this.db.from('amistades')
+      .select('id, created_at, solicitante:solicitante_id (id, nombre_completo, rol, zona_ubicacion, verificado, especialidad_principal, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)')
+      .eq('destinatario_id', yo)
+      .eq('estado', 'Pendiente')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((item: any) => ({
+      ...item,
+      solicitante: Array.isArray(item.solicitante) ? item.solicitante[0] : item.solicitante,
+    }));
+  }
+
+  async misAmigos(perfilId: string) {
+    const { data, error } = await this.db.from('amistades')
+      .select(`id,
+        solicitante:solicitante_id (id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco),
+        destinatario:destinatario_id (id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`)
+      .eq('estado', 'Aceptada')
+      .or(`solicitante_id.eq.${perfilId},destinatario_id.eq.${perfilId}`);
+    if (error) throw error;
+    return (data ?? []).map((a: any) => {
+      const s = Array.isArray(a.solicitante) ? a.solicitante[0] : a.solicitante;
+      const d = Array.isArray(a.destinatario) ? a.destinatario[0] : a.destinatario;
+      return { amistadId: a.id, perfil: s?.id === perfilId ? d : s };
+    });
+  }
   // ------------------------------------------------------------------ FOLLOW
   async estaSiguiendo(objetivoId: string): Promise<boolean> {
     const yo = await this.uid();

@@ -4,7 +4,7 @@ import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
-import { RedService, TipoLista } from '../../../core/services/red.service';
+import { PersonaRed, RedService, TipoLista } from '../../../core/services/red.service';
 import { UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
 import { fechaCorta, serieMensual, ultimoMes, variacion } from '../../../core/utils/series';
@@ -59,7 +59,7 @@ const NIVELES = [
     ListaPersonasComponent,
     CortesManualesComponent,
     ControlValesComponent,
-  InformeCuentasComponent,
+    InformeCuentasComponent,
   ],
   templateUrl: './panel-funcionario.component.html',
 })
@@ -68,9 +68,10 @@ export class PanelFuncionarioComponent implements OnInit {
   readonly claseEstado = claseEstado;
   readonly moneda = moneda;
   usuarioId = '';
-// Dentro de PanelFuncionarioComponent (solo si no tienes esos signals aún):
-readonly cortesInforme = signal<any[]>([]);
-readonly externosInforme = signal<any[]>([]);
+
+  // Dentro de PanelFuncionarioComponent (solo si no tienes esos signals aún):
+  readonly cortesInforme = signal<any[]>([]);
+  readonly externosInforme = signal<any[]>([]);
   totalCortesManuales = signal(0);
   cargando = signal(true);
   seccion = signal<Seccion>('inicio');
@@ -81,6 +82,11 @@ readonly externosInforme = signal<any[]>([]);
   suscripcionActiva = signal<SuscripcionActiva | null>(null);
   stats = signal({ seguidores: 0, siguiendo: 0 });
   conexionesTotal = signal(0);
+  amigosTotal = signal(0);
+  listaAmigos = signal<PersonaRed[]>([]);
+  solicitudesAmistad = signal<any[]>([]);
+  procesandoAmistad = signal(false);
+
   asignaciones = signal<any[]>([]);
   postulaciones = signal<any[]>([]);
   misPublicaciones = signal<any[]>([]);
@@ -88,7 +94,11 @@ readonly externosInforme = signal<any[]>([]);
   evaluaciones = signal<any[]>([]);
 
   // --------------------------------------------------------------- derivados
-  statsRed = computed(() => ({ ...this.stats(), conexiones: this.conexionesTotal() }));
+  statsRed = computed(() => ({
+    ...this.stats(),
+    conexiones: this.conexionesTotal(),
+    amigos: this.amigosTotal(),
+  }));
 
   trabajosActivos = computed(() => this.asignaciones().filter(a => a.estado !== 'Cerrado'));
   trabajosCerrados = computed(() => this.asignaciones().filter(a => a.estado === 'Cerrado'));
@@ -145,7 +155,7 @@ readonly externosInforme = signal<any[]>([]);
     { icono: 'megaphone', txt: 'Publicarme', ruta: ['/crear-publicacion'], destacada: true },
     { icono: 'layers', txt: 'Trabajos', evento: 'trabajos', badge: this.trabajosActivos().length },
     { icono: 'briefcase', txt: 'Postulaciones', evento: 'postulaciones', badge: this.postulacionesPendientes() },
-    { icono: 'users', txt: 'Mi red', evento: 'red' },
+    { icono: 'users', txt: 'Mi red', evento: 'red', badge: this.solicitudesAmistad().length },
     { icono: 'scissors', txt: 'Cortes', evento: 'cortes' },
   ]);
 
@@ -251,7 +261,7 @@ readonly externosInforme = signal<any[]>([]);
     { id: 'inicio',         txt: 'Inicio',           icono: 'user' },
     { id: 'trabajos',       txt: 'Mis trabajos',     icono: 'layers',    n: this.trabajosActivos().length },
     { id: 'postulaciones',  txt: 'Postulaciones',    icono: 'briefcase', n: this.postulacionesPendientes() },
-    { id: 'red',            txt: 'Red',              icono: 'users',     n: this.conexionesTotal() },
+    { id: 'red',            txt: 'Red',              icono: 'users',     n: this.solicitudesAmistad().length || this.conexionesTotal() },
     { id: 'anuncios',       txt: 'Anuncios',         icono: 'megaphone', n: this.misPublicaciones().length },
     { id: 'finanzas',       txt: 'Vales y cuentas',  icono: 'wallet' },
     { id: 'cortes',         txt: 'Cortes manuales',  icono: 'scissors' },
@@ -285,6 +295,84 @@ readonly externosInforme = signal<any[]>([]);
     this.seccion.set(s as Seccion);
   }
 
+  async cargarAmigos(perfilId = this.usuarioId): Promise<void> {
+    if (!perfilId) return;
+    try {
+      const [total, listado] = await Promise.all([
+        this.red.contarAmigos(perfilId),
+        this.red.amigos(perfilId),
+      ]);
+      this.amigosTotal.set(total);
+      this.listaAmigos.set(listado);
+    } catch {
+      this.amigosTotal.set(0);
+      this.listaAmigos.set([]);
+    }
+  }
+
+  async cargarSolicitudesAmistad(perfilId = this.usuarioId): Promise<void> {
+    if (!perfilId) return;
+    try {
+      const { data, error } = await this.db
+        .from('amistades')
+        .select(`id, created_at,
+          solicitante:solicitante_id (id, nombre_completo, rol, zona_ubicacion, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`)
+        .eq('destinatario_id', perfilId)
+        .eq('estado', 'Pendiente')
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      this.solicitudesAmistad.set(
+        (data ?? []).map((item: any) => ({
+          ...item,
+          solicitante: uno(item.solicitante),
+        }))
+      );
+    } catch (e) {
+      console.error('Error cargando solicitudes de amistad:', e);
+      this.solicitudesAmistad.set([]);
+    }
+  }
+
+  async responderSolicitudAmistad(amistadId: string, aceptar: boolean): Promise<void> {
+    if (!amistadId || this.procesandoAmistad()) return;
+    this.procesandoAmistad.set(true);
+    try {
+      const { error } = await this.db
+        .from('amistades')
+        .update({
+          estado: aceptar ? 'Aceptada' : 'Rechazada',
+          respondido_en: new Date().toISOString(),
+        })
+        .eq('id', amistadId);
+
+      if (error) throw error;
+
+      this.solicitudesAmistad.update(lista => lista.filter(item => item.id !== amistadId));
+      await this.cargarAmigos(this.usuarioId);
+      this.notificar(aceptar ? 'Solicitud aceptada. Ahora son amigos.' : 'Solicitud de amistad rechazada.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo responder la solicitud.'), 'error');
+    } finally {
+      this.procesandoAmistad.set(false);
+    }
+  }
+
+  async alAbrirLista(tipo: TipoLista): Promise<void> {
+    if (tipo === 'amigos') {
+      await this.cargarAmigos(this.usuarioId);
+    }
+    this.listaTipo.set(tipo);
+  }
+
+  async alCerrarLista(): Promise<void> {
+    const eraAmigos = this.listaTipo() === 'amigos';
+    this.listaTipo.set(null);
+    if (eraAmigos) {
+      await this.cargarAmigos(this.usuarioId);
+    }
+  }
+
   private async cargarSuscripcionActiva(perfilId: string): Promise<SuscripcionActiva | null> {
     const { data, error } = await this.db
       .from('suscripciones')
@@ -307,7 +395,7 @@ readonly externosInforme = signal<any[]>([]);
     this.cargando.set(true);
     const id = this.usuarioId;
     try {
-      const [perf, subActiva, asig, post, pubs, emp, evals, stats, nConexiones] = await Promise.all([
+      const [perf, subActiva, asig, post, pubs, emp, evals, stats, nConexiones, nAmigos] = await Promise.all([
         this.db.from('perfiles').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db
@@ -340,8 +428,9 @@ readonly externosInforme = signal<any[]>([]);
           .order('created_at', { ascending: false }),
         this.social.contar(id),
         this.red.contarConexiones(id).catch(() => 0),
+        this.red.contarAmigos(id).catch(() => 0),
       ]);
-      await this.plan.cargar();
+      await Promise.all([this.plan.cargar(), this.cargarSolicitudesAmistad(id)]);
 
       [perf, asig, post, pubs, emp, evals].forEach(
         r => r.error && console.error('Error cargando dato del panel de operario:', r.error)
@@ -351,6 +440,7 @@ readonly externosInforme = signal<any[]>([]);
       this.suscripcionActiva.set(subActiva);
       this.stats.set(stats);
       this.conexionesTotal.set(nConexiones);
+      this.amigosTotal.set(nAmigos);
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, empleador: uno(a.empleador) })));
       this.misPublicaciones.set(pubs.data ?? []);
       this.empleadores.set((emp.data ?? []).map((e: any) => ({ ...e, empleador: uno(e.empleador) })));
@@ -507,6 +597,7 @@ readonly externosInforme = signal<any[]>([]);
       this.notificar('Este usuario no tiene un número de WhatsApp disponible.', 'error');
     }
   }
+
   mesAnteriorClave = computed(() => {
     const ahora = new Date();
     const prev = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
@@ -535,5 +626,4 @@ readonly externosInforme = signal<any[]>([]);
     valor: moneda(this.liquidadoMesAnterior()),
     sub: 'Solo trabajos cerrados el mes anterior',
   }));
-  
 }

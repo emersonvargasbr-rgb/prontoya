@@ -26,7 +26,7 @@ export interface CasalInfo {
   otro: PersonaRed;
 }
 
-export type TipoLista = 'seguidores' | 'siguiendo' | 'conexiones';
+export type TipoLista = 'seguidores' | 'siguiendo' | 'conexiones' | 'amigos';
 
 const CAMPOS =
   'id, nombre_completo, rol, zona_ubicacion, verificado, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, codigo_invitacion';
@@ -227,4 +227,32 @@ export class RedService {
       .eq('id', info.id);
     if (error) throw error;
   }
+async contarAmigos(perfilId: string): Promise<number> {
+  const { count, error } = await this.db
+    .from('amistades')
+    .select('id', { count: 'exact', head: true })
+    .eq('estado', 'Aceptada')
+    .or(`solicitante_id.eq.${perfilId},destinatario_id.eq.${perfilId}`);
+  if (error) throw error;
+  return count ?? 0;
+}
+
+/** Amigos aceptados: siempre devuelve "la otra persona". */
+async amigos(perfilId: string, limite = 300): Promise<PersonaRed[]> {
+  const { data, error } = await this.db
+    .from('amistades')
+    .select(`created_at, solicitante:solicitante_id (${CAMPOS}), destinatario:destinatario_id (${CAMPOS})`)
+    .eq('estado', 'Aceptada')
+    .or(`solicitante_id.eq.${perfilId},destinatario_id.eq.${perfilId}`)
+    .order('created_at', { ascending: false })
+    .limit(limite);
+  if (error) throw error;
+  return (data ?? [])
+    .map((r: any) => {
+      const s = uno(r.solicitante) as any;
+      const d = uno(r.destinatario) as any;
+      return this.normalizar(s?.id === perfilId ? d : s, r.created_at);
+    })
+    .filter((p): p is PersonaRed => !!p);
+}
 }

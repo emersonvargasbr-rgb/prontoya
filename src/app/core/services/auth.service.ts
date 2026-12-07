@@ -18,7 +18,6 @@ export interface PerfilActual {
   providedIn: 'root'
 })
 export class AuthService {
-  // Señales útiles para layout, sidebar y componentes
   usuarioAuth = signal<User | null>(null);
   perfil = signal<PerfilActual | null>(null);
 
@@ -61,59 +60,64 @@ export class AuthService {
     return null;
   }
 
-  // Función de Registro Completo sincronizada con la BD
-  async registrar(email: string, password: string, datosPerfil: any) {
+  // Registro completo con Turnstile + sincronización en "perfiles"
+  async registrar(email: string, password: string, datosPerfil: any, captchaToken?: string) {
     const correoLimpio = email.trim().toLowerCase();
+    const telefonoLimpio = String(datosPerfil.telefono ?? '').replace(/\D/g, '') || null;
+    const documentoLimpio = String(datosPerfil.documento ?? '').replace(/[^a-zA-Z0-9]/g, '').trim() || null;
 
-    // 1. Crea el usuario en Supabase Auth
+    const filaPerfil: Record<string, unknown> = {
+      correo: correoLimpio,
+      nombre_completo: String(datosPerfil.nombre_completo ?? '').trim(),
+      rol: datosPerfil.rol || 'funcionario',
+      telefono: telefonoLimpio,
+      documento: documentoLimpio,
+      verificado: false,
+      terminos_aceptados: Boolean(datosPerfil.terminos_aceptados),
+      terminos_version: datosPerfil.terminos_version ?? '1.0-2026',
+      terminos_aceptados_en: datosPerfil.terminos_aceptados_en ?? new Date().toISOString(),
+    };
+
+    if (datosPerfil.zona_ubicacion?.trim()) {
+      filaPerfil['zona_ubicacion'] = datosPerfil.zona_ubicacion.trim();
+    }
+    if (datosPerfil.especialidad_principal?.trim()) {
+      filaPerfil['especialidad_principal'] = datosPerfil.especialidad_principal.trim();
+    }
+
+    // 1. Crea el usuario en Supabase Auth enviando el token de Cloudflare Turnstile
     const { data, error } = await this.sb.auth.signUp({
       email: correoLimpio,
       password,
+      options: {
+        captchaToken,
+        data: filaPerfil,
+      },
     });
 
     if (error) throw error;
 
-    // 2. Si se creó bien, guardamos su información en la tabla "perfiles"
-    if (data.user) {
-      const telefonoLimpio = String(datosPerfil.telefono ?? '').replace(/\D/g, '') || null;
-      const documentoLimpio = String(datosPerfil.documento ?? '').replace(/[^a-zA-Z0-9]/g, '').trim() || null;
-
-      const filaPerfil: Record<string, unknown> = {
-        id: data.user.id,
-        correo: correoLimpio,
-        nombre_completo: String(datosPerfil.nombre_completo ?? '').trim(),
-        rol: datosPerfil.rol || 'funcionario',
-        telefono: telefonoLimpio,
-        documento: documentoLimpio,
-        verificado: false,
-      };
-
-      if (datosPerfil.zona_ubicacion?.trim()) {
-        filaPerfil['zona_ubicacion'] = datosPerfil.zona_ubicacion.trim();
-      }
-      if (datosPerfil.especialidad_principal?.trim()) {
-        filaPerfil['especialidad_principal'] = datosPerfil.especialidad_principal.trim();
-      }
-
+    // 2. Si hay sesión activa inmediata (sin confirmación de email pendiente), guardamos/actualizamos en "perfiles"
+    if (data.user && data.session) {
       const { error: errorPerfil } = await this.sb
         .from('perfiles')
-        .upsert([filaPerfil], { onConflict: 'id' });
+        .upsert([{ id: data.user.id, ...filaPerfil }], { onConflict: 'id' });
 
       if (errorPerfil) throw errorPerfil;
-
-      if (data.session) {
-        await this.cargarPerfil(data.user.id);
-      }
+      await this.cargarPerfil(data.user.id);
     }
 
     return data;
   }
 
-  // Función de Login
-  async login(email: string, password: string) {
+  // Login con Turnstile
+  async login(email: string, password: string, captchaToken?: string) {
     const { data, error } = await this.sb.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
       password,
+      options: {
+        captchaToken,
+      },
     });
 
     if (error) throw error;

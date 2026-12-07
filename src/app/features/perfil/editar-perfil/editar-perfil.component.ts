@@ -6,14 +6,10 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 
 import { MAQUINAS, ROL_ETIQUETA, ROL_PANEL, UI, ZONAS, mensajeAmigable } from '../../../core/utils/helpers';
 import {
-  AVATARES_ILUSTRADOS,
   AVATAR_ICONOS,
-  AVATAR_MARCOS,
-  COLORES_PORTADA,
   ESPECIALIDADES,
   ItemCosmetico,
   NOMBRE_TIER,
-  PATRONES_PORTADA,
   Rol,
   calcularGamificacion,
   completitud,
@@ -24,6 +20,8 @@ import { IconComponent } from '../../../shared/components/icon.component';
 import { AVATAR_PALETAS, AvatarComponent } from '../../../shared/components/avatar.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { PlanService } from '../../../core/services/plan.service';
+import { CatalogoService } from '../../../core/services/catalogo.service';
+
 
 /** Lo que cada tipo de cuenta puede editar. Todo lo demás es del servidor. */
 const CAMPOS_COMUNES = [
@@ -47,11 +45,12 @@ export class EditarPerfilComponent implements OnInit {
   readonly ui = UI;
   readonly zonas = ZONAS;
   readonly maquinas = MAQUINAS;
-  readonly colores = COLORES_PORTADA;
-  readonly patrones = PATRONES_PORTADA;
+  /** Lo que se ofrece sale del catálogo (código + tabla `cosmeticos` administrada desde el admin). */
+  get colores() { return this.catalogo.colores(); }
+  get patrones() { return this.catalogo.patrones(); }
   readonly iconos: ItemCosmetico[] = AVATAR_ICONOS;
-  readonly ilustraciones: ItemCosmetico[] = AVATARES_ILUSTRADOS;
-  readonly marcos = AVATAR_MARCOS;
+  get ilustraciones(): ItemCosmetico[] { return this.catalogo.ilustraciones(); }
+  get marcos() { return this.catalogo.marcos(); }
   readonly nombreTier = (n: number) => NOMBRE_TIER[n] ?? 'Pro';
   readonly paletas = AVATAR_PALETAS;
   readonly roles = ROL_ETIQUETA;
@@ -76,32 +75,11 @@ export class EditarPerfilComponent implements OnInit {
   rol = computed<Rol>(() => (this.base()?.rol ?? 'funcionario') as Rol);
   seguidoresActuales = computed(() => Number(this.base()?.seguidores_count) || 0);
 
-  /** Rango efectivo del plan (1 = gratis/básico, 2 = pro, 3 = gold) sincronizando PlanService, perfil y suscripciones. */
-  rangoCosmeticosEfectivo = computed<number>(() => {
-    const desdeServicio = Number(this.plan.rangoCosmeticos()) || 1;
-    const p = this.base();
-    const sub = this.suscripcionActiva();
-
-    const ahora = Date.now();
-    const vigentePerfil = p?.plan_vigente_hasta && new Date(p.plan_vigente_hasta).getTime() > ahora;
-    const vigenteSub =
-      sub?.estado === 'Activa' &&
-      (!sub?.expira_el || new Date(sub.expira_el).getTime() > ahora);
-
-    const planId = vigenteSub ? sub.plan_id : vigentePerfil ? p.plan : null;
-
-    let desdeDatos = 1;
-    if (planId === 'gold') {
-      desdeDatos = 3;
-    } else if (planId === 'pro' || planId === 'operario_pro') {
-      desdeDatos = 2;
-    }
-
-    return Math.max(desdeServicio, desdeDatos);
-  });
+  /** Rango de cosméticos del plan (1 = gratis/básico, 2 = pro, 3 = gold): viene de planes.limites.cosmeticos, así un plan nuevo del admin funciona sin código. */
+  rangoCosmeticosEfectivo = computed<number>(() => Number(this.plan.rangoCosmeticos()) || 1);
 
   /** El nivel se calcula sobre lo guardado. */
-  g = computed(() => (this.base() ? calcularGamificacion(this.base()) : null));
+  g = computed(() => (this.base() ? calcularGamificacion(this.base(), this.catalogo.logros()) : null));
   nivel = computed(() => this.g()?.nivel ?? 1);
   ganadas = computed(() => (this.g()?.logros ?? []).filter(l => l.desbloqueada));
 
@@ -111,7 +89,12 @@ export class EditarPerfilComponent implements OnInit {
     return actual && !lista.includes(actual) ? [actual, ...lista] : lista;
   });
 
-  constructor(private supabaseService: SupabaseService, private router: Router, readonly plan: PlanService) {}
+  constructor(
+    private supabaseService: SupabaseService,
+    private router: Router,
+    readonly plan: PlanService,
+    readonly catalogo: CatalogoService,
+  ) {}
 
   private get db() { return this.supabaseService.supabase; }
 
@@ -119,7 +102,7 @@ export class EditarPerfilComponent implements OnInit {
     const { data: { user } } = await this.db.auth.getUser();
     if (!user) { this.router.navigate(['/login']); return; }
     this.usuarioId = user.id;
-    await Promise.all([this.cargar(), this.cargarSuscripcion(), this.plan.cargar()]);
+    await Promise.all([this.cargar(), this.cargarSuscripcion(), this.plan.cargar(), this.catalogo.cargar()]);
   }
 
   private async cargar() {

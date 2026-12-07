@@ -1,83 +1,49 @@
-<div class="bg-white rounded-2xl p-6 border border-gray-200 hover:border-blue-300 hover:shadow-md transition duration-200 space-y-4">
-  
-  <!-- Encabezado con Badges / Distintivos -->
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    
-    <div class="flex flex-wrap items-center gap-2">
-      <!-- Tipo de Anuncio -->
-      <span *ngIf="trabajo.tipo_publicacion === 'busco_oficina'" class="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full uppercase">
-        🏪 Tienda (Corte)
-      </span>
-      <span *ngIf="trabajo.tipo_publicacion === 'busco_corte'" class="bg-indigo-100 text-indigo-800 text-xs font-bold px-3 py-1 rounded-full uppercase">
-        ✂️ Taller (Busca Corte)
-      </span>
-      <span *ngIf="trabajo.tipo_publicacion === 'busco_funcionario'" class="bg-amber-100 text-amber-800 text-xs font-bold px-3 py-1 rounded-full uppercase">
-        👥 Vacante Empleo
-      </span>
-      <span *ngIf="trabajo.tipo_publicacion === 'busco_trabajo'" class="bg-purple-100 text-purple-800 text-xs font-bold px-3 py-1 rounded-full uppercase">
-        👤 Operario (CV)
-      </span>
+<article (click)="abrir.emit(t.id)" (keydown.enter)="abrir.emit(t.id)" tabindex="0" role="link"
+         class="flex h-full cursor-pointer flex-col gap-2 rounded-2xl border bg-white p-2 shadow-sm transition active:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 sm:hover:shadow-md"
+         [ngClass]="t.verificado ? 'border-emerald-300' : 'border-stone-200'">
 
-      <!-- Badge de Zona / Ubicación -->
-      <span class="bg-gray-100 text-gray-700 text-xs font-bold px-3 py-1 rounded-full flex items-center gap-1">
-        📍 {{ trabajo.zona || 'São Paulo' }}
-      </span>
+  <!-- Anunciante -->
+  <div class="relative flex items-center gap-2 rounded-xl bg-gradient-to-br from-emerald-50 to-teal-100 p-2">
+    <app-avatar [nombre]="empresa" [icono]="t.icono" [svgId]="t.svgId" [color]="t.color" [marco]="t.marco" tamano="sm" [verificado]="!!t.verificado" class="shrink-0" />
+    <div class="min-w-0 flex-1 pr-4">
+      <p class="truncate text-xs font-semibold text-slate-800">{{ empresa }}</p>
+      <p *ngIf="t.rating !== undefined" class="flex items-center gap-0.5 text-[11px] font-semibold text-slate-600">
+        <app-icon nombre="star" clase="h-3 w-3 text-yellow-500" /> {{ t.rating || '0.0' }}
+      </p>
     </div>
-
-    <!-- Fecha o tiempo -->
-    <span class="text-xs text-gray-400 font-medium">{{ trabajo.tiempo_publicacion }}</span>
-  </div>
-
-  <!-- Título o Prenda -->
-  <div>
-    <h3 class="text-xl font-black text-gray-900 group-hover:text-blue-600 transition">{{ trabajo.titulo }}</h3>
-    <p class="text-sm text-gray-500 mt-1 line-clamp-2">{{ trabajo.descripcion || 'Sin descripción adicional.' }}</p>
-  </div>
-
-  <!-- Badges Especiales de Empleo (Cama dentro / Casal si aplica) -->
-  <div *ngIf="trabajo.tipo_publicacion === 'busco_funcionario'" class="flex flex-wrap gap-2 pt-1">
-    
-    <span *ngIf="trabajo.modalidad_alojamiento === 'cama_dentro'" class="bg-orange-100 text-orange-800 text-xs font-bold px-2.5 py-1 rounded-md flex items-center gap-1">
-      🏠 Cama Dentro (Con vivienda)
-    </span>
-    <span *ngIf="trabajo.modalidad_alojamiento === 'cama_fuera'" class="bg-green-100 text-green-800 text-xs font-bold px-2.5 py-1 rounded-md">
-      🚶‍♂️ Cama Fuera
-    </span>
-
-    <span *ngIf="trabajo.modalidad_contratacion === 'casal'" class="bg-fuchsia-100 text-fuchsia-800 text-xs font-bold px-2.5 py-1 rounded-md">
-      👥 Acepta Casal (Pareja)
-    </span>
-
-    <span *ngIf="trabajo.ofrece_comida" class="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-md">
-      🍲 Incluye Comida
+    <span *ngIf="vip" class="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-700 text-yellow-300" title="Anuncio destacado">
+      <app-icon nombre="star" clase="h-3 w-3" />
     </span>
   </div>
 
-  <!-- Métricas Clave (Piezas / Pago) -->
-  <div class="grid grid-cols-2 gap-4 pt-2 border-t border-gray-100">
-    <div *ngIf="trabajo.cantidad_piezas > 0">
-      <p class="text-xs font-bold text-gray-400 uppercase">Volumen</p>
-      <p class="text-lg font-black text-gray-800">{{ trabajo.cantidad_piezas | number }} <span class="text-xs font-normal text-gray-500">piezas</span></p>
-    </div>
-    <div *ngIf="trabajo.pago_por_pieza > 0">
-      <p class="text-xs font-bold text-gray-400 uppercase">Pago Ofrecido</p>
-      <p class="text-lg font-black text-green-600">R$ {{ trabajo.pago_por_pieza | number:'1.2-2' }}</p>
-    </div>
+  <!-- Tipo y tiempo -->
+  <div class="flex items-center justify-between gap-1 px-0.5">
+    <span class="inline-flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold" [ngClass]="tipos[t.tipo_publicacion]?.clase">
+      <app-icon [nombre]="icono" clase="h-3 w-3 shrink-0" /><span class="truncate">{{ tipos[t.tipo_publicacion]?.txt || 'Anuncio' }}</span>
+    </span>
+    <span class="shrink-0 text-[10px] text-slate-400">{{ hace }}</span>
   </div>
 
-  <!-- Pie de tarjeta con Empresa / Anunciante -->
-  <div class="flex items-center justify-between pt-2">
-    <div class="flex items-center gap-2">
-      <div class="w-8 h-8 bg-blue-600 text-white rounded-full flex items-center justify-center font-bold text-xs">
-        {{ (trabajo.empresa || 'A').charAt(0) | uppercase }}
-      </div>
-      <span class="text-sm font-bold text-gray-700">{{ trabajo.empresa || 'Anunciante' }}</span>
-      <span *ngIf="trabajo.verificado" class="text-green-500 text-xs" title="Verificado">✓</span>
-    </div>
+  <!-- Contenido -->
+  <div class="min-w-0 flex-1 space-y-1 px-0.5">
+    <h2 class="line-clamp-2 text-[13px] font-semibold leading-snug text-slate-900">{{ t.titulo }}</h2>
+    <p class="flex items-center gap-1 text-[11px] text-slate-500">
+      <app-icon nombre="pin" clase="h-3 w-3 shrink-0 text-emerald-700" /><span class="truncate">{{ zona }}</span>
+    </p>
+    <p *ngIf="rubro" class="truncate text-[11px] text-slate-500">{{ rubro }}</p>
+    <p *ngIf="t.maquinas_requeridas?.length" class="flex items-center gap-1 text-[11px] text-slate-500">
+      <app-icon nombre="cog" clase="h-3 w-3 shrink-0" />
+      <span class="truncate">{{ nombreMaquina(t.maquinas_requeridas[0]) }}</span>
+      <span *ngIf="t.maquinas_requeridas.length > 1" class="shrink-0 text-slate-400">+{{ t.maquinas_requeridas.length - 1 }}</span>
+    </p>
+    <p *ngIf="condiciones.length" class="truncate text-[11px] font-medium text-emerald-700">{{ condiciones.join(', ') }}</p>
+  </div>
 
-    <span class="text-xs font-bold text-blue-600 hover:underline flex items-center gap-1">
-      Ver detalles &rarr;
+  <!-- Dato clave y acción -->
+  <div class="flex items-end justify-between gap-2 px-0.5 pb-0.5">
+    <span class="line-clamp-2 text-[13px] font-bold leading-tight text-emerald-800">{{ dato }}</span>
+    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm" [attr.aria-label]="logueado ? 'Ver anuncio' : 'Entrar para ver'">
+      <app-icon [nombre]="logueado ? 'arrow-left' : 'lock'" [clase]="logueado ? 'h-4 w-4 rotate-180' : 'h-4 w-4'" />
     </span>
   </div>
-
-</div>
+</article>

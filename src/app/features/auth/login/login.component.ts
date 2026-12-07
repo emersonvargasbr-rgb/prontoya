@@ -1,9 +1,21 @@
-import { Component, ChangeDetectorRef } from '@angular/core';
+import { Component, ChangeDetectorRef, AfterViewInit, OnDestroy, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { environment } from '../../../../enviroments/enviroment';
+
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (container: HTMLElement | string, options: any) => string;
+      reset: (widgetId?: string) => void;
+      remove: (widgetId?: string) => void;
+    };
+  }
+}
 
 @Component({
   selector: 'app-login',
@@ -11,29 +23,91 @@ import { SupabaseService } from '../../../core/services/supabase.service';
   imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './login.component.html'
 })
-export class LoginComponent {
+export class LoginComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('turnstileContainer') turnstileContainer!: ElementRef<HTMLElement>;
+
   credenciales = { email: '', password: '' };
+  captchaToken = '';
   mensajeError = '';
   cargando = false;
+
+  private widgetId?: string;
+  private intervaloScript?: any;
 
   constructor(
     private authService: AuthService,
     private supabaseService: SupabaseService,
     private router: Router,
-    private cdr: ChangeDetectorRef // 👈 Inyección clave para forzar la navegación y actualización
+    private cdr: ChangeDetectorRef
   ) {}
 
+  ngAfterViewInit(): void {
+    this.iniciarTurnstile();
+  }
+
+  ngOnDestroy(): void {
+    if (this.intervaloScript) clearInterval(this.intervaloScript);
+    if (this.widgetId && window.turnstile) {
+      window.turnstile.remove(this.widgetId);
+    }
+  }
+
+  private iniciarTurnstile(): void {
+    const montar = () => {
+      if (!window.turnstile || !this.turnstileContainer?.nativeElement) return false;
+
+      this.widgetId = window.turnstile.render(this.turnstileContainer.nativeElement, {
+        sitekey: environment.turnstileSiteKey,
+        theme: 'light',
+        callback: (token: string) => {
+          this.captchaToken = token;
+          this.cdr.detectChanges();
+        },
+        'expired-callback': () => {
+          this.captchaToken = '';
+          this.cdr.detectChanges();
+        },
+        'error-callback': () => {
+          this.captchaToken = '';
+          this.cdr.detectChanges();
+        }
+      });
+      return true;
+    };
+
+    if (!montar()) {
+      this.intervaloScript = setInterval(() => {
+        if (montar()) clearInterval(this.intervaloScript);
+      }, 200);
+    }
+  }
+
+  private reiniciarCaptcha(): void {
+    this.captchaToken = '';
+    if (this.widgetId && window.turnstile) {
+      window.turnstile.reset(this.widgetId);
+    }
+  }
+
   async onSubmit() {
+    if (!this.captchaToken) {
+      this.mensajeError = 'Completa la verificación de seguridad antes de continuar.';
+      return;
+    }
+
     this.cargando = true;
     this.mensajeError = '';
     this.cdr.detectChanges();
 
     try {
-      const authData = await this.authService.login(this.credenciales.email, this.credenciales.password);
-      
+      const authData = await this.authService.login(
+        this.credenciales.email,
+        this.credenciales.password,
+        this.captchaToken
+      );
+
       if (!authData.user) throw new Error('Error al autenticar');
 
-      // Obtenemos el perfil completo para validar su rol
       const { data: perfil, error } = await this.supabaseService.supabase
         .from('perfiles')
         .select('rol, zona_ubicacion')
@@ -43,11 +117,9 @@ export class LoginComponent {
       if (error) throw error;
 
       if (perfil?.rol) {
-        // 🚀 Guardamos el rol en localStorage para que el sidebar cargue al instante sin parpadear
         localStorage.setItem('rol_usuario', perfil.rol);
       }
 
-      // Redirección inteligente basada en el rol de la BD
       switch (perfil?.rol) {
         case 'tienda':
           await this.router.navigate(['/panel-tienda']);
@@ -59,15 +131,15 @@ export class LoginComponent {
           await this.router.navigate(['/panel-funcionario']);
           break;
         default:
-          await this.router.navigate(['/feed']); // Redirige al feed de cortes si el rol no coincide exacto
+          await this.router.navigate(['/feed']);
       }
-
     } catch (error: any) {
-      this.mensajeError = 'Correo o contraseña incorrectos. Verifica tus datos.';
+      this.mensajeError = 'Correo, contraseña o verificación incorrectos. Intenta de nuevo.';
+      this.reiniciarCaptcha();
       console.error(error);
     } finally {
       this.cargando = false;
-      this.cdr.detectChanges(); // 👈 Rompe el bloqueo para que la interfaz responda al instante
+      this.cdr.detectChanges();
     }
   }
 }

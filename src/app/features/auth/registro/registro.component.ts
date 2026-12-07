@@ -1,10 +1,12 @@
-import { Component } from '@angular/core';
+import { Component, ChangeDetectorRef, AfterViewInit, OnDestroy, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { mensajeAmigable } from '../../../core/utils/helpers';
+import { environment } from '../../../../enviroments/enviroment';
+
 
 export interface PaisWhatsApp {
   codigo: string;
@@ -19,7 +21,9 @@ export interface PaisWhatsApp {
   imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './registro.component.html'
 })
-export class RegistroComponent {
+export class RegistroComponent implements AfterViewInit, OnDestroy {
+  @ViewChild('turnstileContainer') turnstileContainer!: ElementRef<HTMLElement>;
+
   readonly versionTerminos = '1.0-2026';
 
   readonly paises: PaisWhatsApp[] = [
@@ -35,12 +39,13 @@ export class RegistroComponent {
   numeroLocal = '';
   aceptoTerminos = false;
   mostrarModalTerminos = false;
+  captchaToken = '';
 
   usuario = {
     email: '',
     password: '',
     nombre_completo: '',
-    rol: 'funcionario', // 'funcionario' | 'oficina' | 'tienda'
+    rol: 'funcionario',
     zona_ubicacion: '',
     especialidad_principal: '',
     telefono: '',
@@ -52,14 +57,66 @@ export class RegistroComponent {
   avisoInfo = '';
   cargando = false;
 
+  private widgetId?: string;
+  private intervaloScript?: any;
+
   constructor(
     private authService: AuthService,
     private supabaseService: SupabaseService,
-    private router: Router
+    private router: Router,
+    private cdr: ChangeDetectorRef
   ) {}
 
   private get db() {
     return this.supabaseService.supabase;
+  }
+
+  ngAfterViewInit(): void {
+    this.iniciarTurnstile();
+  }
+
+  ngOnDestroy(): void {
+    if (this.intervaloScript) clearInterval(this.intervaloScript);
+    if (this.widgetId && window.turnstile) {
+      window.turnstile.remove(this.widgetId);
+    }
+  }
+
+  private iniciarTurnstile(): void {
+    const montar = () => {
+      if (!window.turnstile || !this.turnstileContainer?.nativeElement) return false;
+
+      this.widgetId = window.turnstile.render(this.turnstileContainer.nativeElement, {
+        sitekey: environment.turnstileSiteKey,
+        theme: 'light',
+        callback: (token: string) => {
+          this.captchaToken = token;
+          this.cdr.detectChanges();
+        },
+        'expired-callback': () => {
+          this.captchaToken = '';
+          this.cdr.detectChanges();
+        },
+        'error-callback': () => {
+          this.captchaToken = '';
+          this.cdr.detectChanges();
+        }
+      });
+      return true;
+    };
+
+    if (!montar()) {
+      this.intervaloScript = setInterval(() => {
+        if (montar()) clearInterval(this.intervaloScript);
+      }, 200);
+    }
+  }
+
+  private reiniciarCaptcha(): void {
+    this.captchaToken = '';
+    if (this.widgetId && window.turnstile) {
+      window.turnstile.reset(this.widgetId);
+    }
   }
 
   get paisActual(): PaisWhatsApp {
@@ -67,7 +124,7 @@ export class RegistroComponent {
   }
 
   get telefonoNormalizado(): string {
-    let digitos = (this.numeroLocal || '').replace(/\D/g, '').replace(/^0+/, '');
+    const digitos = (this.numeroLocal || '').replace(/\D/g, '').replace(/^0+/, '');
     if (!digitos) return '';
 
     if (digitos.startsWith(this.paisSeleccionado) && digitos.length > 9) {
@@ -111,6 +168,11 @@ export class RegistroComponent {
       return;
     }
 
+    if (!this.captchaToken) {
+      this.mensajeError = 'Completa la verificación de seguridad antes de crear tu cuenta.';
+      return;
+    }
+
     const telFinal = this.telefonoNormalizado;
     if (!/^\d{10,15}$/.test(telFinal)) {
       this.mensajeError = 'Ingresa un número de WhatsApp válido con su código de país.';
@@ -118,11 +180,13 @@ export class RegistroComponent {
     }
 
     this.cargando = true;
+    this.cdr.detectChanges();
 
     try {
       const duplicado = await this.whatsappYaExiste(telFinal);
       if (duplicado) {
         this.mensajeError = 'Este número de WhatsApp ya está asociado a otra cuenta.';
+        this.reiniciarCaptcha();
         return;
       }
 
@@ -137,7 +201,12 @@ export class RegistroComponent {
         terminos_aceptados_en: new Date().toISOString(),
       };
 
-      await this.authService.registrar(this.usuario.email.trim(), this.usuario.password, payload);
+      await this.authService.registrar(
+        this.usuario.email.trim(),
+        this.usuario.password,
+        payload,
+        this.captchaToken
+      );
 
       const msgDoc = docLimpio
         ? ' Tu documento quedará en estado de verificación.'
@@ -147,8 +216,10 @@ export class RegistroComponent {
       this.router.navigate(['/login']);
     } catch (error: any) {
       this.mensajeError = mensajeAmigable(error, 'Hubo un error al crear la cuenta.');
+      this.reiniciarCaptcha();
     } finally {
       this.cargando = false;
+      this.cdr.detectChanges();
     }
   }
 }

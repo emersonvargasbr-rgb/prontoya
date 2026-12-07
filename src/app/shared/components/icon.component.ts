@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 export interface DefinicionIcono {
@@ -7,6 +7,13 @@ export interface DefinicionIcono {
   /** Si se define, cada path puede tener su propio fill o stroke (por defecto usa fill="currentColor" en 100x100 y stroke="currentColor" en 24x24). */
   fills?: (string | null)[];
 }
+
+/**
+ * Avatares nuevos guardados en la base de datos (tabla `cosmeticos`, columna `payload`).
+ * CatalogoService los registra aquí al cargar; <app-icon> los dibuja igual que los integrados,
+ * así que un avatar nuevo aparece sin tocar el código ni hacer deploy.
+ */
+export const ICONOS_DINAMICOS = signal<Record<string, DefinicionIcono>>({});
 
 export const ICONOS_DISPONIBLES: Record<string, string | string[] | DefinicionIcono> = {
   // --- BÁSICOS & ACCIONES ---
@@ -149,7 +156,7 @@ get esRelleno(): boolean {
   return this.relleno || this.viewBox !== '0 0 24 24';
 }
   private get definicion(): DefinicionIcono {
-    const raw = ICONOS_DISPONIBLES[this.nombre];
+    const raw = ICONOS_DISPONIBLES[this.nombre] ?? ICONOS_DINAMICOS()[this.nombre];
     if (!raw) {
       return { paths: [], viewBox: '0 0 24 24' };
     }

@@ -55,8 +55,8 @@ export class PanelTiendaComponent implements OnInit {
   readonly claseEstado = claseEstado;
   readonly moneda = moneda;
   usuarioId = '';
-readonly cortesInforme = signal<any[]>([]);
-readonly externosInforme = signal<any[]>([]);
+  readonly cortesInforme = signal<any[]>([]);
+  readonly externosInforme = signal<any[]>([]);
   cargando = signal(true);
   seccion = signal<Seccion>('inicio');
   aviso = signal<Aviso | null>(null);
@@ -67,6 +67,7 @@ readonly externosInforme = signal<any[]>([]);
   suscripcionActiva = signal<SuscripcionActiva | null>(null);
   stats = signal({ seguidores: 0, siguiendo: 0 });
   conexionesTotal = signal(0);
+  amigosTotal = signal(0);
   lotes = signal<any[]>([]);
   asignaciones = signal<any[]>([]);
   equipo = signal<any[]>([]);
@@ -77,7 +78,11 @@ readonly externosInforme = signal<any[]>([]);
   private borradores: Record<string, { piezas: number; motivo: string }> = {};
 
   // ----------------------------------------------------------------- derivados
-  statsRed = computed(() => ({ ...this.stats(), conexiones: this.conexionesTotal() }));
+  statsRed = computed(() => ({
+    ...this.stats(),
+    conexiones: this.conexionesTotal(),
+    amigos: this.amigosTotal(),
+  }));
 
   /** Lotes en marcha, vengan de un anuncio mío (busco_oficina) o de una propuesta mía a un taller libre (busco_corte). */
   produccion = computed(() =>
@@ -232,7 +237,7 @@ readonly externosInforme = signal<any[]>([]);
     this.cargando.set(true);
     const id = this.usuarioId;
     try {
-      const [perf, subActiva, pubs, lotes, hist, emp, asig, stats, nConexiones] = await Promise.all([
+      const [perf, subActiva, pubs, lotes, hist, emp, asig, stats, nConexiones, nAmigos] = await Promise.all([
         this.db.from('perfiles').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db.from('publicaciones').select('*').eq('creador_id', id).order('created_at', { ascending: false }),
@@ -266,6 +271,7 @@ readonly externosInforme = signal<any[]>([]);
           .limit(300),
         this.social.contar(id),
         this.red.contarConexiones(id).catch(() => 0),
+        this.red.contarAmigos(id).catch(() => 0),
       ]);
       await Promise.all([this.plan.cargar(), this.plan.cargarUso(id)]);
 
@@ -279,6 +285,7 @@ readonly externosInforme = signal<any[]>([]);
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, funcionario: uno(a.funcionario) })));
       this.stats.set(stats);
       this.conexionesTotal.set(nConexiones);
+      this.amigosTotal.set(nAmigos);
 
       this.lotes.set(
         (lotes.data ?? []).map((l: any) => {
@@ -608,7 +615,8 @@ readonly externosInforme = signal<any[]>([]);
       this.notificar(mensajeAmigable(e, msgError), 'error');
     }
   }
-mesAnteriorClave = computed(() => {
+
+  mesAnteriorClave = computed(() => {
     const ahora = new Date();
     const prev = new Date(ahora.getFullYear(), ahora.getMonth() - 1, 1);
     return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
@@ -630,6 +638,7 @@ mesAnteriorClave = computed(() => {
       return acc + Number(h.monto_total || 0);
     }, 0);
   });
+
   notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {
     this.aviso.set({ texto, tipo });
     setTimeout(() => this.aviso.set(null), 4000);

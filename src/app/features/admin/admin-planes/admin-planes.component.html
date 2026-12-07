@@ -1,0 +1,176 @@
+<app-toast [aviso]="aviso()" />
+
+<div *ngIf="cargando()" class="space-y-3" aria-busy="true">
+  <div class="h-28 animate-pulse rounded-xl bg-stone-200/70"></div>
+  <div class="h-28 animate-pulse rounded-xl bg-stone-200/70"></div>
+</div>
+
+<!-- ============================================================ LISTA -->
+<div *ngIf="!cargando() && !editando()" class="space-y-6">
+  <section *ngFor="let g of grupos()" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-sm font-bold uppercase tracking-wide text-slate-500">{{ g.txt }}</h2>
+      <button type="button" (click)="nuevoPlan($any(g.id))" [ngClass]="ui.btnSecundario" class="!text-xs">
+        <app-icon nombre="plus" clase="w-3.5 h-3.5" /> Nuevo plan
+      </button>
+    </div>
+
+    <article *ngFor="let p of g.planes" [ngClass]="ui.card" class="flex flex-wrap items-center gap-3 p-4" [class.opacity-60]="p.activo === false">
+      <div class="min-w-0 flex-1">
+        <p class="flex flex-wrap items-center gap-2 text-sm font-bold">
+          {{ p.nombre }}
+          <span class="font-mono text-[11px] font-normal text-slate-400">{{ p.id }}</span>
+          <span *ngIf="p.es_gratis" [ngClass]="ui.chip">Gratis</span>
+          <span *ngIf="p.popular" class="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Popular</span>
+          <span *ngIf="p.activo === false" [ngClass]="ui.chip">Archivado</span>
+        </p>
+        <p class="mt-0.5 text-xs text-slate-500">
+          <ng-container *ngIf="!p.es_gratis">{{ usdt(p.mensual) }} USDT/mes · </ng-container>
+          <ng-container *ngFor="let r of resumenLimites(p); let last = last">{{ r }}<span *ngIf="!last"> · </span></ng-container>
+        </p>
+        <p class="mt-0.5 text-[11px] text-slate-400">{{ suscriptores()[p.id] || 0 }} suscripción(es) en curso</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" (click)="editar(p)" [ngClass]="ui.btnPrimario" class="!px-3 !text-xs">Editar</button>
+        <button type="button" (click)="duplicar(p)" [ngClass]="ui.btnSecundario" class="!px-3 !text-xs">Duplicar</button>
+        <button *ngIf="!p.es_gratis" type="button" (click)="alternarActivo(p)" [ngClass]="ui.btnSecundario" class="!px-3 !text-xs">
+          {{ p.activo === false ? 'Activar' : 'Archivar' }}
+        </button>
+        <button *ngIf="!p.es_gratis" type="button" (click)="eliminar(p)" [ngClass]="ui.btnPeligro" class="!px-3 !text-xs" aria-label="Eliminar plan">
+          <app-icon nombre="trash" clase="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </article>
+
+    <div *ngIf="g.planes.length === 0" [ngClass]="ui.vacio"><p class="text-sm text-slate-500">Sin planes en este grupo.</p></div>
+  </section>
+</div>
+
+<!-- ========================================================== EDITOR -->
+<div *ngIf="editando() as f" class="grid gap-5 lg:grid-cols-[1fr_320px]">
+  <div class="space-y-5">
+    <div class="flex items-center justify-between">
+      <h2 class="text-lg font-bold">{{ f.nuevo ? 'Nuevo plan' : 'Editar ' + f.nombre }}</h2>
+      <button type="button" (click)="cerrar()" [ngClass]="ui.btnSecundario" class="!text-xs">
+        <app-icon nombre="arrow-left" clase="w-3.5 h-3.5" /> Volver
+      </button>
+    </div>
+
+    <!-- Datos -->
+    <section [ngClass]="ui.card" class="grid gap-3 p-4 sm:grid-cols-2">
+      <label [ngClass]="ui.etiqueta">Nombre
+        <input type="text" [(ngModel)]="f.nombre" [ngClass]="ui.inputGrande" placeholder="Pro">
+      </label>
+      <label [ngClass]="ui.etiqueta">Código (no se puede cambiar)
+        <input type="text" [(ngModel)]="f.id" [disabled]="!f.nuevo" [ngClass]="ui.inputGrande" class="font-mono" placeholder="pro_plus">
+      </label>
+      <label [ngClass]="ui.etiqueta">Para
+        <select [(ngModel)]="f.grupo" [disabled]="!f.nuevo" [ngClass]="ui.inputGrande">
+          <option value="empresa">Tiendas y oficinas</option>
+          <option value="operario">Funcionarios</option>
+        </select>
+      </label>
+      <label [ngClass]="ui.etiqueta">Orden en la lista
+        <input type="number" [(ngModel)]="f.orden" [ngClass]="ui.inputGrande">
+      </label>
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" [(ngModel)]="f.activo" [disabled]="f.es_gratis"> Visible y a la venta</label>
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" [(ngModel)]="f.popular" [disabled]="f.es_gratis"> Marcar como "Popular"</label>
+      <label [ngClass]="ui.etiqueta" class="sm:col-span-2">Resumen (una línea)
+        <input type="text" [(ngModel)]="f.resumen" [ngClass]="ui.inputGrande" placeholder="Para talleres que ya producen todos los meses">
+      </label>
+    </section>
+
+    <!-- Precios -->
+    <section *ngIf="!f.es_gratis" [ngClass]="ui.card" class="space-y-3 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-bold">Precio en USDT <span class="font-normal text-slate-500">(sólo cobro de suscripción; lo interno sigue en R$)</span></h3>
+        <button type="button" (click)="calcularCiclos()" [ngClass]="ui.btnSecundario" class="!text-xs">Calcular ciclos (−11 % / −22 %)</button>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-3">
+        <label [ngClass]="ui.etiqueta">Mensual
+          <input type="number" step="0.01" min="0" [(ngModel)]="f.mensual" [ngClass]="ui.inputGrande" placeholder="9.99">
+        </label>
+        <label [ngClass]="ui.etiqueta">Trimestral
+          <input type="number" step="0.01" min="0" [(ngModel)]="f.trimestral" [ngClass]="ui.inputGrande">
+          <span class="text-[11px] text-slate-400">{{ descuentoDe(f, 'trimestral') }}% de descuento</span>
+        </label>
+        <label [ngClass]="ui.etiqueta">Anual
+          <input type="number" step="0.01" min="0" [(ngModel)]="f.anual" [ngClass]="ui.inputGrande">
+          <span class="text-[11px] text-slate-400">{{ descuentoDe(f, 'anual') }}% de descuento</span>
+        </label>
+      </div>
+      <p class="text-[11px] text-slate-500">Este precio lo usan la pantalla de planes, el checkout y la cotización del servidor. Las solicitudes ya hechas conservan el monto con el que se pidieron.</p>
+    </section>
+
+    <!-- Límites -->
+    <section [ngClass]="ui.card" class="space-y-3 p-4">
+      <h3 class="text-sm font-bold">Límites y permisos</h3>
+      <p *ngIf="!f.es_gratis" class="text-[11px] text-slate-500">"Igual que Gratis" toma el valor del plan gratis del mismo grupo. El servidor aplica estos límites aunque alguien manipule la app.</p>
+      <p *ngIf="f.es_gratis" class="text-[11px] text-amber-700">En el plan gratis cada límite debe ser explícito: si lo dejas sin definir, el servidor lo toma como ilimitado.</p>
+      <div *ngFor="let d of limitesDef" class="grid items-center gap-2 border-t border-stone-100 pt-3 sm:grid-cols-[1fr_auto_90px]">
+        <div>
+          <p class="text-sm font-semibold">{{ d.etq }}</p>
+          <p class="text-[11px] text-slate-500">{{ d.ayuda }}</p>
+        </div>
+        <select [(ngModel)]="lim[d.key].modo" [ngClass]="ui.inputGrande" class="!py-1.5 text-sm">
+          <option *ngFor="let o of opcionesModo(d, f)" [value]="o.id">{{ o.txt }}</option>
+        </select>
+        <input *ngIf="d.tipo === 'num' && lim[d.key].modo === 'num'" type="number" min="0" step="1"
+               [(ngModel)]="lim[d.key].valor" [ngClass]="ui.inputGrande" class="!py-1.5 text-sm">
+      </div>
+    </section>
+
+    <!-- Beneficios -->
+    <section [ngClass]="ui.card" class="space-y-3 p-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-bold">Beneficios que se muestran</h3>
+        <button type="button" (click)="generarDesdeLimites()" [ngClass]="ui.btnSecundario" class="!text-xs">Generar desde los límites</button>
+      </div>
+      <p class="text-[11px] text-slate-500">"Generar" reemplaza sólo las frases automáticas; las que escribas o edites a mano se conservan.</p>
+      <div *ngFor="let b of f.beneficios; let i = index" class="flex flex-wrap items-center gap-2">
+        <input type="text" [(ngModel)]="b.txt" (ngModelChange)="tocarBeneficio(b)" [ngClass]="ui.inputGrande" class="min-w-0 flex-1 !py-1.5 text-sm">
+        <span *ngIf="b.auto" [ngClass]="ui.chip">auto</span>
+        <label class="flex items-center gap-1 text-[11px] text-slate-500"><input type="checkbox" [(ngModel)]="b.proximamente"> Próximamente</label>
+        <button type="button" (click)="moverBeneficio(i, -1)" class="px-1 text-slate-500" aria-label="Subir">↑</button>
+        <button type="button" (click)="moverBeneficio(i, 1)" class="px-1 text-slate-500" aria-label="Bajar">↓</button>
+        <button type="button" (click)="quitarBeneficio(i)" class="px-1 text-rose-600" aria-label="Quitar"><app-icon nombre="x" clase="w-4 h-4" /></button>
+      </div>
+      <button type="button" (click)="agregarBeneficio()" [ngClass]="ui.btnSecundario" class="!text-xs"><app-icon nombre="plus" clase="w-3.5 h-3.5" /> Agregar beneficio</button>
+    </section>
+
+    <!-- Apariencia -->
+    <section [ngClass]="ui.card" class="space-y-2 p-4">
+      <h3 class="text-sm font-bold">Apariencia incluida (texto, una por línea)</h3>
+      <textarea [(ngModel)]="f.apariencia" rows="3" [ngClass]="ui.input" placeholder="2 avatares exclusivos&#10;Portada personalizada"></textarea>
+      <p class="text-[11px] text-slate-500">Es sólo la descripción. Qué se desbloquea de verdad lo decide el nivel de cosméticos arriba y la pestaña Apariencia.</p>
+    </section>
+
+    <div class="flex gap-2">
+      <button type="button" (click)="cerrar()" [ngClass]="ui.btnSecundario" class="flex-1">Cancelar</button>
+      <button type="button" (click)="guardar()" [disabled]="guardando()" [ngClass]="ui.btnPrimario" class="flex-1">
+        {{ guardando() ? 'Guardando...' : 'Guardar plan' }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Vista previa -->
+  <aside class="lg:sticky lg:top-4 lg:self-start">
+    <p class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Vista previa</p>
+    <div [ngClass]="ui.card" class="space-y-3 p-4" [class.ring-2]="f.popular" [class.ring-amber-400]="f.popular">
+      <p *ngIf="f.popular" class="text-[11px] font-bold uppercase text-amber-700">Más elegido</p>
+      <h3 class="text-lg font-bold">{{ f.nombre || 'Nombre del plan' }}</h3>
+      <p class="text-sm text-slate-500">{{ f.resumen }}</p>
+      <p class="text-2xl font-bold text-teal-800">
+        {{ f.es_gratis ? 'Gratis' : ((f.mensual || 0) | number:'1.2-2') + ' USDT' }}
+        <span *ngIf="!f.es_gratis" class="text-sm font-normal text-slate-500">/mes</span>
+      </p>
+      <ul class="space-y-1.5 text-sm">
+        <li *ngFor="let b of f.beneficios" class="flex items-start gap-2" [class.opacity-60]="b.proximamente">
+          <app-icon nombre="check" clase="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
+          <span>{{ b.txt }} <em *ngIf="b.proximamente" class="text-[11px]">(próximamente)</em></span>
+        </li>
+        <li *ngIf="f.beneficios.length === 0" class="text-xs text-slate-400">Sin beneficios todavía.</li>
+      </ul>
+    </div>
+  </aside>
+</div>

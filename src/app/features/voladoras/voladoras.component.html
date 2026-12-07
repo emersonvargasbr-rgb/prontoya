@@ -1,258 +1,231 @@
-<div class="mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-6 sm:py-6">
+<div class="min-h-screen bg-stone-50 pb-24 text-slate-900">
+  <app-toast [aviso]="aviso()" />
 
-  <!-- Barra superior limpia -->
-  <div class="flex items-center justify-between gap-3">
-    <div class="flex items-center gap-2.5">
-      <h1 class="text-lg font-bold tracking-tight text-slate-900 sm:text-xl">Voladoras</h1>
-      <span *ngIf="!esPlanPago()" class="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-        {{ postulacionesRealizadas() }}/3 free
-      </span>
-    </div>
+  <div class="mx-auto max-w-5xl space-y-5 px-4 py-5 sm:px-6 sm:py-6">
 
-    <button
-      type="button"
-      (click)="mostrarFormulario.set(!mostrarFormulario())"
-      class="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-blue-700 active:scale-95 sm:px-4 sm:text-sm">
-      <span>{{ mostrarFormulario() ? '✕' : '+' }}</span>
-      <span>{{ mostrarFormulario() ? 'Cerrar' : 'Publicar voladora' }}</span>
-    </button>
-  </div>
+    <!-- ================================================== ENCABEZADO -->
+    <header class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-teal-600 p-5 text-white shadow-lg shadow-teal-900/20 sm:p-6">
+      <svg class="pointer-events-none absolute -right-12 -top-12 h-56 w-56 text-white/10" viewBox="0 0 200 200" fill="none" aria-hidden="true">
+        <circle cx="100" cy="100" r="95" stroke="currentColor" stroke-width="2" /><circle cx="100" cy="100" r="66" stroke="currentColor" stroke-width="2" /><circle cx="100" cy="100" r="38" stroke="currentColor" stroke-width="2" />
+      </svg>
 
-  <!-- Alertas puntuales -->
-  <p *ngIf="mensajeError()" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
-    {{ mensajeError() }}
-  </p>
-  <p *ngIf="mensajeExito()" role="status" class="rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs font-medium text-blue-900">
-    {{ mensajeExito() }}
-  </p>
+      <div class="relative flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-xs font-medium text-teal-100">Turnos de fin de semana</p>
+          <h1 class="mt-0.5 text-2xl font-bold tracking-tight sm:text-3xl">Voladoras</h1>
+          <p class="mt-1 max-w-md text-sm text-teal-100">Trabajos de sábado y domingo, pagados al día. Postula en un toque o publica tu turno.</p>
+        </div>
 
-  <!-- Formulario compacto -->
-  <form
-    *ngIf="mostrarFormulario()"
-    (ngSubmit)="crearVoladora()"
-    class="space-y-3 rounded-2xl border border-blue-200 bg-white p-4 shadow-2xs">
+        <button type="button" (click)="abrirFormulario()"
+                class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-teal-900 shadow-sm transition hover:bg-teal-50 active:scale-[0.98]">
+          <app-icon [nombre]="mostrarFormulario() ? 'x' : 'plus'" clase="w-4 h-4" />
+          {{ mostrarFormulario() ? 'Cerrar' : 'Publicar voladora' }}
+        </button>
+      </div>
 
-    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-      <input
-        type="text"
-        [(ngModel)]="voladora.titulo"
-        name="titulo"
-        required
-        placeholder="Título (ej: Acabados domingo)"
-        class="rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:col-span-2 sm:text-sm" />
+      <!-- Cupo de postulaciones -->
+      <div *ngIf="medidorPostulaciones() as m" class="relative mt-5 rounded-2xl bg-white/10 p-3.5 backdrop-blur-sm">
+        <div class="flex items-center justify-between gap-3 text-xs">
+          <p class="font-semibold">Tus postulaciones en espera</p>
+          <p class="font-bold tabular-nums">{{ m.usado }} / {{ m.tope === null ? '∞' : m.tope }}</p>
+        </div>
+        <div class="mt-2 h-2 overflow-hidden rounded-full bg-black/20" role="progressbar" [attr.aria-valuenow]="m.pct" aria-valuemin="0" aria-valuemax="100">
+          <div class="h-full rounded-full transition-[width] duration-700"
+               [ngClass]="m.nivel === 'agotado' ? 'bg-rose-400' : (m.nivel === 'aviso' ? 'bg-amber-300' : 'bg-white')"
+               [style.width.%]="m.nivel === 'ilimitado' ? 100 : m.pct"></div>
+        </div>
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-teal-50">
+          <span>{{ m.mensaje }}. Cuenta todas tus postulaciones: lotes, vacantes y voladoras.</span>
+          <a *ngIf="m.nivel === 'agotado' || m.nivel === 'aviso'" routerLink="/planes"
+             class="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 font-bold text-teal-900 hover:bg-teal-50">
+            <app-icon nombre="star" clase="w-3 h-3" /> Más cupos
+          </a>
+        </div>
+      </div>
+    </header>
 
-      <select
-        [(ngModel)]="voladora.rubro"
-        name="rubro"
-        class="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-slate-800 focus:border-blue-500 focus:outline-none sm:text-sm">
+    <!-- ===================================================== FORMULARIO -->
+    <form *ngIf="mostrarFormulario()" (ngSubmit)="crearVoladora()" class="space-y-5 rounded-3xl border border-teal-200 bg-white p-5 shadow-sm sm:p-6">
+
+      <div *ngIf="!limitePublicar().ok" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
+        <p class="flex items-center gap-2 font-medium"><app-icon nombre="alert" clase="w-4 h-4 shrink-0" /> {{ limitePublicar().motivo }}</p>
+        <a routerLink="/planes" [ngClass]="ui.btnOscuro" class="!px-3 !py-1.5 !text-xs">Mejorar plan</a>
+      </div>
+
+      <div>
+        <h2 class="text-sm font-bold">1. ¿Qué necesitas?</h2>
+        <div class="mt-3 grid gap-3 sm:grid-cols-3">
+          <label [ngClass]="ui.etiqueta" class="sm:col-span-2">Título
+            <input type="text" [(ngModel)]="voladora.titulo" name="titulo" required maxlength="80" placeholder="Ej: Acabados domingo en Brás" [ngClass]="ui.inputGrande">
+          </label>
+          <label [ngClass]="ui.etiqueta">Rubro
+            <select [(ngModel)]="voladora.rubro" name="rubro" [ngClass]="ui.inputGrande">
+              <option *ngFor="let r of rubrosDisponibles" [value]="r">{{ r }}</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-sm font-bold">2. ¿Dónde?</h2>
+        <div class="mt-3 grid gap-3 sm:grid-cols-4">
+          <label [ngClass]="ui.etiqueta">CEP
+            <input type="text" inputmode="numeric" [ngModel]="voladora.cep" (ngModelChange)="onCepInput($event)" (blur)="buscarPorCep(voladora.cep)"
+                   name="cep" required maxlength="9" placeholder="03005000" [ngClass]="ui.inputGrande">
+            <span *ngIf="buscandoCep()" class="mt-1 block text-[11px] text-teal-700">Buscando…</span>
+            <span *ngIf="errorCep()" class="mt-1 block text-[11px] text-rose-600">{{ errorCep() }}</span>
+          </label>
+          <label [ngClass]="ui.etiqueta" class="sm:col-span-2">Calle
+            <input type="text" [(ngModel)]="voladora.logradouro" name="logradouro" placeholder="Se completa con el CEP" [ngClass]="ui.inputGrande">
+          </label>
+          <label [ngClass]="ui.etiqueta">Barrio
+            <input type="text" [(ngModel)]="voladora.bairro" name="bairro" [ngClass]="ui.inputGrande">
+          </label>
+          <label [ngClass]="ui.etiqueta">Número <span class="font-normal text-slate-400">(privado)</span>
+            <input type="text" [(ngModel)]="voladora.numero" name="numero" [ngClass]="ui.inputGrande">
+          </label>
+          <label [ngClass]="ui.etiqueta" class="sm:col-span-3">Punto de referencia
+            <input type="text" [(ngModel)]="voladora.punto_referencia" name="punto_referencia" placeholder="Ej: a una cuadra del Metro Brás" [ngClass]="ui.inputGrande">
+          </label>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-sm font-bold">3. ¿Cuándo y cuánto?</h2>
+        <div class="mt-3 grid gap-3 sm:grid-cols-3">
+          <label [ngClass]="ui.etiqueta">Pago (R$)
+            <input type="number" min="1" step="0.01" [(ngModel)]="voladora.pago_monto" name="pago_monto" required placeholder="150.00" [ngClass]="ui.inputGrande">
+          </label>
+          <label [ngClass]="ui.etiqueta" class="sm:col-span-2">Horario
+            <input type="text" [(ngModel)]="voladora.horario" name="horario" placeholder="Sáb 13h–19h / Dom 08h–17h" [ngClass]="ui.inputGrande">
+          </label>
+        </div>
+
+        <div class="mt-3 flex flex-wrap gap-2">
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium"><input type="checkbox" [(ngModel)]="sabadoTarde" name="sabadoTarde" class="h-4 w-4 accent-teal-700"> Sábado tarde</label>
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium"><input type="checkbox" [(ngModel)]="domingoDia" name="domingoDia" class="h-4 w-4 accent-teal-700"> Domingo</label>
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium"><input type="checkbox" [(ngModel)]="voladora.pago_en_el_acto" name="pago_en_el_acto" class="h-4 w-4 accent-teal-700"> Pago en el acto</label>
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-sm font-medium"><input type="checkbox" [(ngModel)]="voladora.incluye_transporte" name="incluye_transporte" class="h-4 w-4 accent-teal-700"> Incluye transporte</label>
+        </div>
+      </div>
+
+      <div class="flex gap-3 border-t border-stone-100 pt-4">
+        <button type="button" (click)="mostrarFormulario.set(false)" [ngClass]="ui.btnSecundario" class="flex-1">Cancelar</button>
+        <button type="submit" [disabled]="guardando() || !limitePublicar().ok" [ngClass]="ui.btnPrimario" class="flex-1">
+          {{ guardando() ? 'Publicando…' : 'Publicar voladora' }}
+        </button>
+      </div>
+    </form>
+
+    <!-- ===================================================== FILTROS -->
+    <section class="flex flex-wrap items-center gap-2" aria-label="Filtros">
+      <div class="flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white p-1 shadow-sm">
+        <button type="button" (click)="filtroDia.set('todos')" [attr.aria-pressed]="filtroDia() === 'todos'"
+                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                [ngClass]="filtroDia() === 'todos' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-stone-100'">Todos</button>
+        <button type="button" (click)="filtroDia.set('sabado_tarde')" [attr.aria-pressed]="filtroDia() === 'sabado_tarde'"
+                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                [ngClass]="filtroDia() === 'sabado_tarde' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-stone-100'">Sáb tarde</button>
+        <button type="button" (click)="filtroDia.set('domingo')" [attr.aria-pressed]="filtroDia() === 'domingo'"
+                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition"
+                [ngClass]="filtroDia() === 'domingo' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-stone-100'">Domingo</button>
+      </div>
+
+      <select [ngModel]="filtroRubro()" (ngModelChange)="filtroRubro.set($event)" aria-label="Rubro"
+              class="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm outline-none focus:border-teal-600">
+        <option value="">Todos los rubros</option>
         <option *ngFor="let r of rubrosDisponibles" [value]="r">{{ r }}</option>
       </select>
+
+      <span class="ml-auto text-xs text-slate-500">{{ voladorasFiltradas().length }} disponibles</span>
+    </section>
+
+    <!-- ===================================================== ESTADOS -->
+    <div *ngIf="cargando()" class="grid gap-3 sm:grid-cols-2" aria-busy="true">
+      <div *ngFor="let n of [1,2,3,4]" class="h-52 animate-pulse rounded-2xl bg-stone-200/70"></div>
     </div>
 
-    <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-      <div>
-        <input
-          type="text"
-          [ngModel]="voladora.cep"
-          (ngModelChange)="onCepInput($event)"
-          (blur)="buscarPorCep(voladora.cep)"
-          name="cep"
-          required
-          maxlength="9"
-          placeholder="CEP (03005000)"
-          class="w-full rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:text-sm" />
-        <span *ngIf="buscandoCep()" class="mt-0.5 block text-[10px] text-blue-600">Buscando CEP...</span>
-        <span *ngIf="errorCep()" class="mt-0.5 block text-[10px] text-rose-600">{{ errorCep() }}</span>
-      </div>
-
-      <input
-        type="text"
-        [(ngModel)]="voladora.bairro"
-        name="bairro"
-        placeholder="Barrio"
-        class="rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:text-sm" />
-
-      <input
-        type="number"
-        min="1"
-        step="0.01"
-        [(ngModel)]="voladora.pago_monto"
-        name="pago_monto"
-        required
-        placeholder="Pago R$"
-        class="rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:text-sm" />
-
-      <input
-        type="text"
-        [(ngModel)]="voladora.horario"
-        name="horario"
-        placeholder="Horario (13h–19h)"
-        class="rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:text-sm" />
+    <div *ngIf="!cargando() && voladorasFiltradas().length === 0" class="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm">
+      <app-icon nombre="clock" clase="mx-auto h-10 w-10 text-stone-400" />
+      <p class="mt-3 text-base font-bold text-slate-800">No hay voladoras con esos filtros</p>
+      <p class="mt-1 text-sm text-slate-500">Prueba otro día o rubro, o publica la tuya.</p>
     </div>
 
-    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-      <input
-        type="text"
-        [(ngModel)]="voladora.logradouro"
-        name="logradouro"
-        placeholder="Calle / Logradouro"
-        class="rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:text-sm" />
+    <!-- ===================================================== TARJETAS -->
+    <ul *ngIf="!cargando() && voladorasFiltradas().length > 0" class="grid gap-4 sm:grid-cols-2">
+      <li *ngFor="let item of voladorasFiltradas()">
+        <article class="flex h-full flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm transition hover:border-teal-300 hover:shadow-md">
 
-      <input
-        type="text"
-        [(ngModel)]="voladora.numero"
-        name="numero"
-        placeholder="Número (privado)"
-        class="rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:text-sm" />
-
-      <input
-        type="text"
-        [(ngModel)]="voladora.punto_referencia"
-        name="punto_referencia"
-        placeholder="Referencia (ej: Metro Brás)"
-        class="rounded-lg border border-stone-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none sm:text-sm" />
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-      <div class="flex flex-wrap gap-3 text-xs font-medium text-slate-700">
-        <label class="inline-flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" [(ngModel)]="sabadoTarde" name="sabadoTarde" class="h-3.5 w-3.5 accent-blue-600" />
-          Sáb tarde
-        </label>
-        <label class="inline-flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" [(ngModel)]="domingoDia" name="domingoDia" class="h-3.5 w-3.5 accent-blue-600" />
-          Domingo
-        </label>
-        <label class="inline-flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" [(ngModel)]="voladora.pago_en_el_acto" name="pago_en_el_acto" class="h-3.5 w-3.5 accent-blue-600" />
-          Pago en el acto
-        </label>
-        <label class="inline-flex cursor-pointer items-center gap-1.5">
-          <input type="checkbox" [(ngModel)]="voladora.incluye_transporte" name="incluye_transporte" class="h-3.5 w-3.5 accent-blue-600" />
-          Transporte
-        </label>
-      </div>
-
-      <button
-        type="submit"
-        [disabled]="guardando()"
-        class="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700 disabled:opacity-50 sm:text-sm">
-        {{ guardando() ? 'Guardando...' : 'Publicar' }}
-      </button>
-    </div>
-  </form>
-
-  <!-- Filtro simple por día -->
-  <div class="flex items-center gap-1.5">
-    <button
-      type="button"
-      (click)="filtroDia = 'todos'"
-      [class]="filtroDia === 'todos'
-        ? 'rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white'
-        : 'rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-stone-200 hover:bg-stone-50'">
-      Todos
-    </button>
-    <button
-      type="button"
-      (click)="filtroDia = 'sabado_tarde'"
-      [class]="filtroDia === 'sabado_tarde'
-        ? 'rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white'
-        : 'rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-stone-200 hover:bg-stone-50'">
-      Sáb tarde
-    </button>
-    <button
-      type="button"
-      (click)="filtroDia = 'domingo'"
-      [class]="filtroDia === 'domingo'
-        ? 'rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white'
-        : 'rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-slate-600 ring-1 ring-stone-200 hover:bg-stone-50'">
-      Domingo
-    </button>
-  </div>
-
-  <!-- Estados -->
-  <div *ngIf="cargando()" class="py-8 text-center text-xs text-slate-500">
-    Cargando...
-  </div>
-
-  <div *ngIf="!cargando() && voladorasFiltradas().length === 0" class="rounded-2xl border border-stone-200 bg-white py-8 text-center text-xs text-slate-500">
-    Sin voladoras disponibles.
-  </div>
-
-  <!-- Grilla de 2 tarjetas compactas por fila -->
-  <div *ngIf="!cargando() && voladorasFiltradas().length > 0" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-    <article
-      *ngFor="let item of voladorasFiltradas()"
-      class="flex flex-col justify-between rounded-2xl border border-stone-200 bg-white p-3.5 transition hover:border-blue-300">
-
-      <div>
-        <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="rounded bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                Voladora
+          <!-- Cabecera: rubro y pago -->
+          <div class="flex items-start justify-between gap-3 bg-gradient-to-r from-teal-50 to-white p-4 pb-3">
+            <div class="flex min-w-0 items-center gap-3">
+              <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white shadow-sm">
+                <app-icon [nombre]="icono(item.rubro)" clase="w-5 h-5" />
               </span>
-              <span class="truncate text-[11px] font-semibold text-blue-700">
-                {{ item.rubro }}
-              </span>
+              <div class="min-w-0">
+                <p class="truncate text-[11px] font-bold uppercase tracking-wide text-teal-700">{{ item.rubro }}</p>
+                <h2 class="line-clamp-2 text-sm font-bold leading-snug text-slate-900">{{ item.titulo }}</h2>
+              </div>
             </div>
-            <h2 class="mt-1 truncate text-sm font-bold text-slate-900">{{ item.titulo }}</h2>
+            <div class="shrink-0 text-right">
+              <p class="text-xl font-extrabold tracking-tight text-slate-900">{{ moneda(item.pago_monto) }}</p>
+              <p class="text-[11px] font-semibold" [ngClass]="item.pago_en_el_acto ? 'text-teal-700' : 'text-slate-500'">
+                {{ item.pago_en_el_acto ? 'Pago en el acto' : 'Pago a combinar' }}
+              </p>
+            </div>
           </div>
 
-          <div class="shrink-0 text-right">
-            <p class="text-sm font-extrabold text-slate-900">R$ {{ item.pago_monto | number:'1.0-2' }}</p>
-            <p class="text-[10px] font-medium text-slate-500">{{ item.pago_en_el_acto ? 'En el acto' : 'A combinar' }}</p>
+          <!-- Detalle -->
+          <div class="flex-1 space-y-3 px-4 pb-3">
+            <p class="flex items-center gap-1.5 text-xs text-slate-600">
+              <app-icon nombre="pin" clase="w-3.5 h-3.5 shrink-0 text-slate-400" />
+              <span class="truncate">{{ item.bairro || item.cidade }} · CEP {{ formatearCep(item.cep) }}</span>
+            </p>
+            <p *ngIf="item.horario" class="flex items-center gap-1.5 text-xs text-slate-600">
+              <app-icon nombre="clock" clase="w-3.5 h-3.5 shrink-0 text-slate-400" />
+              <span class="truncate">{{ item.horario }}</span>
+            </p>
+            <p *ngIf="item.punto_referencia" class="truncate text-[11px] text-slate-500">Ref: {{ item.punto_referencia }}</p>
+
+            <div class="flex flex-wrap gap-1.5">
+              <span *ngFor="let d of item.dias_disponibles" class="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{{ etiquetaDia(d) }}</span>
+              <span *ngIf="item.incluye_transporte" class="rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800">Transporte incluido</span>
+              <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                    [ngClass]="diasParaVencer(item) <= 1 ? 'bg-amber-50 text-amber-800' : 'bg-stone-50 text-slate-500'">{{ textoVence(item) }}</span>
+            </div>
           </div>
-        </div>
 
-        <p class="mt-1.5 truncate text-[11px] text-slate-500">
-          {{ item.bairro || item.cidade }} · CEP {{ formatearCep(item.cep) }}
-          <span *ngIf="item.horario"> · {{ item.horario }}</span>
-        </p>
+          <!-- Acciones -->
+          <div class="flex items-center justify-between gap-2 border-t border-stone-100 bg-stone-50/60 px-4 py-3">
+            <button type="button" (click)="compartirTurnoWhatsApp(item)" aria-label="Compartir por WhatsApp"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-stone-50">
+              <app-icon nombre="chat" clase="w-3.5 h-3.5 text-emerald-600" /> Compartir
+            </button>
 
-        <div class="mt-2 flex flex-wrap gap-1">
-          <span
-            *ngFor="let d of item.dias_disponibles"
-            class="rounded bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
-            {{ d === 'sabado_tarde' ? 'Sáb tarde' : 'Domingo' }}
-          </span>
-          <span *ngIf="item.incluye_transporte" class="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-            Transporte
-          </span>
-        </div>
-      </div>
+            <button *ngIf="item.creador_id === usuarioId" type="button" (click)="eliminarVoladora(item)" [disabled]="eliminandoId() === item.id"
+                    class="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-50 disabled:opacity-50">
+              <app-icon nombre="trash" clase="w-3.5 h-3.5" /> {{ eliminandoId() === item.id ? 'Eliminando…' : 'Eliminar' }}
+            </button>
 
-      <div class="mt-3 flex items-center justify-between gap-2 border-t border-stone-100 pt-2.5">
-        <button
-          type="button"
-          (click)="compartirTurnoWhatsApp(item)"
-          class="rounded-lg border border-stone-200 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-stone-50">
-          WhatsApp
-        </button>
+            <ng-container *ngIf="item.creador_id !== usuarioId">
+              <span *ngIf="idsPostulados().has(item.id)" class="inline-flex items-center gap-1.5 rounded-lg bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800">
+                <app-icon nombre="check" clase="w-3.5 h-3.5" /> Postulado
+              </span>
 
-        <button
-          *ngIf="item.creador_id === usuarioId"
-          type="button"
-          (click)="eliminarVoladora(item)"
-          [disabled]="eliminandoId() === item.id"
-          class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50">
-          {{ eliminandoId() === item.id ? 'Eliminando...' : 'Eliminar' }}
-        </button>
+              <a *ngIf="!idsPostulados().has(item.id) && !limitePostular().ok" routerLink="/planes"
+                 class="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800">
+                <app-icon nombre="lock" clase="w-3.5 h-3.5" /> Sin cupos · Mejorar plan
+              </a>
 
-        <button
-          *ngIf="item.creador_id !== usuarioId"
-          type="button"
-          (click)="postularVoladora(item)"
-          [disabled]="!puedePostularFree() || postulandoId() === item.id || idsPostulados().has(item.id)"
-          class="rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300">
-          <ng-container *ngIf="idsPostulados().has(item.id)">Postulado ✓</ng-container>
-          <ng-container *ngIf="!idsPostulados().has(item.id) && postulandoId() === item.id">...</ng-container>
-          <ng-container *ngIf="!idsPostulados().has(item.id) && postulandoId() !== item.id">
-            {{ puedePostularFree() ? 'Postularme' : 'Límite (3)' }}
-          </ng-container>
-        </button>
-      </div>
-    </article>
+              <button *ngIf="!idsPostulados().has(item.id) && limitePostular().ok" type="button" (click)="postularVoladora(item)" [disabled]="postulandoId() === item.id"
+                      class="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-teal-800 active:scale-95 disabled:opacity-60">
+                <app-icon nombre="check" clase="w-3.5 h-3.5" /> {{ postulandoId() === item.id ? 'Enviando…' : 'Postularme' }}
+              </button>
+            </ng-container>
+          </div>
+        </article>
+      </li>
+    </ul>
+
   </div>
-
 </div>
