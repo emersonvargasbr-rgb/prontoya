@@ -89,7 +89,10 @@ export class DejarEvaluacionComponent implements OnInit {
           .select('id, nombre_completo, rol, verificado, zona_ubicacion, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, promedio_estrellas, total_evaluaciones')
           .eq('id', this.evaluadoId).maybeSingle(),
         this.db.from('perfiles').select('rol').eq('id', user.id).maybeSingle(),
-        this.db.rpc('puede_evaluar', { a: this.usuarioActualId, b: this.evaluadoId }),
+        this.db.rpc('puede_evaluar', {
+          p_evaluador_id: this.usuarioActualId,
+          p_evaluado_id: this.evaluadoId,
+        }),
         this.db.from('evaluaciones').select('id, estrellas, comentario, etiquetas')
           .eq('evaluador_id', this.usuarioActualId).eq('evaluado_id', this.evaluadoId).maybeSingle(),
       ]);

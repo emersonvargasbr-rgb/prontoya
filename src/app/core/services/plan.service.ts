@@ -540,7 +540,7 @@ export class PlanService {
   }
 
   tope(valor: number | null | undefined): string {
-    return valor === null ? 'ilimitados' : String(valor ?? 0);
+    return valor === null ? 'sin configurar' : String(valor ?? 0);
   }
 
   private filaDePlan(planId: string) {

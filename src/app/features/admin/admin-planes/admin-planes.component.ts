@@ -150,7 +150,7 @@ export class AdminPlanesComponent implements OnInit {
       const v = limites[d.key];
       let est: EstadoLimite;
       if (!presente) {
-        // un plan gratis no puede heredar (ausente = ilimitado), así que parte de un valor explícito
+        // Los planes gratuitos usan valores explícitos; los pagos heredan la cuota gratuita hasta configurarla.
         est = f.es_gratis || (f.nuevo && f.es_gratis)
           ? this.estadoExplicito(d, d.porDefecto)
           : { modo: 'heredar', valor: d.tipo === 'num' ? Number(d.porDefecto) || 0 : null };
@@ -164,7 +164,7 @@ export class AdminPlanesComponent implements OnInit {
 
   private estadoExplicito(d: DefLimite, v: any): EstadoLimite {
     if (d.tipo === 'num') {
-      return v === null ? { modo: 'ilimitado', valor: 0 } : { modo: 'num', valor: Number(v) || 0 };
+      return { modo: 'num', valor: Math.max(0, Number(v) || 0) };
     }
     if (d.tipo === 'bool') return { modo: v ? 'si' : 'no', valor: null };
     return { modo: ['basico', 'pro', 'gold'].includes(v) ? v : 'basico', valor: null };
@@ -174,7 +174,7 @@ export class AdminPlanesComponent implements OnInit {
 
   opcionesModo(d: DefLimite, f: FormPlan): { id: string; txt: string }[] {
     const heredar = f.es_gratis ? [] : [{ id: 'heredar', txt: 'Igual que Gratis' }];
-    if (d.tipo === 'num') return [...heredar, { id: 'num', txt: 'Número' }, { id: 'ilimitado', txt: 'Ilimitado' }];
+    if (d.tipo === 'num') return [...heredar, { id: 'num', txt: 'Número' }];
     if (d.tipo === 'bool') return [...heredar, { id: 'si', txt: 'Sí' }, { id: 'no', txt: 'No' }];
     return [...heredar, { id: 'basico', txt: 'Básico' }, { id: 'pro', txt: 'Pro' }, { id: 'gold', txt: 'Gold' }];
   }
@@ -248,7 +248,7 @@ export class AdminPlanesComponent implements OnInit {
     for (const d of LIMITES_DEF) {
       const e = this.lim[d.key];
       if (!e || e.modo === 'heredar') continue;
-      if (d.tipo === 'num') out[d.key] = e.modo === 'ilimitado' ? null : Math.max(0, Math.floor(Number(e.valor) || 0));
+      if (d.tipo === 'num') out[d.key] = Math.max(0, Math.floor(Number(e.valor) || 0));
       else if (d.tipo === 'bool') out[d.key] = e.modo === 'si';
       else out[d.key] = e.modo;
     }

@@ -296,7 +296,10 @@ export class InformeCuentasComponent implements OnInit {
     this.cargando.set(true);
     this.errorCarga.set('');
     try {
-      const { data, error } = await this.supabaseService.supabase.rpc('informe_cuentas');
+      const { data, error } = await this.supabaseService.supabase.rpc('informe_cuentas', {
+        p_desde: this.fechaDesde() || null,
+        p_hasta: this.fechaHasta() || null,
+      });
       if (error) {
         this.errorCarga.set(String(error.message).startsWith('PLAN_REQUERIDO')
           ? 'El informe de cuentas es parte de los planes de pago.'

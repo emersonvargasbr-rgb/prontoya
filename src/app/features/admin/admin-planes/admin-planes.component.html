@@ -106,7 +106,7 @@
     <section [ngClass]="ui.card" class="space-y-3 p-4">
       <h3 class="text-sm font-bold">Límites y permisos</h3>
       <p *ngIf="!f.es_gratis" class="text-[11px] text-slate-500">"Igual que Gratis" toma el valor del plan gratis del mismo grupo. El servidor aplica estos límites aunque alguien manipule la app.</p>
-      <p *ngIf="f.es_gratis" class="text-[11px] text-amber-700">En el plan gratis cada límite debe ser explícito: si lo dejas sin definir, el servidor lo toma como ilimitado.</p>
+      <p *ngIf="f.es_gratis" class="text-[11px] text-amber-700">En el plan gratis cada límite debe ser explícito y numérico.</p>
       <div *ngFor="let d of limitesDef" class="grid items-center gap-2 border-t border-stone-100 pt-3 sm:grid-cols-[1fr_auto_90px]">
         <div>
           <p class="text-sm font-semibold">{{ d.etq }}</p>

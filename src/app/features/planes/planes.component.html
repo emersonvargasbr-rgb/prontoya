@@ -69,7 +69,7 @@
                 {{ a.medidor.nivel === 'agotado' ? a.medidor.mensaje + ' (' + a.medidor.usado + '/' + a.medidor.tope + ')' : a.medidor.etq + ': ' + a.medidor.mensaje.toLowerCase() }}
               </p>
               <p *ngIf="a.mejora as m" class="text-xs" [ngClass]="a.medidor.nivel === 'agotado' ? 'text-rose-800' : 'text-amber-800'">
-                Con {{ m.plan.nombre }} tendrías {{ m.tope === null ? 'cupo ilimitado' : 'hasta ' + m.tope }}.
+                Con {{ m.plan.nombre }} tendrías {{ m.tope === null ? 'sin límite configurado' : 'hasta ' + m.tope }}.
               </p>
             </div>
           </div>
@@ -92,7 +92,7 @@
               </div>
 
               <p class="mt-2 text-2xl font-bold tracking-tight">
-                {{ m.usado }}<span class="text-base font-medium text-slate-400"> / {{ m.tope === null ? '∞' : m.tope }}</span>
+                {{ m.usado }}<span class="text-base font-medium text-slate-400"> / {{ m.tope === null ? 'Sin configurar' : m.tope }}</span>
               </p>
 
               <div class="mt-2 h-2 overflow-hidden rounded-full bg-stone-200/80" role="progressbar"

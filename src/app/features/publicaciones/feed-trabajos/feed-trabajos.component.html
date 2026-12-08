@@ -41,44 +41,39 @@
       </nav>
     </section>
 
-    <!-- BANNER VIP: queda fijo arriba al desplazar y rota solo -->
+    <!-- Franja VIP compacta, deslizable y mobile-first -->
     <section *ngIf="!cargando() && destacados().length > 0" aria-label="Anuncios destacados"
-             class="sticky top-[var(--app-header-h,0px)] z-30 -mx-2.5 mt-1.5 bg-stone-50/90 px-2.5 py-1.5 backdrop-blur sm:-mx-4 sm:px-4 supports-[backdrop-filter]:bg-stone-50/75"
+             class="-mx-2.5 mt-1.5 px-2.5 sm:-mx-4 sm:px-4"
              (mouseenter)="mantenerPausa(true)" (mouseleave)="mantenerPausa(false)">
       <div class="relative">
         <div #carruselVip (scroll)="onScrollCarrusel()" (touchstart)="pausarCarrusel()"
              class="flex snap-x snap-mandatory gap-2 overflow-x-auto rounded-3xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <article *ngFor="let vip of destacados()" (click)="abrirPublicacion(vip.id)" tabindex="0" role="link" (keydown.enter)="abrirPublicacion(vip.id)"
-                   class="relative flex min-h-[7rem] w-full shrink-0 cursor-pointer snap-start items-stretch overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-600 via-emerald-700 to-teal-800 text-white">
-            <!-- formas decorativas -->
-            <span aria-hidden="true" class="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10"></span>
-            <span aria-hidden="true" class="pointer-events-none absolute -bottom-12 right-10 h-28 w-28 rounded-full border-[14px] border-white/10"></span>
-
-            <div class="relative z-10 flex min-w-0 flex-1 flex-col justify-center gap-1.5 py-3 pl-4 pr-2">
-              <p class="flex items-center gap-1.5 text-[11px] font-medium text-emerald-100">
-                <span class="shrink-0 rounded-full bg-yellow-300 px-2 py-0.5 text-[10px] font-bold text-emerald-950">{{ vip.es_promo ? 'Para ti' : 'Destacado' }}</span>
+                   class="relative flex min-h-[4.5rem] w-[88%] shrink-0 cursor-pointer snap-start items-stretch overflow-hidden rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-800 text-white sm:min-h-[5.5rem] sm:w-[62%] lg:w-[48%]">
+            <div class="relative z-10 flex min-w-0 flex-1 flex-col justify-center gap-1 px-3 py-2">
+              <p class="flex items-center gap-1.5 text-[10px] font-medium text-emerald-100">
+                <span class="shrink-0 rounded-full bg-yellow-300 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-emerald-950">{{ vip.es_promo ? 'VIP' : 'VIP' }}</span>
                 <span class="truncate">{{ vip.es_promo ? vip.zona : vip.empresa }}</span>
               </p>
-              <h2 class="line-clamp-1 text-[17px] font-extrabold leading-tight sm:line-clamp-2 sm:text-xl">{{ vip.titulo }}</h2>
-              <p *ngIf="vip.es_promo" class="line-clamp-1 text-xs text-emerald-100">{{ vip.empresa }}</p>
-              <span class="mt-0.5 inline-flex w-fit items-center rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-emerald-800 shadow-sm">
+              <h2 class="line-clamp-1 text-sm font-extrabold leading-tight sm:text-base">{{ vip.titulo }}</h2>
+              <p *ngIf="vip.es_promo" class="line-clamp-1 text-[10px] text-emerald-100">{{ vip.empresa }}</p>
+              <span class="mt-0.5 inline-flex w-fit items-center rounded-full bg-white px-2.5 py-1 text-[10px] font-bold text-emerald-800 shadow-sm sm:text-xs">
                 {{ vip.es_promo ? 'Destacar mi anuncio' : 'Ver oferta' }}
               </span>
             </div>
 
-            <div class="relative z-10 flex w-24 shrink-0 items-center justify-center pr-5 sm:w-32">
-              <app-avatar *ngIf="!vip.es_promo" [nombre]="vip.empresa" [icono]="vip.icono" [svgId]="vip.svgId" [color]="vip.color" [marco]="vip.marco" tamano="lg" [verificado]="true" />
-              <span *ngIf="vip.es_promo" class="flex h-16 w-16 items-center justify-center rounded-full bg-white/15 ring-4 ring-white/10">
-                <app-icon nombre="star" clase="h-8 w-8 text-yellow-300" />
+            <div class="relative z-10 flex w-14 shrink-0 items-center justify-center pr-2 sm:w-20">
+              <app-avatar *ngIf="!vip.es_promo" [nombre]="vip.empresa" [icono]="vip.icono" [svgId]="vip.svgId" [color]="vip.color" [marco]="vip.marco" tamano="sm" [verificado]="true" />
+              <span *ngIf="vip.es_promo" class="flex h-10 w-10 items-center justify-center rounded-full bg-white/15 sm:h-12 sm:w-12">
+                <app-icon nombre="star" clase="h-5 w-5 text-yellow-300 sm:h-6 sm:w-6" />
               </span>
             </div>
           </article>
         </div>
 
-        <!-- Indicadores verticales, como en la referencia -->
-        <div *ngIf="destacados().length > 1" class="pointer-events-none absolute right-2 top-1/2 z-20 flex -translate-y-1/2 flex-col items-center gap-1">
-          <span *ngFor="let item of destacados(); let i = index" class="w-1 rounded-full transition-all duration-300"
-                [ngClass]="slideActual() === i ? 'h-4 bg-white' : 'h-1 bg-white/50'"></span>
+        <div *ngIf="destacados().length > 1" class="pointer-events-none absolute bottom-1 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900/20 px-1.5 py-1">
+          <span *ngFor="let item of destacados(); let i = index" class="h-1 rounded-full transition-all duration-300"
+                [ngClass]="slideActual() === i ? 'w-3 bg-white' : 'w-1 bg-white/60'"></span>
         </div>
       </div>
     </section>

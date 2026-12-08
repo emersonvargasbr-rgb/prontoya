@@ -21,7 +21,7 @@ export interface Beneficio {
 
 export interface Limites {
   max_operarios?: number | null;
-  /** Máximo de compañeros extra que se pueden sumar a un corte manual (null = ilimitado). */
+  /** Máximo de compañeros extra que se pueden sumar a un corte manual. */
   max_companeros_corte?: number | null;
   anuncios_activos_max?: number | null;
   anuncios_vip_mes?: number | null;
@@ -108,7 +108,7 @@ export const calcularPrecioCiclo = (mensualCentavos: number, ciclo: Ciclo): numb
 /**
  * Cupo de compañeros extra en cortes manuales (sin contar al titular):
  * - Funcionario (operario): 1 en plan gratis/básico (casal/dúo), 5 en pago/pro.
- * - Tienda / Oficina (empresa): 5 en gratis/básico, 15 en pro, ilimitado (null) en gold.
+ * - Tienda / Oficina (empresa): 5 en gratis/básico, 15 en pro, 30 en gold.
  */
 export const maxCompanerosCorteDePlan = (
   rol: string | null | undefined,
@@ -117,7 +117,7 @@ export const maxCompanerosCorteDePlan = (
   if (rol === 'funcionario') {
     return planId === 'operario_pro' ? 5 : 1;
   }
-  if (planId === 'gold') return null;
+  if (planId === 'gold') return 30;
   if (planId === 'pro') return 15;
   return 5;
 };
@@ -168,7 +168,7 @@ export const PLANES: Plan[] = [
       max_companeros_corte: 15,
       postulaciones_max: 12,
       voladoras_activas_max: 8,
-      anuncios_activos_max: null,
+      anuncios_activos_max: 12,
       anuncios_vip_mes: 8,
       ofertas_corte_max: 15,
       erp_completo: true,
@@ -178,7 +178,7 @@ export const PLANES: Plan[] = [
     },
     beneficios: [
       { txt: 'Todo lo del plan Básico' },
-      { txt: 'Anuncios activos en el feed' },
+      { txt: 'Hasta 12 anuncios activos en el feed' },
       { txt: '8 anuncios destacados al mes' },
       { txt: 'Hasta 12 operarios en tu equipo' },
       { txt: 'Hasta 15 compañeros por corte manual (en R$)' },
@@ -196,13 +196,13 @@ export const PLANES: Plan[] = [
     anual: 14031,
     resumen: 'Mayor alcance y prioridad por trimestre o año a medida que sumamos funciones.',
     limites: {
-      max_operarios: null,
-      max_companeros_corte: null,
-      postulaciones_max: null,
-      voladoras_activas_max: null,
-      anuncios_activos_max: null,
-      anuncios_vip_mes: null,
-      ofertas_corte_max: null,
+      max_operarios: 24,
+      max_companeros_corte: 30,
+      postulaciones_max: 24,
+      voladoras_activas_max: 16,
+      anuncios_activos_max: 24,
+      anuncios_vip_mes: 16,
+      ofertas_corte_max: 30,
       erp_completo: true,
       reportes: true,
       registro_manual: true,
@@ -210,10 +210,11 @@ export const PLANES: Plan[] = [
     },
     beneficios: [
       { txt: 'Todo lo del Taller Pro' },
-      { txt: 'Sin límite de operarios ni anuncios activos' },
-      { txt: 'Compañeros ilimitados por corte manual (en R$)' },
-      { txt: 'Postulaciones y voladoras ilimitadas' },
-      { txt: 'Destacados prioritarios' },
+      { txt: 'Hasta 24 operarios en tu equipo' },
+      { txt: 'Hasta 24 anuncios activos en el feed' },
+      { txt: 'Hasta 30 compañeros por corte manual (en R$)' },
+      { txt: 'Hasta 24 postulaciones y 16 voladoras activas' },
+      { txt: 'Hasta 16 destacados VIP al mes' },
       { txt: 'Nuevas herramientas a medida que se habiliten', proximamente: true },
     ],
     apariencia: ['Colección Gold: avatares destacados', 'Marco especial', 'Patrones de portada'],

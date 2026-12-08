@@ -160,10 +160,7 @@ export class CortesManualesComponent implements OnInit {
   ];
 
   bloqueadoPorPlan = computed(() => {
-    const perfil = this.sesion.usuario();
-    if (!perfil) return true;
-    const vigente = planVigente(perfil.plan, perfil.plan_vigente_hasta);
-    return !vigente || vigente === 'basico';
+    return !this.planService.registroManual();
   });
 
   topeCompanerosTexto = computed(() => this.planService.tope(this.planService.maxCompanerosCorte()));

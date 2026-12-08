@@ -123,7 +123,10 @@ Deno.serve(async (req) => {
     // ---- aprobación automática (opcional, desactivada por defecto)
     let aprobada = false;
     if (config?.auto_aprobar && v.estado === 'coincide' && v.pagador_ok === true && s.estado === 'Pendiente') {
-      const { error } = await admin.rpc('fn_aprobar_suscripcion', { sid: s.id, quien: user.id, nota: 'Aprobada automáticamente tras verificar el pago en Binance.' });
+      const { error } = await admin.rpc('aprobar_suscripcion', {
+        sid: s.id,
+        nota: 'Aprobada automáticamente tras verificar el pago en Binance.',
+      });
       if (error) console.error(error); else aprobada = true;
     }
 

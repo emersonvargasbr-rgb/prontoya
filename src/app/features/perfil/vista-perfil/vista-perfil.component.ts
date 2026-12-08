@@ -139,7 +139,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     if (!p) return '1 compañero';
     const vigente = planVigente(p.plan, p.plan_vigente_hasta);
     const max = maxCompanerosCorteDePlan(p.rol, vigente);
-    if (max === null) return 'Ilimitados compañeros (R$)';
+    if (max === null) return 'Sin cupo configurado (R$)';
     if (p.rol === 'funcionario' && max === 1) return 'Hasta 1 compañero (casal · R$)';
     return `Hasta ${max} compañeros (R$)`;
   });
@@ -352,7 +352,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
         const [v, s, ev] = await Promise.all([
           this.social.estadoVinculo(id),
           this.social.estaSiguiendo(id),
-          this.db.rpc('puede_evaluar', { a: this.yoId, b: id }),
+          this.db.rpc('puede_evaluar', { p_evaluador_id: this.yoId, p_evaluado_id: id }),
         ]);
         this.vinculo.set(v);
         this.siguiendo.set(s);
