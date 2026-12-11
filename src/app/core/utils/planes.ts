@@ -64,12 +64,6 @@ export interface FuenteSuscripcion {
   created_at?: string | null;
 }
 
-export const DESCUENTO_CICLO: Record<Ciclo, number> = {
-  mensual: 0,
-  trimestral: 0.11,
-  anual: 0.22,
-};
-
 export const MESES_CICLO: Record<Ciclo, number> = {
   mensual: 1,
   trimestral: 3,
@@ -101,8 +95,7 @@ export const formatoNumeroCorto = (valor: number, decimales: number = 2): string
 
 export const calcularPrecioCiclo = (mensualCentavos: number, ciclo: Ciclo): number => {
   const meses = MESES_CICLO[ciclo] ?? 1;
-  const desc = DESCUENTO_CICLO[ciclo] ?? 0;
-  return Math.round(mensualCentavos * meses * (1 - desc));
+  return Math.max(0, Math.round(mensualCentavos * meses));
 };
 
 /**
@@ -169,7 +162,7 @@ export const PLANES: Plan[] = [
       postulaciones_max: 12,
       voladoras_activas_max: 8,
       anuncios_activos_max: 12,
-      anuncios_vip_mes: 8,
+      anuncios_vip_mes: 2,
       ofertas_corte_max: 15,
       erp_completo: true,
       reportes: true,
@@ -179,7 +172,7 @@ export const PLANES: Plan[] = [
     beneficios: [
       { txt: 'Todo lo del plan Básico' },
       { txt: 'Hasta 12 anuncios activos en el feed' },
-      { txt: '8 anuncios destacados al mes' },
+      { txt: 'Hasta 2 anuncios VIP al mes' },
       { txt: 'Hasta 12 operarios en tu equipo' },
       { txt: 'Hasta 15 compañeros por corte manual (en R$)' },
       { txt: 'Control de cortes, piezas y liquidación' },
@@ -201,7 +194,7 @@ export const PLANES: Plan[] = [
       postulaciones_max: 24,
       voladoras_activas_max: 16,
       anuncios_activos_max: 24,
-      anuncios_vip_mes: 16,
+      anuncios_vip_mes: 3,
       ofertas_corte_max: 30,
       erp_completo: true,
       reportes: true,
@@ -214,7 +207,7 @@ export const PLANES: Plan[] = [
       { txt: 'Hasta 24 anuncios activos en el feed' },
       { txt: 'Hasta 30 compañeros por corte manual (en R$)' },
       { txt: 'Hasta 24 postulaciones y 16 voladoras activas' },
-      { txt: 'Hasta 16 destacados VIP al mes' },
+      { txt: 'Hasta 3 anuncios VIP al mes' },
       { txt: 'Nuevas herramientas a medida que se habiliten', proximamente: true },
     ],
     apariencia: ['Colección Gold: avatares destacados', 'Marco especial', 'Patrones de portada'],

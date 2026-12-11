@@ -5,12 +5,14 @@ import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
+import { AnunciosAutoeliminacionService } from '../../../core/services/anuncios-autoeliminacion.service';
 import { RedService, TipoLista } from '../../../core/services/red.service';
 import { UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
 import { fechaCorta, serieMensual, ultimoMes, variacion } from '../../../core/utils/series';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
+import { AnuncioCuentaRegresivaComponent } from '../../../shared/components/anuncio-cuenta-regresiva.component';
 import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { SolicitudesVinculoComponent } from '../../../shared/components/solicitudes-vinculo.component';
@@ -46,7 +48,8 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     PanelInicioComponent,
     RedPersonasComponent,
     ListaPersonasComponent,
-    InformeCuentasComponent
+    InformeCuentasComponent,
+    AnuncioCuentaRegresivaComponent,
   ],
   templateUrl: './panel-tienda.component.html',
 })
@@ -72,6 +75,7 @@ export class PanelTiendaComponent implements OnInit {
   asignaciones = signal<any[]>([]);
   equipo = signal<any[]>([]);
   misPublicaciones = signal<any[]>([]);
+  publicacionesConProceso = signal<Set<string> | null>(null);
   historial = signal<any[]>([]);
 
   nuevo = { funcionario_id: '', descripcion_corte: '', cantidad_piezas: 0, pago_por_pieza: 0 };
@@ -192,6 +196,7 @@ export class PanelTiendaComponent implements OnInit {
     private red: RedService,
     private router: Router,
     readonly plan: PlanService,
+    private estadoAnuncios: AnunciosAutoeliminacionService,
   ) {}
 
   private get db() {
@@ -235,6 +240,7 @@ export class PanelTiendaComponent implements OnInit {
   // ===================================================================== CARGA
   async cargar() {
     this.cargando.set(true);
+    this.publicacionesConProceso.set(null);
     const id = this.usuarioId;
     try {
       const [perf, subActiva, pubs, lotes, hist, emp, asig, stats, nConexiones, nAmigos] = await Promise.all([
@@ -279,7 +285,11 @@ export class PanelTiendaComponent implements OnInit {
 
       this.perfil.set(perf.data);
       this.suscripcionActiva.set(subActiva);
-      this.misPublicaciones.set(pubs.data ?? []);
+      const publicaciones = pubs.data ?? [];
+      this.misPublicaciones.set(publicaciones);
+      this.publicacionesConProceso.set(
+        await this.estadoAnuncios.obtenerPublicacionesConProceso(publicaciones.map((p: any) => p.id)),
+      );
       this.historial.set((hist.data ?? []).map((h: any) => ({ ...h, oficina: uno(h.oficina) })));
       this.equipo.set((emp.data ?? []).map((e: any) => ({ ...e, funcionario: uno(e.funcionario) })));
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, funcionario: uno(a.funcionario) })));
@@ -306,6 +316,14 @@ export class PanelTiendaComponent implements OnInit {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  puedeMostrarCuentaRegresiva(publicacion: { id: string; created_at?: string | null }): boolean {
+    return this.estadoAnuncios.puedeMostrarCuentaRegresiva(
+      publicacion.id,
+      publicacion.created_at,
+      this.publicacionesConProceso(),
+    );
   }
 
   // ================================================================ SOLICITUDES
@@ -593,6 +611,15 @@ export class PanelTiendaComponent implements OnInit {
       );
     }
 
+    const { data: imagenVip } = await this.db
+      .from('vip_imagenes')
+      .select('ruta')
+      .eq('publicacion_id', id)
+      .maybeSingle();
+    if (imagenVip?.ruta) {
+      await this.db.storage.from('vip-anuncios').remove([imagenVip.ruta]);
+      await this.db.from('vip_imagenes').delete().eq('publicacion_id', id);
+    }
     this.misPublicaciones.update(l => l.filter(p => p.id !== id));
     this.notificar('Anuncio eliminado.');
   }

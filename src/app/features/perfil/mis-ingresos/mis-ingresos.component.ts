@@ -1,13 +1,12 @@
 import {
   Component,
-  ElementRef,
   EventEmitter,
   Input,
+  OnChanges,
   OnInit,
   Output,
-  ViewChild,
+  SimpleChanges,
   computed,
-  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -17,7 +16,6 @@ import { RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SesionService } from '../../../core/services/sesion.service';
 import { PlanService } from '../../../core/services/plan.service';
-import { planVigente } from '../../../core/utils/planes';
 import { UI, mensajeAmigable } from '../../../core/utils/helpers';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
@@ -80,8 +78,40 @@ export interface CorteManual {
   estado_trabajo: EstadoTrabajo;
   estado_pago: EstadoPago;
   pagado_en: string | null;
+  monto_pagado?: number | null;
   operaciones: RamaOperacion[];
   divisiones: DivisionCompaneroBrl[];
+}
+
+export interface ResumenCobros {
+  total: number;
+  cobrado: number;
+  porCobrar: number;
+  pct: number;
+  cantidad: number;
+}
+
+export interface CorteVista {
+  corte: CorteManual;
+  total: number;
+  cobrado: number;
+  pctCobro: number;
+  faltan: number;
+  siguienteEtapa: RamaOperacion | null;
+  pct: number;
+  ramasHechas: number;
+  ramasTotal: number;
+  montoHecho: number;
+  etiquetaEstado: string;
+  etiquetaPago: string;
+  resumenLinea: string;
+  companeros: DivisionCompaneroBrl[];
+  equipoDisponible: PersonaVinculada[];
+  sugeridosDisponibles: PersonaVinculada[];
+  opcionesAsignacion: PersonaVinculada[];
+  permisoRequerido: boolean;
+  restanteDividir: number;
+  subtotalesRama: Record<string, number>;
 }
 
 interface PresetOperacion {
@@ -94,15 +124,13 @@ interface PresetOperacion {
   selector: 'app-cortes-manuales',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule, IconComponent, ToastComponent],
- templateUrl: './mis-ingresos.component.html',
+  templateUrl: './mis-ingresos.component.html',
 })
-export class CortesManualesComponent implements OnInit {
+export class CortesManualesComponent implements OnInit, OnChanges {
   readonly ui = UI;
 
   @Input() oficinaId: string | null = null;
   @Output() totalCambio = new EventEmitter<number>();
-
-  @ViewChild('carruselCortes') carruselRef?: ElementRef<HTMLDivElement>;
 
   private supabaseService = inject(SupabaseService);
   private sesion = inject(SesionService);
@@ -113,11 +141,14 @@ export class CortesManualesComponent implements OnInit {
   }
 
   private uidCargado = '';
+  private inicializado = false;
+  private ultimoTotalEmitido: number | null = null;
 
   cargando = signal(true);
   guardando = signal(false);
   buscandoCodigo = signal(false);
-  repartoAbierto = signal(true);
+  repartoAbierto = signal(false);
+  verListaCortes = signal(false);
   aviso = signal<Aviso | null>(null);
 
   cortes = signal<CorteManual[]>([]);
@@ -148,8 +179,9 @@ export class CortesManualesComponent implements OnInit {
     { id: 'todos', etiqueta: 'Todos' },
     { id: 'en_proceso', etiqueta: 'En proceso' },
     { id: 'acabado', etiqueta: 'Acabados' },
-    { id: 'en_espera_de_pago', etiqueta: 'Espera pago' },
-    { id: 'pagado', etiqueta: 'Pagados' },
+    { id: 'en_espera_de_pago', etiqueta: 'Por cobrar' },
+    { id: 'parcial', etiqueta: 'Parciales' },
+    { id: 'pagado', etiqueta: 'Cobrados' },
   ];
 
   readonly presetsOperacion: PresetOperacion[] = [
@@ -159,11 +191,57 @@ export class CortesManualesComponent implements OnInit {
     { etiqueta: 'Recta · Pespunte', maquina: 'Recta', operacion: 'Pespunte' },
   ];
 
-  bloqueadoPorPlan = computed(() => {
-    return !this.planService.registroManual();
+  bloqueadoPorPlan = computed(() => !this.planService.registroManual());
+
+  topeCompanerosTexto = computed(() =>
+    this.planService.tope(this.planService.maxCompanerosCorte())
+  );
+
+  /** Etapa abierta para editar (solo una a la vez, para no saturar la pantalla). */
+  etapaAbiertaId = signal<string | null>(null);
+
+  /** Cuánto de un corte ya se cobró (en R$). */
+  private cobradoDe(c: CorteManual): number {
+    const total = this.calcularTotalCorte(c);
+    if (c.estado_pago === 'pagado') return total;
+    if (c.estado_pago === 'parcial') return Math.min(total, Number(c.monto_pagado || 0));
+    return 0;
+  }
+
+  private cortesDelMes = computed(() => {
+    const mes = this.mesSeleccionado();
+    return this.cortes().filter(
+      c => mes === 'todos' || (c.fecha_ingreso || c.fecha || '').slice(0, 7) === mes
+    );
   });
 
-  topeCompanerosTexto = computed(() => this.planService.tope(this.planService.maxCompanerosCorte()));
+  /** Tarjeta principal: lo que te deben, lo cobrado y el avance. */
+  resumen = computed<ResumenCobros>(() => {
+    const lista = this.cortesDelMes();
+    const total = lista.reduce((a, c) => a + this.calcularTotalCorte(c), 0);
+    const cobrado = lista.reduce((a, c) => a + this.cobradoDe(c), 0);
+    const porCobrar = Math.max(0, total - cobrado);
+    return {
+      total: Number(total.toFixed(2)),
+      cobrado: Number(cobrado.toFixed(2)),
+      porCobrar: Number(porCobrar.toFixed(2)),
+      pct: total > 0 ? Math.round((cobrado / total) * 100) : 0,
+      cantidad: lista.length,
+    };
+  });
+
+  /** Contadores para los atajos de filtro. */
+  conteos = computed<Record<FiltroEstado, number>>(() => {
+    const lista = this.cortesDelMes();
+    return {
+      todos: lista.length,
+      en_proceso: lista.filter(c => c.estado_trabajo === 'en_proceso').length,
+      acabado: lista.filter(c => c.estado_trabajo === 'acabado').length,
+      en_espera_de_pago: lista.filter(c => c.estado_pago === 'en_espera_de_pago').length,
+      parcial: lista.filter(c => c.estado_pago === 'parcial').length,
+      pagado: lista.filter(c => c.estado_pago === 'pagado').length,
+    };
+  });
 
   mesesDisponibles = computed(() => {
     const mapa = new Map<string, { clave: string; etiqueta: string; cantidad: number }>();
@@ -176,115 +254,133 @@ export class CortesManualesComponent implements OnInit {
       } else {
         const [anio, mes] = clave.split('-');
         const fechaObj = new Date(Number(anio), Number(mes) - 1, 1);
-        const etiqueta = fechaObj.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+        const etiqueta = fechaObj.toLocaleDateString('es-ES', {
+          month: 'long',
+          year: 'numeric',
+        });
         mapa.set(clave, { clave, etiqueta, cantidad: 1 });
       }
     }
     return Array.from(mapa.values()).sort((a, b) => b.clave.localeCompare(a.clave));
   });
 
-  cortesFiltrados = computed(() => {
+  cortesVistaFiltrados = computed<CorteVista[]>(() => {
     const mes = this.mesSeleccionado();
     const estado = this.filtroEstado();
+    const equipo = this.equipoConectado();
+    const seguidosLista = this.seguidos();
 
-    return this.cortes().filter(c => {
-      const claveMes = (c.fecha_ingreso || c.fecha || '').slice(0, 7);
-      if (mes !== 'todos' && claveMes !== mes) return false;
+    return this.cortes()
+      .filter(c => {
+        const claveMes = (c.fecha_ingreso || c.fecha || '').slice(0, 7);
+        if (mes !== 'todos' && claveMes !== mes) return false;
 
-      if (estado === 'en_proceso' || estado === 'acabado') {
-        return c.estado_trabajo === estado;
-      }
-      if (estado === 'en_espera_de_pago' || estado === 'parcial' || estado === 'pagado') {
-        return c.estado_pago === estado;
-      }
-      return true;
-    });
+        if (estado === 'en_proceso' || estado === 'acabado') {
+          return c.estado_trabajo === estado;
+        }
+        if (estado === 'en_espera_de_pago' || estado === 'parcial' || estado === 'pagado') {
+          return c.estado_pago === estado;
+        }
+        return true;
+      })
+      .map(c => this.construirCorteVista(c, equipo, seguidosLista));
   });
 
-  corteSeleccionado = computed(() => {
-    const lista = this.cortesFiltrados();
+  corteActivo = computed<CorteVista | null>(() => {
+    const lista = this.cortesVistaFiltrados();
     if (!lista.length) return null;
     const id = this.corteSeleccionadoId();
-    return lista.find(c => c.id === id) ?? lista[0];
+    return lista.find(item => item.corte.id === id) ?? lista[0];
   });
-
-  resumenPeriodo = computed(() => {
-    let montoAcabado = 0;
-    let montoEnProceso = 0;
-    let porCobrar = 0;
-    let pagado = 0;
-
-    for (const c of this.cortesFiltrados()) {
-      const prog = this.progresoCorte(c);
-      const total = this.totalCorte(c);
-      montoAcabado += prog.montoHecho;
-      montoEnProceso += prog.montoPendiente;
-
-      if (c.estado_pago === 'pagado') {
-        pagado += total;
-      } else {
-        porCobrar += total;
-      }
-    }
-
-    return { montoAcabado, montoEnProceso, porCobrar, pagado };
-  });
-
-  constructor() {
-    effect(() => {
-      const uid = this.oficinaId || this.sesion.usuario()?.id || '';
-      if (uid && uid !== this.uidCargado) {
-        this.uidCargado = uid;
-        void this.cargarDatos(uid);
-      }
-    });
-  }
 
   async ngOnInit() {
     await this.planService.cargar();
+    this.inicializado = true;
     if (!this.uidCargado) {
       await this.cargarDatos();
     }
   }
 
-  private async resolverUsuarioId(forzado?: string): Promise<string | null> {
-    if (forzado) return forzado;
-    if (this.oficinaId) return this.oficinaId;
-    const desdeSesion = this.sesion.usuario()?.id;
-    if (desdeSesion) return desdeSesion;
-    const { data: { user } } = await this.db.auth.getUser();
-    return user?.id ?? null;
+  ngOnChanges(changes: SimpleChanges): void {
+    const cambioOficina = changes['oficinaId'];
+    if (!this.inicializado || !cambioOficina || cambioOficina.currentValue === this.uidCargado) {
+      return;
+    }
+
+    const oficinaId = cambioOficina.currentValue as string | null;
+    queueMicrotask(() => {
+      if (this.inicializado && oficinaId === this.oficinaId) {
+        void this.cargarDatos(oficinaId ?? undefined);
+      }
+    });
   }
 
-  private emitirTotalGlobal(lista: CorteManual[] = this.cortes()) {
-    const suma = lista.reduce((acc, c) => acc + this.totalCorte(c), 0);
-    this.totalCambio.emit(Number(suma.toFixed(2)));
+  private calcularSubtotalRama(op: RamaOperacion): number {
+    const piezasValidas = Math.max(
+      0,
+      Number(op.cantidad_piezas || 0) - Number(op.piezas_defecto || 0)
+    );
+    return Number((piezasValidas * Number(op.pago_por_pieza || 0)).toFixed(2));
   }
 
-  companerosDeCorte(corte: CorteManual): DivisionCompaneroBrl[] {
-    return (corte.divisiones ?? []).filter(d => !d.es_titular);
+  private calcularTotalCorte(corte: CorteManual): number {
+    if (!corte.operaciones.length) return Number(corte.monto_total || 0);
+    return Number(
+      corte.operaciones.reduce((acc, op) => acc + this.calcularSubtotalRama(op), 0).toFixed(2)
+    );
   }
 
-  /** Funcionarios conectados en `empleados` que aún no están en `corte.divisiones`. */
-  equipoNoEnCorte(corte: CorteManual): PersonaVinculada[] {
-    const idsEnCorte = new Set((corte.divisiones ?? []).map(d => d.participante_id).filter(Boolean));
-    return this.equipoConectado().filter(p => !idsEnCorte.has(p.id));
-  }
+  private construirCorteVista(
+    corte: CorteManual,
+    equipo: PersonaVinculada[],
+    seguidosLista: PersonaVinculada[]
+  ): CorteVista {
+    const subtotalesRama: Record<string, number> = {};
+    let montoTotalOps = 0;
+    let montoHecho = 0;
+    let ramasHechas = 0;
 
-  /** Sugeridos al final: personas seguidas en `seguidores` que no están ya en equipo ni en el corte. */
-  seguidosSugeridos(corte: CorteManual): PersonaVinculada[] {
-    const idsEnCorte = new Set((corte.divisiones ?? []).map(d => d.participante_id).filter(Boolean));
-    const idsEquipo = new Set(this.equipoConectado().map(p => p.id));
-    return this.seguidos().filter(p => !idsEnCorte.has(p.id) && !idsEquipo.has(p.id));
-  }
+    for (const op of corte.operaciones) {
+      const sub = this.calcularSubtotalRama(op);
+      subtotalesRama[op.id] = sub;
+      montoTotalOps += sub;
+      if (op.completada) {
+        ramasHechas += 1;
+        montoHecho += sub;
+      }
+    }
 
-  /** Personas disponibles para asignar en una rama: compañeros en el corte + equipo conectado + seguidos sugeridos. */
-  opcionesAsignacionRama(corte: CorteManual): PersonaVinculada[] {
-    const mapa = new Map<string, PersonaVinculada>();
+    const total = corte.operaciones.length
+      ? Number(montoTotalOps.toFixed(2))
+      : Number(corte.monto_total || 0);
 
-    for (const div of this.companerosDeCorte(corte)) {
+    const pct = corte.operaciones.length
+      ? Math.round((ramasHechas / corte.operaciones.length) * 100)
+      : corte.estado_trabajo === 'acabado'
+        ? 100
+        : 0;
+
+    const montoListo = corte.operaciones.length
+      ? Number(montoHecho.toFixed(2))
+      : corte.estado_trabajo === 'acabado'
+        ? total
+        : 0;
+
+    const companeros = (corte.divisiones ?? []).filter(d => !d.es_titular);
+    const idsEnCorte = new Set(
+      (corte.divisiones ?? []).map(d => d.participante_id).filter(Boolean)
+    );
+    const idsEquipo = new Set(equipo.map(p => p.id));
+
+    const equipoDisponible = equipo.filter(p => !idsEnCorte.has(p.id));
+    const sugeridosDisponibles = seguidosLista.filter(
+      p => !idsEnCorte.has(p.id) && !idsEquipo.has(p.id)
+    );
+
+    const mapaAsignacion = new Map<string, PersonaVinculada>();
+    for (const div of companeros) {
       if (div.participante_id) {
-        mapa.set(div.participante_id, {
+        mapaAsignacion.set(div.participante_id, {
           id: div.participante_id,
           nombre_completo: div.participante_nombre || div.participante_codigo || 'Compañero',
           codigo_invitacion: div.participante_codigo ?? null,
@@ -292,31 +388,79 @@ export class CortesManualesComponent implements OnInit {
         });
       }
     }
-
-    for (const eq of this.equipoConectado()) {
-      if (!mapa.has(eq.id)) mapa.set(eq.id, eq);
+    for (const eq of equipo) {
+      if (!mapaAsignacion.has(eq.id)) mapaAsignacion.set(eq.id, eq);
+    }
+    for (const seg of seguidosLista) {
+      if (!mapaAsignacion.has(seg.id)) mapaAsignacion.set(seg.id, seg);
     }
 
-    for (const seg of this.seguidos()) {
-      if (!mapa.has(seg.id)) mapa.set(seg.id, seg);
-    }
+    const permisoRequerido =
+      companeros.length > 0 &&
+      companeros.some(c => c.estado_aceptacion === 'aceptado' || !!c.participante_id || !c.es_titular);
 
-    return Array.from(mapa.values());
+    const totalDividido = (corte.divisiones ?? []).reduce(
+      (acc, d) => acc + Number(d.monto_brl || 0),
+      0
+    );
+    const restanteDividir = Math.max(0, Number((total - totalDividido).toFixed(2)));
+
+    const etiquetaEstado = corte.estado_trabajo === 'acabado' ? 'Acabado' : 'En proceso';
+    const etiquetaPago =
+      corte.estado_pago === 'pagado'
+        ? 'Pagado'
+        : corte.estado_pago === 'parcial'
+          ? 'Parcial'
+          : 'Espera pago';
+
+    const resumenLinea = `${corte.taller_nombre || 'Sin taller'} · ${corte.cantidad_piezas} pzs`;
+
+    const cobrado = this.cobradoDe(corte);
+    const pctCobro = total > 0 ? Math.min(100, Math.round((cobrado / total) * 100)) : 0;
+    const siguienteEtapa = corte.operaciones.find(o => !o.completada) ?? null;
+
+    return {
+      corte,
+      total,
+      cobrado,
+      pctCobro,
+      faltan: corte.operaciones.length - ramasHechas,
+      siguienteEtapa,
+      pct,
+      ramasHechas,
+      ramasTotal: corte.operaciones.length,
+      montoHecho: montoListo,
+      etiquetaEstado,
+      etiquetaPago,
+      resumenLinea,
+      companeros,
+      equipoDisponible,
+      sugeridosDisponibles,
+      opcionesAsignacion: Array.from(mapaAsignacion.values()),
+      permisoRequerido,
+      restanteDividir,
+      subtotalesRama,
+    };
   }
 
-  tieneCompanerosConPermisoRequerido(corte: CorteManual): boolean {
-    const comps = this.companerosDeCorte(corte);
-    return comps.some(
-      c => c.estado_aceptacion === 'aceptado' || !!c.participante_id || !c.es_titular
-    ) && comps.length > 0;
+  private async resolverUsuarioId(forzado?: string): Promise<string | null> {
+    if (forzado) return forzado;
+    if (this.oficinaId) return this.oficinaId;
+    const desdeSesion = this.sesion.usuario()?.id;
+    if (desdeSesion) return desdeSesion;
+    const {
+      data: { user },
+    } = await this.db.auth.getUser();
+    return user?.id ?? null;
   }
 
-  totalDivididoBrl(corte: CorteManual): number {
-    return (corte.divisiones ?? []).reduce((acc, d) => acc + Number(d.monto_brl || 0), 0);
-  }
-
-  restanteDividirBrl(corte: CorteManual): number {
-    return Math.max(0, Number((this.totalCorte(corte) - this.totalDivididoBrl(corte)).toFixed(2)));
+  private emitirTotalGlobal(lista: CorteManual[] = this.cortes()) {
+    const suma = Number(
+      lista.reduce((acc, c) => acc + this.calcularTotalCorte(c), 0).toFixed(2)
+    );
+    if (this.ultimoTotalEmitido === suma) return;
+    this.ultimoTotalEmitido = suma;
+    queueMicrotask(() => this.totalCambio.emit(suma));
   }
 
   async cargarDatos(uidForzado?: string) {
@@ -376,7 +520,10 @@ export class CortesManualesComponent implements OnInit {
         new Set([...idsEquipo, ...idsSeguidos, ...idsParticipantesDiv, ...idsAsignadosOps])
       );
 
-      const perfilesMap = new Map<string, { nombre_completo: string; codigo_invitacion: string | null; rol?: string | null }>();
+      const perfilesMap = new Map<
+        string,
+        { nombre_completo: string; codigo_invitacion: string | null; rol?: string | null }
+      >();
       if (todosIdsPerfiles.length > 0) {
         const { data: profs } = await this.db
           .from('perfiles')
@@ -459,6 +606,7 @@ export class CortesManualesComponent implements OnInit {
         estado_trabajo: (row.estado_trabajo as EstadoTrabajo) || 'en_proceso',
         estado_pago: (row.estado_pago as EstadoPago) || 'en_espera_de_pago',
         pagado_en: row.pagado_en ?? null,
+        monto_pagado: row.monto_pagado != null ? Number(row.monto_pagado) : null,
         operaciones: opsPorCorte.get(row.id) ?? [],
         divisiones: divPorCorte.get(row.id) ?? [],
       }));
@@ -479,12 +627,22 @@ export class CortesManualesComponent implements OnInit {
   seleccionarCorte(id: string) {
     this.corteSeleccionadoId.set(id);
     this.editandoCorteId.set(null);
+    this.etapaAbiertaId.set(null);
+    this.verListaCortes.set(false);
   }
 
-  desplazarCarrusel(direccion: -1 | 1) {
-    const el = this.carruselRef?.nativeElement;
-    if (!el) return;
-    el.scrollBy({ left: direccion * 260, behavior: 'smooth' });
+  alternarEtapaAbierta(id: string) {
+    this.etapaAbiertaId.set(this.etapaAbiertaId() === id ? null : id);
+  }
+
+  /** Botón grande del sello: marca la próxima etapa pendiente como acabada. */
+  async completarSiguienteEtapa(item: CorteVista) {
+    if (!item.siguienteEtapa) return;
+    await this.alternarCompletada(item.corte, item.siguienteEtapa);
+  }
+
+  nombreEtapa(op: RamaOperacion): string {
+    return op.operacion?.trim() || op.maquina || 'Etapa';
   }
 
   abrirNuevoCorte() {
@@ -492,26 +650,22 @@ export class CortesManualesComponent implements OnInit {
     this.mostrarFormNuevoCorte.set(true);
   }
 
-  intentarEditarCorte(corte: CorteManual) {
+  intentarEditarCorte(item: CorteVista) {
     if (this.bloqueadoPorPlan()) return;
-    if (this.tieneCompanerosConPermisoRequerido(corte)) {
+    if (item.permisoRequerido) {
       this.notificar('Este corte ya tiene compañeros asignados. Pide permiso antes de editarlo.', 'error');
       return;
     }
-    this.editandoCorteId.set(corte.id);
+    this.editandoCorteId.set(item.corte.id);
     this.borradorCorte = {
-      descripcion: corte.descripcion,
-      taller_nombre: corte.taller_nombre ?? '',
-      cantidad_piezas: corte.cantidad_piezas,
+      descripcion: item.corte.descripcion,
+      taller_nombre: item.corte.taller_nombre ?? '',
+      cantidad_piezas: item.corte.cantidad_piezas,
     };
   }
 
   async guardarEdicionCorte(corte: CorteManual) {
     if (this.bloqueadoPorPlan()) return;
-    if (this.tieneCompanerosConPermisoRequerido(corte)) {
-      this.notificar('No se puede editar directamente un corte con compañeros.', 'error');
-      return;
-    }
     const desc = this.borradorCorte.descripcion.trim();
     if (!desc) {
       this.notificar('La descripción no puede estar vacía.', 'error');
@@ -545,28 +699,28 @@ export class CortesManualesComponent implements OnInit {
     }
   }
 
-  async intentarEliminarCorte(corte: CorteManual) {
+  async intentarEliminarCorte(item: CorteVista) {
     if (this.bloqueadoPorPlan()) return;
-    if (this.tieneCompanerosConPermisoRequerido(corte)) {
+    if (item.permisoRequerido) {
       this.notificar('Este corte tiene compañeros. Solicita permiso antes de eliminarlo.', 'error');
       return;
     }
 
-    if (!confirm(`¿Borrar "${corte.descripcion}"?`)) return;
+    if (!confirm(`¿Borrar "${item.corte.descripcion}"?`)) return;
 
     this.guardando.set(true);
     try {
       const { error } = await this.db
         .from('cortes_manuales')
         .delete()
-        .eq('id', corte.id);
+        .eq('id', item.corte.id);
 
       if (error) throw error;
 
       this.cortes.update(lista => {
-        const filtrada = lista.filter(c => c.id !== corte.id);
+        const filtrada = lista.filter(c => c.id !== item.corte.id);
         this.emitirTotalGlobal(filtrada);
-        if (this.corteSeleccionadoId() === corte.id) {
+        if (this.corteSeleccionadoId() === item.corte.id) {
           this.corteSeleccionadoId.set(filtrada[0]?.id ?? null);
         }
         return filtrada;
@@ -600,8 +754,9 @@ export class CortesManualesComponent implements OnInit {
     }
   }
 
-  async agregarPersonaAlCorte(corte: CorteManual, persona: PersonaVinculada) {
-    const cupo = this.planService.puedeAgregarCompaneroCorte(this.companerosDeCorte(corte).length);
+  async agregarPersonaAlCorte(item: CorteVista, persona: PersonaVinculada) {
+    const corte = item.corte;
+    const cupo = this.planService.puedeAgregarCompaneroCorte(item.companeros.length);
     if (!cupo.ok) {
       this.notificar(cupo.motivo || 'Alcanzaste el límite de compañeros de tu plan.', 'error');
       return;
@@ -651,7 +806,7 @@ export class CortesManualesComponent implements OnInit {
     }
   }
 
-  async buscarCompaneroPorCodigo(corte: CorteManual) {
+  async buscarCompaneroPorCodigo(item: CorteVista) {
     const codigo = this.codigoBusqueda.trim().toUpperCase();
     if (!codigo) {
       this.notificar('Ingresa el código ID (ej. PRT-XXXXXX).', 'error');
@@ -669,7 +824,7 @@ export class CortesManualesComponent implements OnInit {
         return;
       }
 
-      await this.agregarPersonaAlCorte(corte, {
+      await this.agregarPersonaAlCorte(item, {
         id: perfil.id,
         nombre_completo: perfil.nombre_completo,
         codigo_invitacion: perfil.codigo_invitacion ?? null,
@@ -693,7 +848,7 @@ export class CortesManualesComponent implements OnInit {
     }
   }
 
-  async guardarDivision(corte: CorteManual, div: DivisionCompaneroBrl) {
+  async guardarDivision(div: DivisionCompaneroBrl) {
     this.guardando.set(true);
     try {
       const piezas = Math.max(0, Number(div.piezas_asignadas || 0));
@@ -736,67 +891,11 @@ export class CortesManualesComponent implements OnInit {
     }
   }
 
-  alCambiarAsignadoRama(corte: CorteManual, op: RamaOperacion, participanteId: string | null) {
-    const persona = this.opcionesAsignacionRama(corte).find(p => p.id === participanteId);
+  alCambiarAsignadoRama(item: CorteVista, op: RamaOperacion, participanteId: string | null) {
+    const persona = item.opcionesAsignacion.find(p => p.id === participanteId);
     op.asignado_a_id = participanteId;
     op.asignado_nombre = persona?.nombre_completo ?? null;
     op.asignado_codigo = persona?.codigo_invitacion ?? null;
-  }
-
-  subtotalRama(op: RamaOperacion): number {
-    const piezasValidas = Math.max(0, Number(op.cantidad_piezas || 0) - Number(op.piezas_defecto || 0));
-    return Number((piezasValidas * Number(op.pago_por_pieza || 0)).toFixed(2));
-  }
-
-  totalCorte(corte: CorteManual): number {
-    if (!corte.operaciones.length) return Number(corte.monto_total || 0);
-    return corte.operaciones.reduce((acc, op) => acc + this.subtotalRama(op), 0);
-  }
-
-  progresoCorte(corte: CorteManual) {
-    const ops = corte.operaciones;
-    if (!ops.length) {
-      const pct = corte.estado_trabajo === 'acabado' ? 100 : 0;
-      const total = Number(corte.monto_total || 0);
-      return {
-        pct,
-        ramasHechas: 0,
-        ramasTotal: 0,
-        piezasHechas: corte.estado_trabajo === 'acabado' ? corte.cantidad_piezas : 0,
-        montoHecho: corte.estado_trabajo === 'acabado' ? total : 0,
-        montoPendiente: corte.estado_trabajo === 'acabado' ? 0 : total,
-      };
-    }
-
-    const hechas = ops.filter(o => o.completada);
-    const piezasHechas = hechas.reduce(
-      (acc, o) => acc + Math.max(0, Number(o.cantidad_piezas || 0) - Number(o.piezas_defecto || 0)),
-      0
-    );
-    const montoHecho = hechas.reduce((acc, o) => acc + this.subtotalRama(o), 0);
-    const montoTotal = ops.reduce((acc, o) => acc + this.subtotalRama(o), 0);
-    const montoPendiente = Math.max(0, Number((montoTotal - montoHecho).toFixed(2)));
-    const pct = Math.round((hechas.length / ops.length) * 100);
-
-    return {
-      pct,
-      ramasHechas: hechas.length,
-      ramasTotal: ops.length,
-      piezasHechas,
-      montoHecho,
-      montoPendiente,
-    };
-  }
-
-  etiquetaPago(estado: EstadoPago): string {
-    switch (estado) {
-      case 'pagado':
-        return 'Pagado';
-      case 'parcial':
-        return 'Parcial';
-      default:
-        return 'Espera pago';
-    }
   }
 
   async crearCorte() {
@@ -883,7 +982,11 @@ export class CortesManualesComponent implements OnInit {
       this.cortes.update(lista =>
         lista.map(c =>
           c.id === corte.id
-            ? { ...c, estado_trabajo: 'en_proceso', operaciones: [...c.operaciones, data as RamaOperacion] }
+            ? {
+                ...c,
+                estado_trabajo: 'en_proceso',
+                operaciones: [...c.operaciones, data as RamaOperacion],
+              }
             : c
         )
       );
@@ -941,13 +1044,17 @@ export class CortesManualesComponent implements OnInit {
       if (error) throw error;
 
       let totalCalculado = 0;
+      const subtotalOp = this.calcularSubtotalRama(op);
+
       this.cortes.update(lista => {
         const actualizada = lista.map(c => {
           if (c.id !== corte.id) return c;
           const operaciones = c.operaciones.map(r =>
             r.id === op.id ? { ...r, completada: ibaACompletar, completada_en: completadaEn } : r
           );
-          totalCalculado = operaciones.reduce((acc, r) => acc + this.subtotalRama(r), 0);
+          totalCalculado = Number(
+            operaciones.reduce((acc, r) => acc + this.calcularSubtotalRama(r), 0).toFixed(2)
+          );
           return { ...c, operaciones, estado_trabajo: nuevoEstado, monto_total: totalCalculado };
         });
         this.emitirTotalGlobal(actualizada);
@@ -963,10 +1070,16 @@ export class CortesManualesComponent implements OnInit {
         .eq('id', corte.id);
 
       if (ibaACompletar) {
-        this.notificar(`"${op.operacion.trim() || op.maquina}" acabado (+R$ ${this.subtotalRama(op).toFixed(2)}).`, 'ok');
+        this.notificar(
+          `"${op.operacion.trim() || op.maquina}" acabado (+R$ ${subtotalOp.toFixed(2)}).`,
+          'ok'
+        );
       } else {
         const extraPago = corte.estado_pago === 'pagado' ? ' (¡Corte figuraba como Pagado!)' : '';
-        this.notificar(`"${op.operacion.trim() || op.maquina}" desmarcado${extraPago}.`, 'error');
+        this.notificar(
+          `"${op.operacion.trim() || op.maquina}" desmarcado${extraPago}.`,
+          'error'
+        );
       }
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo cambiar el estado.'), 'error');
@@ -1017,6 +1130,9 @@ export class CortesManualesComponent implements OnInit {
 
       if (error) throw error;
 
+      const etiquetaNueva =
+        nuevoPago === 'pagado' ? 'Pagado' : nuevoPago === 'parcial' ? 'Parcial' : 'Espera pago';
+
       this.cortes.update(lista => {
         const actualizada = lista.map(c =>
           c.id === corte.id ? { ...c, estado_pago: nuevoPago, pagado_en: pagadoEn } : c
@@ -1026,9 +1142,12 @@ export class CortesManualesComponent implements OnInit {
       });
 
       if (anterior === 'pagado' && nuevoPago !== 'pagado') {
-        this.notificar(`Quitaste "Pagado" de "${corte.descripcion}" -> "${this.etiquetaPago(nuevoPago)}".`, 'error');
+        this.notificar(
+          `Quitaste "Pagado" de "${corte.descripcion}" -> "${etiquetaNueva}".`,
+          'error'
+        );
       } else {
-        this.notificar(`Cobro: "${this.etiquetaPago(nuevoPago)}".`, 'ok');
+        this.notificar(`Cobro: "${etiquetaNueva}".`, 'ok');
       }
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo actualizar el cobro.'), 'error');
@@ -1041,7 +1160,7 @@ export class CortesManualesComponent implements OnInit {
     const actual = this.cortes().find(c => c.id === corteId);
     if (!actual) return;
 
-    const total = this.totalCorte(actual);
+    const total = this.calcularTotalCorte(actual);
     const todasHechas =
       actual.operaciones.length > 0 && actual.operaciones.every(r => r.completada);
     const estadoTrabajo: EstadoTrabajo = todasHechas ? 'acabado' : 'en_proceso';

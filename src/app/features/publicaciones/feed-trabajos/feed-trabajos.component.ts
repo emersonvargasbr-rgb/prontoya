@@ -32,6 +32,7 @@ const GAP_SLIDES = 8; // = gap-2 del carrusel
 const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_piezas, pago_por_pieza,
   modalidad_pago, maquinas_requeridas, especialidad_taller, tipo_tejido, modalidad_alojamiento,
   puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado,
+  vip_imagen:vip_imagenes(publicacion_id,ruta),
   creador:creador_id (id, nombre_completo, verificado, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
 
 @Component({
@@ -189,6 +190,7 @@ export class FeedTrabajosComponent implements OnDestroy {
 
   private mapear(pub: any) {
     const c = uno(pub.creador) as any;
+    const vipImagen = uno(pub.vip_imagen) as any;
     const esEmpleo = pub.tipo_publicacion === 'busco_funcionario' || pub.tipo_publicacion === 'busco_trabajo';
     return {
       ...pub,
@@ -202,6 +204,9 @@ export class FeedTrabajosComponent implements OnDestroy {
       color: c?.avatar_color ?? null,
       marco: c?.avatar_marco ?? null,
       vip: !!(pub.es_vip || pub.destacado),
+      imagenUrl: vipImagen?.ruta
+        ? this.db.storage.from('vip-anuncios').getPublicUrl(vipImagen.ruta).data.publicUrl
+        : null,
     };
   }
 

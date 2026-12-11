@@ -5,7 +5,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
 
 import { UI, mensajeAmigable } from '../../core/utils/helpers';
-import { Ciclo, ETIQUETA_CICLO, PLANES, nombreDePlan } from '../../core/utils/planes';
+import { Ciclo, ETIQUETA_CICLO, nombreDePlan } from '../../core/utils/planes';
 import { IconComponent } from '../../shared/components/icon.component';
 import { CotizacionSuscripcion, PlanService } from '../../core/services/plan.service';
 
@@ -59,8 +59,8 @@ const QR_BINANCE_URL = '/pagospronto.png';
                 op === 'mensual'
                   ? '1 mes'
                   : (op === 'trimestral'
-                      ? '3 meses (-' + planService.descuentoPorcentaje('trimestral') + '%)'
-                      : '12 meses (-' + planService.descuentoPorcentaje('anual') + '%)')
+                      ? '3 meses'
+                      : '12 meses')
               }}
             </button>
           </div>
@@ -70,7 +70,7 @@ const QR_BINANCE_URL = '/pagospronto.png';
             <h2 class="mt-1 text-lg font-bold">{{ c.nombre }} <span class="text-sm font-normal text-slate-500">({{ etiquetaCiclo[c.ciclo] }})</span></h2>
             <p class="mt-2 text-3xl font-bold">{{ c.monto_usdt | number:'1.2-2' }} <span class="text-sm font-normal text-slate-500">USDT / USDC</span></p>
             <p *ngIf="c.descuento_pct > 0" class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
-              <app-icon nombre="check" clase="w-3.5 h-3.5" /> Incluye {{ c.descuento_pct }}% de descuento por pago {{ c.ciclo }}
+              <app-icon nombre="check" clase="w-3.5 h-3.5" /> Incluye {{ c.descuento_pct | number:'1.0-2' }}% de descuento por pago {{ c.ciclo }}
             </p>
           </div>
 
@@ -187,7 +187,7 @@ export class CheckoutSuscripcionComponent implements OnInit {
   readonly ciclosDisponibles = CICLOS_VALIDOS;
   readonly qrUrl = QR_BINANCE_URL;
 
-  planId = signal<string>('pro');
+  planId = signal<string>('');
   ciclo = signal<Ciclo>('trimestral');
 
   cargando = signal(true);
@@ -231,11 +231,15 @@ export class CheckoutSuscripcionComponent implements OnInit {
     // El catálogo se administra en la tabla `planes`: un plan creado desde el admin también es válido.
     await this.planService.cargarCatalogo();
     const planParam = (q.get('plan') ?? '').toLowerCase().trim();
-    const existe = (id: string) =>
-      this.planService.catalogo().some(p => p.id === id && !p.es_gratis) || PLANES.some(p => p.id === id);
-    const planValido = existe(planParam)
-      ? planParam
-      : (existe('pro') ? 'pro' : (this.planService.catalogo().find(p => !p.es_gratis)?.id ?? 'pro'));
+    const planValido = planParam || this.planService.catalogo().find(p => !p.es_gratis)?.id || '';
+    if (!planValido) {
+      this.errorCotizacion.set(
+        this.planService.catalogoError() ?? 'No hay planes de pago activos para cotizar.',
+      );
+      await this.cargarSolicitudes(session.user.id);
+      this.cargando.set(false);
+      return;
+    }
     const cicloParam = (q.get('ciclo') ?? '').toLowerCase().trim() as Ciclo;
     const cicloValido = CICLOS_VALIDOS.includes(cicloParam) ? cicloParam : 'trimestral';
 

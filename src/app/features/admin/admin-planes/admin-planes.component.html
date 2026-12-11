@@ -84,7 +84,7 @@
     <section *ngIf="!f.es_gratis" [ngClass]="ui.card" class="space-y-3 p-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-sm font-bold">Precio en USDT <span class="font-normal text-slate-500">(sólo cobro de suscripción; lo interno sigue en R$)</span></h3>
-        <button type="button" (click)="calcularCiclos()" [ngClass]="ui.btnSecundario" class="!text-xs">Calcular ciclos (−11 % / −22 %)</button>
+        <button type="button" (click)="calcularCiclos()" [ngClass]="ui.btnSecundario" class="!text-xs">Sugerir precio sin descuento</button>
       </div>
       <div class="grid gap-3 sm:grid-cols-3">
         <label [ngClass]="ui.etiqueta">Mensual
@@ -92,11 +92,11 @@
         </label>
         <label [ngClass]="ui.etiqueta">Trimestral
           <input type="number" step="0.01" min="0" [(ngModel)]="f.trimestral" [ngClass]="ui.inputGrande">
-          <span class="text-[11px] text-slate-400">{{ descuentoDe(f, 'trimestral') }}% de descuento</span>
+          <span class="text-[11px] text-slate-400">{{ descuentoDe(f, 'trimestral') | number:'1.0-2' }}% de descuento</span>
         </label>
         <label [ngClass]="ui.etiqueta">Anual
           <input type="number" step="0.01" min="0" [(ngModel)]="f.anual" [ngClass]="ui.inputGrande">
-          <span class="text-[11px] text-slate-400">{{ descuentoDe(f, 'anual') }}% de descuento</span>
+          <span class="text-[11px] text-slate-400">{{ descuentoDe(f, 'anual') | number:'1.0-2' }}% de descuento</span>
         </label>
       </div>
       <p class="text-[11px] text-slate-500">Este precio lo usan la pantalla de planes, el checkout y la cotización del servidor. Las solicitudes ya hechas conservan el monto con el que se pidieron.</p>

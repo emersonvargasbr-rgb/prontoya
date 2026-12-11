@@ -1,264 +1,292 @@
-<div class="min-h-screen bg-stone-50 px-3 py-5 text-slate-900 sm:px-4">
-  <div class="mx-auto max-w-2xl">
+<div class="min-h-screen bg-white text-slate-900">
+  <div class="mx-auto max-w-xl px-3 pb-6 pt-3">
 
-    <header class="mb-4 flex items-center justify-between gap-3">
-      <div class="min-w-0">
-        <h1 class="text-xl font-bold">Nuevo anuncio</h1>
-        <p class="text-sm text-slate-500">Publica en el marketplace textil de Brasil.</p>
-      </div>
-      <button type="button" (click)="cancelarYVolver()" aria-label="Cerrar" [ngClass]="ui.btnSecundario" class="!px-2.5">
-        <app-icon nombre="x" clase="w-4 h-4" />
+    <!-- Encabezado -->
+    <header class="mb-3 grid grid-cols-[2.5rem_1fr_2.5rem] items-center">
+      <button type="button" (click)="cancelarYVolver()" aria-label="Volver" class="flex h-10 w-10 items-center justify-center rounded-full bg-stone-100 text-slate-700 active:bg-stone-200">
+        <app-icon nombre="arrow-left" clase="h-5 w-5" />
       </button>
+      <h1 class="text-center text-base font-bold">{{ idCreado ? 'Anuncio publicado' : 'Nuevo anuncio' }}</h1>
+      <span></span>
     </header>
 
     <!-- ÉXITO -->
-    <section *ngIf="idCreado" [ngClass]="ui.card" class="space-y-4 p-5 text-center sm:p-6">
-      <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-teal-50 text-teal-700">
-        <app-icon nombre="check" clase="w-7 h-7" />
+    <section *ngIf="idCreado" class="space-y-4 rounded-3xl border border-emerald-100 p-4 text-center">
+      <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+        <app-icon nombre="check" clase="h-7 w-7" />
       </span>
       <div>
-        <h2 class="text-lg font-bold">Anuncio publicado</h2>
+        <h2 class="text-lg font-bold">Tu anuncio ya está en el feed</h2>
         <p class="mt-1 text-sm text-slate-500">Estará visible {{ diasVigencia }} días. Comparte el texto en grupos de WhatsApp y redes.</p>
       </div>
-      <pre class="max-h-60 overflow-y-auto whitespace-pre-wrap rounded-lg border border-stone-200 bg-stone-50 p-4 text-left font-sans text-sm text-slate-700">{{ textoGenerado }}</pre>
+      <pre class="max-h-56 overflow-y-auto whitespace-pre-wrap rounded-2xl bg-emerald-50/60 p-3.5 text-left font-sans text-sm text-slate-700">{{ textoGenerado }}</pre>
       <p *ngIf="mensajeError()" class="text-sm text-rose-700">{{ mensajeError() }}</p>
-      <div class="grid gap-2 sm:flex sm:flex-wrap sm:justify-center">
-        <button type="button" (click)="compartirWhatsApp()" [ngClass]="ui.btnPrimario"><app-icon nombre="chat" clase="w-4 h-4" /> Enviar por WhatsApp</button>
-        <button type="button" (click)="copiar()" [ngClass]="ui.btnOscuro"><app-icon [nombre]="copiado() ? 'check' : 'link'" clase="w-4 h-4" /> {{ copiado() ? 'Copiado' : 'Copiar texto' }}</button>
-        <a [routerLink]="['/trabajo', idCreado]" [ngClass]="ui.btnSecundario">Ver anuncio</a>
-        <button type="button" (click)="cancelarYVolver()" [ngClass]="ui.btnSecundario">Volver al panel</button>
+      <div class="grid gap-2">
+        <button type="button" (click)="compartirWhatsApp()" class="flex h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-600 text-sm font-bold text-white active:bg-emerald-700">
+          <app-icon nombre="chat" clase="h-4 w-4" /> Enviar por WhatsApp
+        </button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" (click)="copiar()" class="flex h-11 items-center justify-center gap-1.5 rounded-2xl bg-emerald-50 text-sm font-semibold text-emerald-800 active:bg-emerald-100">
+            <app-icon [nombre]="copiado() ? 'check' : 'link'" clase="h-4 w-4" /> {{ copiado() ? 'Copiado' : 'Copiar texto' }}
+          </button>
+          <a [routerLink]="['/trabajo', idCreado]" class="flex h-11 items-center justify-center rounded-2xl bg-emerald-50 text-sm font-semibold text-emerald-800 active:bg-emerald-100">Ver anuncio</a>
+        </div>
+        <button type="button" (click)="cancelarYVolver()" class="h-10 text-sm font-semibold text-slate-500">Volver al panel</button>
       </div>
     </section>
 
     <!-- FORMULARIO -->
-    <form *ngIf="!idCreado" (ngSubmit)="onSubmit()" #pubForm="ngForm" class="space-y-4">
+    <form *ngIf="!idCreado" (ngSubmit)="onSubmit()" #pubForm="ngForm" class="space-y-3">
 
-      <div *ngIf="!limiteAnuncios().ok" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-        <p class="flex items-center gap-2 font-medium"><app-icon nombre="alert" clase="w-4 h-4 shrink-0" /> {{ limiteAnuncios().motivo }}</p>
-        <div class="flex gap-2">
-          <button type="button" (click)="cancelarYVolver()" [ngClass]="ui.btnSecundario" class="!px-2.5 !py-1 !text-xs">Mis anuncios</button>
-          <a routerLink="/planes" [ngClass]="ui.btnOscuro" class="!px-2.5 !py-1 !text-xs">Mejorar plan</a>
-        </div>
+      <div *ngIf="!limiteAnuncios().ok" role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-yellow-50 p-3 text-xs text-yellow-900">
+        <p class="flex items-center gap-2 font-medium"><app-icon nombre="alert" clase="h-4 w-4 shrink-0" /> {{ limiteAnuncios().motivo }}</p>
+        <a routerLink="/planes" class="rounded-full bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white">Mejorar plan</a>
       </div>
 
-      <div *ngIf="mensajeError()" role="alert" class="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
-        <app-icon nombre="alert" clase="mt-0.5 w-4 h-4 shrink-0" /> <span>{{ mensajeError() }}</span>
+      <div *ngIf="mensajeError()" role="alert" class="flex items-start gap-2 rounded-2xl bg-rose-50 p-3 text-sm font-medium text-rose-700">
+        <app-icon nombre="alert" clase="mt-0.5 h-4 w-4 shrink-0" /> <span>{{ mensajeError() }}</span>
       </div>
 
       <!-- Tipo de anuncio -->
-      <fieldset *ngIf="opciones.length > 0">
-        <legend class="mb-2 text-sm font-bold">¿Qué quieres publicar?</legend>
-        <div class="grid gap-2" [ngClass]="opciones.length > 1 ? 'sm:grid-cols-2' : ''">
-          <button type="button" *ngFor="let o of opciones" (click)="elegirTipo(o.id)" [attr.aria-pressed]="tipo === o.id"
-                  class="flex items-start gap-3 rounded-xl border p-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600"
-                  [ngClass]="tipo === o.id ? 'border-teal-600 bg-teal-50/60 ring-1 ring-teal-600' : 'border-stone-200 bg-white active:bg-stone-50'">
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
-                  [ngClass]="tipo === o.id ? 'bg-teal-700 text-white' : 'bg-stone-100 text-slate-600'"><app-icon [nombre]="o.icono" clase="w-5 h-5" /></span>
-            <span><span class="block text-sm font-bold">{{ o.titulo }}</span><span class="block text-xs text-slate-500">{{ o.ayuda }}</span></span>
+      <div *ngIf="opciones.length > 1">
+        <div role="radiogroup" aria-label="Tipo de anuncio" class="grid grid-flow-col auto-cols-fr gap-1 rounded-2xl bg-stone-100 p-1">
+          <button type="button" role="radio" *ngFor="let o of opciones" (click)="elegirTipo(o.id)" [attr.aria-checked]="tipo === o.id"
+                  class="flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-xs font-semibold transition"
+                  [ngClass]="tipo === o.id ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-500'">
+            <app-icon [nombre]="o.icono" clase="h-4 w-4 shrink-0" /><span class="truncate">{{ o.titulo }}</span>
           </button>
         </div>
-      </fieldset>
+        <p class="mt-1.5 px-1 text-xs text-slate-500">{{ ayudaTipo }}</p>
+      </div>
 
-      <div [ngClass]="ui.card" class="space-y-4 p-4">
+      <!-- Título y notas -->
+      <input type="text" [(ngModel)]="publicacion.titulo" name="titulo" required maxlength="100" aria-label="Título del anuncio"
+             [placeholder]="placeholderTitulo" [ngClass]="inputCls" class="h-12">
 
-        <label [ngClass]="ui.etiqueta">
-          {{ tipo === 'busco_oficina' ? 'Prenda y lote' : (tipo === 'busco_corte' ? 'Título del servicio' : (tipo === 'busco_funcionario' ? 'Título de la vacante / oficio' : 'Título de tu anuncio')) }}
-          <input type="text" [(ngModel)]="publicacion.titulo" name="titulo" required maxlength="100" [ngClass]="ui.inputGrande"
-                 [placeholder]="tipo === 'busco_oficina' ? 'Ej: Lote 2000 vestidos canelados' : (tipo === 'busco_corte' ? 'Ej: Taller de sublimación y costura para remeras' : (tipo === 'busco_funcionario' ? 'Ej: Ojalero / botonero o cocinero para turno de taller' : 'Ej: Ojalero / costurero con experiencia en malla y plana'))">
-        </label>
+      <div class="relative">
+        <textarea [(ngModel)]="publicacion.descripcion" name="descripcion" rows="3" maxlength="1000" aria-label="Notas adicionales"
+                  placeholder="Notas: empaque, hilos, horarios, medidas" [ngClass]="inputCls" class="resize-none py-3 pr-20"></textarea>
+        <span class="pointer-events-none absolute right-3 top-3 text-[11px] text-slate-400">(Opcional)</span>
+      </div>
 
-        <!-- Lote de tienda -->
-        <ng-container *ngIf="tipo === 'busco_oficina'">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label [ngClass]="ui.etiqueta">Cantidad de piezas
-              <input type="number" inputmode="numeric" min="1" [(ngModel)]="publicacion.cantidad_piezas" name="cantidad" required placeholder="1500" [ngClass]="ui.inputGrande"></label>
-            <label [ngClass]="ui.etiqueta">Pago por pieza (R$)
-              <input type="number" inputmode="decimal" min="0.01" step="0.01" [(ngModel)]="publicacion.pago_por_pieza" name="pagoLote" required placeholder="1.20" [ngClass]="ui.inputGrande"></label>
+      <!-- ===== LOTE DE TIENDA ===== -->
+      <ng-container *ngIf="tipo === 'busco_oficina'">
+        <div class="grid grid-cols-2 gap-2">
+          <input type="number" inputmode="numeric" min="1" [(ngModel)]="publicacion.cantidad_piezas" name="cantidad" required
+                 placeholder="Piezas" aria-label="Cantidad de piezas" [ngClass]="inputCls" class="h-12">
+          <div class="relative">
+            <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-emerald-700">R$</span>
+            <input type="number" inputmode="decimal" min="0.01" step="0.01" [(ngModel)]="publicacion.pago_por_pieza" name="pagoLote" required
+                   placeholder="Por pieza" aria-label="Pago por pieza" [ngClass]="inputCls" class="h-12 pl-11">
           </div>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label [ngClass]="ui.etiqueta">Tipo de tejido del lote
-              <select [(ngModel)]="publicacion.tipo_tejido" name="tejidoLote" [ngClass]="ui.inputGrande">
-                <option *ngFor="let tej of tiposTejido" [value]="tej">{{ tej }}</option>
-                <option [value]="otro">Otro (escríbelo)</option>
-              </select>
-            </label>
-            <label *ngIf="publicacion.tipo_tejido === otro" [ngClass]="ui.etiqueta">¿Qué tejido es?
-              <input type="text" maxlength="60" [(ngModel)]="publicacion.tejido_otro" name="tejidoLoteOtro" required placeholder="Ej: Piqué, Waffle, Tule" [ngClass]="ui.inputGrande"></label>
-          </div>
-        </ng-container>
+        </div>
+        <ng-container *ngTemplateOutlet="fila; context: { icono: 'bag', etq: 'Tipo de tejido', val: tejidoFinal, campo: 'tejido' }"></ng-container>
+        <ng-container *ngTemplateOutlet="segmentos; context: { etq: 'Logística de transporte', campo: 'logistica_entrega', opciones: opcLogistica, valor: publicacion.logistica_entrega }"></ng-container>
+      </ng-container>
 
-        <!-- Taller libre -->
-        <ng-container *ngIf="tipo === 'busco_corte'">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label [ngClass]="ui.etiqueta">Especialidad del taller o rubro
-              <select [(ngModel)]="publicacion.especialidad_taller" name="especialidad" [ngClass]="ui.inputGrande">
-                <option *ngFor="let esp of especialidadesTaller" [value]="esp">{{ esp }}</option>
-                <option [value]="otro">Otro rubro (escríbelo)</option>
-              </select>
-            </label>
-            <label [ngClass]="ui.etiqueta">Tipo de tejido o material
-              <select [(ngModel)]="publicacion.tipo_tejido" name="tejido" [ngClass]="ui.inputGrande">
-                <option *ngFor="let tej of tiposTejido" [value]="tej">{{ tej }}</option>
-                <option [value]="otro">Otro (escríbelo)</option>
-              </select>
-            </label>
-            <label *ngIf="publicacion.especialidad_taller === otro" [ngClass]="ui.etiqueta">¿Cuál es tu rubro o servicio?
-              <input type="text" maxlength="60" [(ngModel)]="publicacion.especialidad_otro" name="especialidadOtro" required placeholder="Ej: Lavandería de jeans, uniformes médicos" [ngClass]="ui.inputGrande"></label>
-            <label *ngIf="publicacion.tipo_tejido === otro" [ngClass]="ui.etiqueta">¿Qué tejido o material?
-              <input type="text" maxlength="60" [(ngModel)]="publicacion.tejido_otro" name="tejidoOtro" required placeholder="Ej: Piqué, Waffle, Tule" [ngClass]="ui.inputGrande"></label>
-            <label [ngClass]="ui.etiqueta">Modalidad de servicio
-              <select [(ngModel)]="publicacion.modalidad_trabajo" name="modalidad" [ngClass]="ui.inputGrande">
-                <option value="Feirinha">Solo feirinha (lotes rápidos)</option>
-                <option value="Firma">Solo firma (producción continua)</option>
-                <option value="Ambos">Ambos</option>
-              </select>
-            </label>
-            <label [ngClass]="ui.etiqueta">Capacidad por día o lote
-              <input type="text" maxlength="60" [(ngModel)]="publicacion.capacidad_produccion" name="capacidad" required placeholder="Ej: 500 piezas por día o 300 estampas" [ngClass]="ui.inputGrande">
-            </label>
-          </div>
-        </ng-container>
+      <!-- ===== TALLER LIBRE ===== -->
+      <ng-container *ngIf="tipo === 'busco_corte'">
+        <ng-container *ngTemplateOutlet="fila; context: { icono: 'scissors', etq: 'Especialidad o rubro', val: especialidadFinal, campo: 'especialidad' }"></ng-container>
+        <ng-container *ngTemplateOutlet="fila; context: { icono: 'bag', etq: 'Tipo de tejido o material', val: tejidoFinal, campo: 'tejido' }"></ng-container>
+        <input type="text" maxlength="60" [(ngModel)]="publicacion.capacidad_produccion" name="capacidad" required
+               placeholder="Capacidad: ej. 500 piezas por día" aria-label="Capacidad por día o lote" [ngClass]="inputCls" class="h-12">
+        <ng-container *ngTemplateOutlet="segmentos; context: { etq: 'Modalidad de servicio', campo: 'modalidad_trabajo', opciones: opcModalidadTrabajo, valor: publicacion.modalidad_trabajo }"></ng-container>
+        <ng-container *ngTemplateOutlet="segmentos; context: { etq: 'Logística de transporte', campo: 'logistica_entrega', opciones: opcLogistica, valor: publicacion.logistica_entrega }"></ng-container>
+      </ng-container>
 
-        <!-- Vacante y disponibilidad -->
-        <ng-container *ngIf="tipo === 'busco_funcionario' || tipo === 'busco_trabajo'">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label [ngClass]="ui.etiqueta">{{ tipo === 'busco_funcionario' ? 'Puesto o oficio requerido' : 'Tu puesto / oficio principal' }}
-              <select [(ngModel)]="publicacion.puesto_trabajo" name="puesto" [ngClass]="ui.inputGrande">
-                <option *ngFor="let oficio of puestosYOficios" [value]="oficio">{{ oficio }}</option>
-                <option [value]="otro">Otro oficio (escríbelo)</option>
-              </select>
-            </label>
-            <label *ngIf="publicacion.puesto_trabajo === otro" [ngClass]="ui.etiqueta">¿Qué puesto u oficio?
-              <input type="text" maxlength="60" [(ngModel)]="publicacion.puesto_otro" name="puestoOtro" required placeholder="Ej: Tejedor(a) de tricô, Lavandero(a) de jeans" [ngClass]="ui.inputGrande"></label>
-            <label [ngClass]="ui.etiqueta">{{ tipo === 'busco_funcionario' ? 'Alojamiento' : 'Alojamiento que necesitas' }}
-              <select [(ngModel)]="publicacion.modalidad_alojamiento" name="alojamiento" [ngClass]="ui.inputGrande">
-                <option value="cama_fuera">Cama fuera (turno diario)</option>
-                <option value="cama_dentro">Cama dentro (vive en el taller)</option>
-                <option value="opcional">A convenir</option>
-              </select>
-            </label>
-            <label [ngClass]="ui.etiqueta">{{ tipo === 'busco_funcionario' ? 'Personal buscado' : 'Cómo trabajas' }}
-              <select [(ngModel)]="publicacion.modalidad_contratacion" name="contratacion" [ngClass]="ui.inputGrande">
-                <option value="individual">Individual</option>
-                <option value="casal">Casal (pareja)</option>
-                <option value="equipo">Grupo o equipo completo</option>
-              </select>
-            </label>
-            <label [ngClass]="ui.etiqueta">{{ tipo === 'busco_funcionario' ? 'Hijos que admites' : 'Hijos que viven contigo' }}
-              <select [(ngModel)]="publicacion.cantidad_hijos_permitidos" name="hijos" [ngClass]="ui.inputGrande">
-                <option [ngValue]="0">{{ tipo === 'busco_funcionario' ? 'Solo sin hijos' : 'Ninguno' }}</option>
-                <option [ngValue]="1">1</option><option [ngValue]="2">2</option><option [ngValue]="3">3</option>
-                <option [ngValue]="4">4</option><option [ngValue]="5">5</option><option [ngValue]="6">6 o más</option>
-              </select>
-            </label>
-          </div>
+      <!-- ===== VACANTE / DISPONIBILIDAD ===== -->
+      <ng-container *ngIf="tipo === 'busco_funcionario' || tipo === 'busco_trabajo'">
+        <ng-container *ngTemplateOutlet="fila; context: { icono: 'briefcase', etq: tipo === 'busco_funcionario' ? 'Puesto o oficio requerido' : 'Tu oficio principal', val: puestoFinal, campo: 'puesto' }"></ng-container>
+        <ng-container *ngTemplateOutlet="segmentos; context: { etq: tipo === 'busco_funcionario' ? 'Alojamiento' : 'Alojamiento que necesitas', campo: 'modalidad_alojamiento', opciones: opcAlojamiento, valor: publicacion.modalidad_alojamiento }"></ng-container>
+        <ng-container *ngTemplateOutlet="segmentos; context: { etq: tipo === 'busco_funcionario' ? 'Personal buscado' : 'Cómo trabajas', campo: 'modalidad_contratacion', opciones: opcContratacion, valor: publicacion.modalidad_contratacion }"></ng-container>
 
-          <div class="grid gap-3 sm:grid-cols-2">
-            <label [ngClass]="ui.etiqueta">Tipo de pago
-              <select [(ngModel)]="publicacion.modalidad_pago" name="modPago" [ngClass]="ui.inputGrande">
-                <option value="por_pieza">Por pieza</option>
-                <option value="salario_semanal">Semanal</option>
-                <option value="salario_mensual">Mensual</option>
-              </select>
-            </label>
-            <label [ngClass]="ui.etiqueta">
-              {{ publicacion.modalidad_pago === 'por_pieza' ? 'Pago por pieza (R$, máx. 50)' : 'Pago / salario estimado (R$)' }}
-              <input type="number" inputmode="decimal" min="0" [max]="publicacion.modalidad_pago === 'por_pieza' ? 50 : 25000" step="0.01"
-                     [(ngModel)]="publicacion.pago_por_pieza" name="pagoFunc" required
-                     [placeholder]="publicacion.modalidad_pago === 'por_pieza' ? '1.50' : '2000'" [ngClass]="ui.inputGrande">
-            </label>
-          </div>
-        </ng-container>
+        <!-- Hijos: contador -->
+        <div class="flex items-center justify-between rounded-2xl bg-emerald-50 px-3.5 py-2.5">
+          <span class="text-sm font-semibold text-emerald-900">
+            {{ tipo === 'busco_funcionario' ? 'Hijos que admites' : 'Hijos que viven contigo' }}
+            <span class="block text-[11px] font-medium text-emerald-800/70">
+              {{ publicacion.cantidad_hijos_permitidos === 0 ? (tipo === 'busco_funcionario' ? 'Solo sin hijos' : 'Ninguno') : (publicacion.cantidad_hijos_permitidos === 6 ? '6 o más' : publicacion.cantidad_hijos_permitidos) }}
+            </span>
+          </span>
+          <span class="flex items-center gap-2">
+            <button type="button" (click)="cambiarHijos(-1)" [disabled]="publicacion.cantidad_hijos_permitidos <= 0" aria-label="Quitar uno"
+                    class="flex h-9 w-9 items-center justify-center rounded-full bg-white text-lg font-semibold text-emerald-800 shadow-sm active:bg-emerald-100 disabled:opacity-40">−</button>
+            <span class="w-5 text-center text-sm font-bold text-emerald-900">{{ publicacion.cantidad_hijos_permitidos }}</span>
+            <button type="button" (click)="cambiarHijos(1)" [disabled]="publicacion.cantidad_hijos_permitidos >= 6" aria-label="Agregar uno"
+                    class="flex h-9 w-9 items-center justify-center rounded-full bg-white text-lg font-semibold text-emerald-800 shadow-sm active:bg-emerald-100 disabled:opacity-40">+</button>
+          </span>
+        </div>
 
-        <!-- Beneficios (sólo vacante) -->
-        <fieldset *ngIf="tipo === 'busco_funcionario'">
-          <legend class="mb-2 text-xs font-medium text-slate-700">Qué ofreces</legend>
-          <div class="grid grid-cols-2 gap-2">
-            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2.5 text-sm"><input type="checkbox" [(ngModel)]="publicacion.ofrece_alojamiento" name="chkAloj" class="h-4 w-4 accent-teal-700"> Vivienda</label>
-            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2.5 text-sm"><input type="checkbox" [(ngModel)]="publicacion.ofrece_comida" name="chkComida" class="h-4 w-4 accent-teal-700"> Comida</label>
-            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2.5 text-sm"><input type="checkbox" [(ngModel)]="publicacion.ofrece_wifi" name="chkWifi" class="h-4 w-4 accent-teal-700"> Wi-Fi libre</label>
-            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2.5 text-sm"><input type="checkbox" [(ngModel)]="publicacion.ofrece_banio_privado" name="chkBanio" class="h-4 w-4 accent-teal-700"> Baño privado</label>
-          </div>
-        </fieldset>
+        <ng-container *ngTemplateOutlet="segmentos; context: { etq: 'Tipo de pago', campo: 'modalidad_pago', opciones: opcPago, valor: publicacion.modalidad_pago }"></ng-container>
+        <div class="relative">
+          <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-emerald-700">R$</span>
+          <input type="number" inputmode="decimal" min="0" [max]="publicacion.modalidad_pago === 'por_pieza' ? 50 : 25000" step="0.01"
+                 [(ngModel)]="publicacion.pago_por_pieza" name="pagoFunc" required
+                 [placeholder]="publicacion.modalidad_pago === 'por_pieza' ? 'Pago por pieza (máx. 50)' : 'Pago o salario estimado'"
+                 aria-label="Pago" [ngClass]="inputCls" class="h-12 pl-11">
+        </div>
 
-        <!-- Zona y logística -->
-        <div class="grid gap-3 sm:grid-cols-2">
-          <label [ngClass]="ui.etiqueta">Zona, barrio o ciudad
-            <select [(ngModel)]="publicacion.zona_ubicacion" name="zona" required [ngClass]="ui.inputGrande">
-              <option *ngFor="let z of zonas" [value]="z">{{ z }}</option>
-              <option [value]="otro">Otra ciudad o estado (escríbela)</option>
-            </select>
-          </label>
-          <label *ngIf="publicacion.zona_ubicacion === otro" [ngClass]="ui.etiqueta">¿En qué ciudad?
-            <input type="text" list="polos-textiles" maxlength="60" [(ngModel)]="publicacion.zona_otra" name="zonaOtra" required
-                   placeholder="Ej: Americana - SP" [ngClass]="ui.inputGrande" autocomplete="off">
-            <datalist id="polos-textiles"><option *ngFor="let p of polos" [value]="p"></option></datalist>
-          </label>
-          <label *ngIf="tipo === 'busco_oficina' || tipo === 'busco_corte'" [ngClass]="ui.etiqueta">Logística de transporte
-            <select [(ngModel)]="publicacion.logistica_entrega" name="logistica" [ngClass]="ui.inputGrande">
-              <option value="oficina_retira">El taller retira la carga</option>
-              <option value="tienda_entrega">La tienda entrega en el taller</option>
-              <option value="acuerdo_mutuo">A combinar</option>
-            </select>
-          </label>
+        <!-- Beneficios (solo vacante) -->
+        <div *ngIf="tipo === 'busco_funcionario'">
+          <p class="mb-1 px-1 text-xs font-semibold text-slate-500">Qué ofreces</p>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" *ngFor="let b of beneficios" (click)="alternarBeneficio(b.campo)" [attr.aria-pressed]="publicacion[b.campo]"
+                    class="inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition"
+                    [ngClass]="publicacion[b.campo] ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-slate-700 active:bg-stone-200'">
+              <app-icon *ngIf="publicacion[b.campo]" nombre="check" clase="h-3.5 w-3.5" /> {{ b.texto }}
+            </button>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- Ubicación y máquinas -->
+      <ng-container *ngTemplateOutlet="fila; context: { icono: 'pin', etq: 'Zona o ciudad', val: zonaFinal, campo: 'zona' }"></ng-container>
+
+      <div>
+        <ng-container *ngTemplateOutlet="fila; context: { icono: 'cog', etq: etiquetaMaquinas, val: publicacion.maquinas_requeridas.length ? publicacion.maquinas_requeridas.length + (publicacion.maquinas_requeridas.length === 1 ? ' seleccionada' : ' seleccionadas') : '', campo: 'maquinas' }"></ng-container>
+        <div *ngIf="publicacion.maquinas_requeridas.length" class="mt-2 flex flex-wrap gap-1.5 px-1">
+          <button type="button" *ngFor="let m of publicacion.maquinas_requeridas.slice(0, 4)" (click)="toggleMaquina(m)" [attr.aria-label]="'Quitar ' + nombreMaquina(m)"
+                  class="inline-flex max-w-full items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-900">
+            <span class="truncate">{{ nombreMaquina(m) }}</span><app-icon nombre="x" clase="h-3 w-3 shrink-0" />
+          </button>
+          <span *ngIf="publicacion.maquinas_requeridas.length > 4" class="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-slate-500">+{{ publicacion.maquinas_requeridas.length - 4 }} más</span>
         </div>
       </div>
 
-      <!-- Máquinas / Equipos -->
-      <fieldset [ngClass]="ui.card" class="p-4">
-        <legend class="sr-only">{{ etiquetaMaquinas }}</legend>
-        <p class="mb-2 text-sm font-bold">{{ etiquetaMaquinas }}</p>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" *ngFor="let m of maquinaria" (click)="toggleMaquina(m.id)" [attr.aria-pressed]="isMaquinaSelected(m.id)"
-                  class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600"
-                  [ngClass]="isMaquinaSelected(m.id) ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white text-slate-700 hover:bg-stone-50'">
-            <app-icon [nombre]="isMaquinaSelected(m.id) ? 'check' : 'plus'" clase="w-3.5 h-3.5" /> {{ m.nombre }}
-          </button>
-          <button type="button" *ngFor="let m of maquinasPropias" (click)="toggleMaquina(m)" aria-pressed="true" [attr.aria-label]="'Quitar ' + m"
-                  class="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-700 px-3 py-2 text-sm font-semibold text-white">
-            <app-icon nombre="x" clase="w-3.5 h-3.5" /> {{ m }}
-          </button>
-        </div>
-
-        <div class="mt-3 flex gap-2">
-          <input type="text" maxlength="30" [(ngModel)]="maquinaPropia" [ngModelOptions]="{standalone: true}"
-                 (keydown.enter)="$event.preventDefault(); agregarMaquinaPropia()"
-                 placeholder="Otra máquina que no está en la lista" aria-label="Otra máquina" [ngClass]="ui.inputGrande" class="min-w-0 flex-1">
-          <button type="button" (click)="agregarMaquinaPropia()" [ngClass]="ui.btnSecundario" class="shrink-0">Agregar</button>
-        </div>
-      </fieldset>
-
       <!-- Anuncio VIP -->
-      <section *ngIf="puedeDestacar()" [ngClass]="ui.card" class="p-4">
-        <label class="flex cursor-pointer items-start gap-3" [class.opacity-60]="!vipDisponible()">
-          <input type="checkbox" [(ngModel)]="publicacion.destacado" name="destacado" [disabled]="!vipDisponible()" class="mt-1 h-4 w-4 shrink-0 accent-teal-700">
-          <span>
-            <span class="flex items-center gap-1.5 text-sm font-bold"><app-icon nombre="star" clase="w-4 h-4 text-amber-500" /> Anuncio VIP (destacado)</span>
-            <span class="mt-0.5 block text-xs text-slate-500">Se queda fijo arriba del feed y rota entre los destacados.
+      <section *ngIf="puedeDestacar()" class="space-y-2">
+        <label class="flex cursor-pointer items-center gap-3 rounded-2xl bg-emerald-50 px-3.5 py-2.5" [class.opacity-60]="!vipDisponible()">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-yellow-500 shadow-sm"><app-icon nombre="star" clase="h-4 w-4" /></span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-semibold text-emerald-900">Anuncio VIP</span>
+            <span class="block text-[11px] leading-snug text-emerald-800/70">Fijo arriba del feed.
               <ng-container *ngIf="vipTope() === null">Tu plan no tiene un cupo VIP configurado.</ng-container>
               <ng-container *ngIf="vipTope() !== null">Este mes usaste {{ vipUsados() }} de {{ vipTope() }}.</ng-container>
             </span>
           </span>
+          <input type="checkbox" [(ngModel)]="publicacion.destacado" (change)="activarVip($event)" name="destacado" [disabled]="!vipDisponible()" class="peer sr-only">
+          <span aria-hidden="true" class="relative h-6 w-11 shrink-0 rounded-full bg-stone-300 transition peer-checked:bg-emerald-600 peer-focus-visible:ring-2 peer-focus-visible:ring-emerald-500 after:absolute after:left-0.5 after:top-0.5 after:h-5 after:w-5 after:rounded-full after:bg-white after:shadow after:transition after:content-[''] peer-checked:after:translate-x-5"></span>
         </label>
-        <a *ngIf="!vipDisponible()" routerLink="/planes" class="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 hover:underline">
-          <app-icon nombre="verified" clase="w-3.5 h-3.5" /> {{ vipTope() === 0 ? 'Los anuncios VIP se incluyen con un plan de pago' : 'Mejora tu plan para tener más anuncios VIP' }}
+
+        <div *ngIf="publicacion.destacado" class="rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/50 p-3">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-xs font-bold text-emerald-900">Imagen VIP, casilla {{ vipSlot() || '-' }}</p>
+            <button *ngIf="vipImagenArchivo()" type="button" (click)="vaciarImagenVip()" class="text-[11px] font-bold text-rose-700">Eliminar</button>
+          </div>
+          <div class="mt-2 flex items-center gap-3">
+            <img *ngIf="vipImagenPreview()" [src]="vipImagenPreview()" alt="Vista previa VIP" class="h-16 w-28 rounded-xl object-cover">
+            <label class="flex min-h-16 flex-1 cursor-pointer items-center justify-center rounded-xl bg-white px-3 text-center text-xs font-semibold text-emerald-800 shadow-sm active:bg-emerald-50">
+              {{ vipImagenArchivo() ? 'Cambiar imagen' : 'Subir imagen 960 × 540' }}
+              <input type="file" accept="image/jpeg,image/png,image/webp" (change)="elegirImagenVip($event)" class="hidden">
+            </label>
+          </div>
+        </div>
+
+        <a *ngIf="!vipDisponible()" routerLink="/planes" class="inline-flex items-center gap-1.5 px-1 text-xs font-semibold text-emerald-700">
+          <app-icon nombre="verified" clase="h-3.5 w-3.5" /> {{ vipTope() === 0 ? 'Los anuncios VIP se incluyen con un plan de pago' : 'Mejora tu plan para tener más anuncios VIP' }}
         </a>
       </section>
 
-      <label [ngClass]="ui.etiqueta">Notas adicionales (opcional)
-        <textarea [(ngModel)]="publicacion.descripcion" name="descripcion" rows="3" maxlength="1000" placeholder="Empaque, hilos especiales, horarios, cocina o medidas..." [ngClass]="ui.inputGrande"></textarea>
-      </label>
-
-      <!-- Barra de acción: queda a la vista en móvil -->
-      <div class="sticky bottom-[var(--app-bottom-nav-h,0px)] z-20 -mx-3 border-t border-stone-200 bg-white/90 px-3 pt-3 backdrop-blur pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:mx-0 sm:rounded-2xl sm:border sm:px-4">
-        <p class="mb-2 text-center text-xs text-slate-500">Tu anuncio estará visible {{ diasVigencia }} días.</p>
-        <div class="flex gap-3">
-          <button type="button" (click)="cancelarYVolver()" [ngClass]="ui.btnSecundario" class="w-1/3 !py-3">Cancelar</button>
-          <button type="submit" [disabled]="!pubForm.form.valid || cargando() || !limiteAnuncios().ok" [ngClass]="ui.btnPrimario" class="w-2/3 !py-3">
-            {{ cargando() ? 'Publicando...' : 'Publicar anuncio' }}
-          </button>
-        </div>
+      <!-- Confirmar: queda a la vista en móvil -->
+      <div class="sticky bottom-[var(--app-bottom-nav-h,0px)] z-20 -mx-3 bg-white/90 px-3 pt-2 backdrop-blur pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
+        <p class="mb-1.5 text-center text-xs text-slate-500">Tu anuncio estará visible {{ diasVigencia }} días</p>
+        <button type="submit" [disabled]="!pubForm.form.valid || cargando() || !limiteAnuncios().ok"
+                class="h-14 w-full rounded-2xl bg-emerald-600 text-base font-semibold text-white shadow-sm transition active:bg-emerald-700 disabled:bg-emerald-200 disabled:text-white/80">
+          {{ cargando() ? 'Publicando...' : 'Confirmar y publicar' }}
+        </button>
       </div>
     </form>
+  </div>
+
+  <!-- ============ Plantillas reutilizables ============ -->
+
+  <!-- Fila que abre un selector -->
+  <ng-template #fila let-icono="icono" let-etq="etq" let-val="val" let-campo="campo">
+    <button type="button" (click)="abrirPicker(campo)" aria-haspopup="dialog"
+            class="flex w-full items-center gap-3 rounded-2xl bg-emerald-50 px-3.5 py-2.5 text-left transition active:bg-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600">
+      <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-sm"><app-icon [nombre]="icono" clase="h-4 w-4" /></span>
+      <span class="min-w-0 flex-1">
+        <span class="block text-[11px] font-medium text-emerald-800/70">{{ etq }}</span>
+        <span class="block truncate text-sm font-semibold" [ngClass]="val ? 'text-emerald-900' : 'text-slate-400'">{{ val || 'Elegir' }}</span>
+      </span>
+      <app-icon nombre="arrow-left" clase="h-4 w-4 shrink-0 rotate-180 text-emerald-700" />
+    </button>
+  </ng-template>
+
+  <!-- Control segmentado para listas cortas -->
+  <ng-template #segmentos let-etq="etq" let-campo="campo" let-opciones="opciones" let-valor="valor">
+    <div>
+      <p class="mb-1 px-1 text-xs font-semibold text-slate-500">{{ etq }}</p>
+      <div role="radiogroup" [attr.aria-label]="etq" class="grid grid-flow-col auto-cols-fr gap-1 rounded-2xl bg-stone-100 p-1">
+        <button type="button" role="radio" *ngFor="let o of opciones" (click)="fijar(campo, o.v)" [attr.aria-checked]="valor === o.v"
+                class="rounded-xl px-1.5 py-2.5 text-xs font-semibold transition"
+                [ngClass]="valor === o.v ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-500'">{{ o.t }}</button>
+      </div>
+    </div>
+  </ng-template>
+
+  <!-- Hoja inferior de selección -->
+  <div *ngIf="picker() as c" class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" [attr.aria-label]="tituloPicker()">
+    <button type="button" class="absolute inset-0 bg-slate-900/50" aria-label="Cerrar" (click)="cerrarPicker()"></button>
+
+    <div class="relative flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-xl sm:rounded-3xl">
+      <div class="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300 sm:hidden"></div>
+      <div class="flex items-center justify-between px-4 pb-2 pt-3">
+        <h3 class="text-base font-bold">{{ tituloPicker() }}</h3>
+        <button type="button" (click)="cerrarPicker()" aria-label="Cerrar" class="flex h-9 w-9 items-center justify-center rounded-full bg-stone-100 active:bg-stone-200"><app-icon nombre="x" clase="h-4 w-4" /></button>
+      </div>
+
+      <div class="px-4 pb-2">
+        <div class="relative">
+          <app-icon nombre="search" clase="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event); errorPicker.set('')" [ngModelOptions]="{ standalone: true }"
+                 (keydown.enter)="$event.preventDefault(); usarTextoPropio()" [placeholder]="placeholderBusqueda()" aria-label="Buscar"
+                 maxlength="60" autocomplete="off"
+                 class="h-11 w-full rounded-full bg-stone-100 pl-10 pr-4 text-sm outline-none placeholder:text-slate-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/30">
+        </div>
+        <p *ngIf="errorPicker()" role="alert" class="mt-2 px-1 text-xs font-medium text-rose-700">{{ errorPicker() }}</p>
+      </div>
+
+      <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <!-- Usar lo escrito -->
+        <button *ngIf="textoPropioDisponible() as txt" type="button" (click)="usarTextoPropio()"
+                class="mx-2 mb-1 flex w-[calc(100%-1rem)] items-center gap-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50 px-3 py-3 text-left text-sm font-semibold text-emerald-800 active:bg-emerald-100">
+          <app-icon nombre="plus" clase="h-4 w-4 shrink-0" /> <span class="min-w-0 truncate">{{ c === 'maquinas' ? 'Agregar' : 'Usar' }} «{{ txt }}»</span>
+        </button>
+
+        <!-- Máquinas: selección múltiple -->
+        <ng-container *ngIf="c === 'maquinas'">
+          <button type="button" *ngFor="let m of listaMaquinas()" (click)="toggleMaquina(m.id)" [attr.aria-pressed]="isMaquinaSelected(m.id)"
+                  class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-sm"
+                  [ngClass]="isMaquinaSelected(m.id) ? 'bg-emerald-50 font-semibold text-emerald-900' : 'text-slate-700 active:bg-stone-100'">
+            <span class="min-w-0">{{ m.nombre }}</span>
+            <span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border" [ngClass]="isMaquinaSelected(m.id) ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-300'">
+              <app-icon *ngIf="isMaquinaSelected(m.id)" nombre="check" clase="h-3.5 w-3.5" />
+            </span>
+          </button>
+          <p *ngIf="listaMaquinas().length === 0 && !textoPropioDisponible()" class="px-4 py-6 text-center text-sm text-slate-500">Sin resultados.</p>
+        </ng-container>
+
+        <!-- Resto de campos: selección única -->
+        <ng-container *ngIf="c !== 'maquinas'">
+          <div *ngFor="let g of gruposFiltrados()">
+            <p *ngIf="g.titulo" class="px-4 pb-1 pt-3 text-xs font-semibold text-slate-400">{{ g.titulo }}</p>
+            <button type="button" *ngFor="let item of g.items" (click)="elegirOpcion(item)" [attr.aria-pressed]="valorActual(c) === item"
+                    class="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left text-sm"
+                    [ngClass]="valorActual(c) === item ? 'bg-emerald-50 font-semibold text-emerald-900' : 'text-slate-700 active:bg-stone-100'">
+              <span class="min-w-0">{{ item }}</span>
+              <app-icon *ngIf="valorActual(c) === item" nombre="check" clase="h-4 w-4 shrink-0 text-emerald-600" />
+            </button>
+          </div>
+          <p *ngIf="gruposFiltrados().length === 0 && !textoPropioDisponible()" class="px-4 py-6 text-center text-sm text-slate-500">Sin resultados. Escribe el tuyo arriba.</p>
+        </ng-container>
+      </div>
+
+      <div *ngIf="c === 'maquinas'" class="border-t border-stone-200 px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <button type="button" (click)="cerrarPicker()" class="h-12 w-full rounded-2xl bg-emerald-600 text-sm font-bold text-white active:bg-emerald-700">
+          Listo, {{ publicacion.maquinas_requeridas.length }} {{ publicacion.maquinas_requeridas.length === 1 ? 'seleccionada' : 'seleccionadas' }}
+        </button>
+      </div>
+    </div>
   </div>
 </div>

@@ -5,9 +5,7 @@ import {
   Ciclo,
   Limites,
   MESES_CICLO,
-  DESCUENTO_CICLO,
   calcularPrecioCiclo,
-  PLANES,
   Plan,
   PlanId,
   maxCompanerosCorteDePlan,
@@ -84,7 +82,6 @@ export interface CotizacionSuscripcion {
   monto_usdt: number;
   receptor_binance_id: string | null;
   receptor_nombre: string | null;
-  origen: 'servidor' | 'catalogo';
 }
 
 const USO_VACIO: UsoPlan = {
@@ -103,8 +100,8 @@ function redondearDosDecimales(valor: number): number {
 /**
  * Tarifa en USDT / USDC (1:1) SOLO para suscripciones. Los montos internos (cortes, vales,
  * liquidaciones) van siempre en reales: ver helpers.moneda.
- * Única fuente de precios: columnas mensual/trimestral/anual de la tabla `planes` (centavos).
- * Si el catálogo aún no cargó, se usan los valores de respaldo de PLANES (mismos números que la migración).
+ * La cotización del servidor es la autoridad; las columnas de `planes` (centavos) sólo respaldan
+ * la presentación del catálogo mientras se despliega `cotizar_catalogo`.
  */
 function tarifaUsdt(
   fila: { mensual?: number | null; trimestral?: number | null; anual?: number | null } | undefined,
@@ -120,7 +117,7 @@ function tarifaUsdt(
   const base = mensual * meses;
   const pct = ciclo === 'mensual' || base <= 0
     ? 0
-    : Math.max(0, Math.round((1 - centavos / base) * 100));
+    : Math.max(0, Math.round(((base - centavos) / base) * 10_000) / 100);
   return { monto: redondearDosDecimales(centavos / 100), descuentoPct: pct };
 }
 
@@ -138,6 +135,8 @@ export class PlanService {
   readonly uso = signal<UsoPlan>(USO_VACIO);
   /** Catálogo que administras en la tabla `planes` (sin planes gratis). */
   readonly catalogo = signal<any[]>([]);
+  readonly catalogoAviso = signal<string | null>(null);
+  readonly catalogoError = signal<string | null>(null);
 
   readonly rangoCosmeticos = computed<number>(() => calcularRango(this.limites()));
 
@@ -345,33 +344,69 @@ export class PlanService {
     return r;
   }
 
-  /** Catálogo de planes administrable (tabla `planes`). Si falla, la app usa el catálogo del código. */
+  /** Catálogo cotizado por el servidor, con lectura directa de `planes` sólo si aún no existe el RPC. */
   async cargarCatalogo(): Promise<void> {
-    const { data, error } = await this.db
+    this.catalogoError.set(null);
+    this.catalogoAviso.set(null);
+
+    const { data, error } = await this.db.rpc('cotizar_catalogo');
+    if (!error) {
+      if (!Array.isArray(data)) {
+        this.catalogo.set([]);
+        this.catalogoError.set('El catálogo de planes devolvió un formato inesperado.');
+        return;
+      }
+      this.catalogo.set(data);
+      return;
+    }
+
+    if (error.code !== 'PGRST202') {
+      this.catalogo.set([]);
+      this.catalogoError.set(error.message || 'No se pudo cargar el catálogo de planes.');
+      return;
+    }
+
+    this.catalogoAviso.set('cotizar_catalogo() aún no está disponible; los precios se leen directamente de public.planes.');
+    const { data: planes, error: errorTabla } = await this.db
       .from('planes')
       .select('id, nombre, grupo, mensual, trimestral, anual, resumen, beneficios, apariencia, limites, activo, orden, popular, es_gratis')
       .eq('activo', true)
       .order('orden', { ascending: true });
-    if (!error && data) this.catalogo.set(data);
+    if (errorTabla) {
+      this.catalogo.set([]);
+      this.catalogoError.set(errorTabla.message || 'No se pudo cargar el catálogo de planes.');
+      return;
+    }
+    this.catalogo.set(planes ?? []);
   }
 
   /** Planes de pago de un grupo, ordenados, con el formato que usa la pantalla de planes. */
   planesCatalogo(grupo: string): Plan[] {
     return this.catalogo()
       .filter(p => p.grupo === grupo && !p.es_gratis)
-      .map(p => ({
-        id: p.id as PlanId,
-        nombre: p.nombre,
-        grupo: p.grupo,
-        mensual: p.mensual,
-        trimestral: p.trimestral,
-        anual: p.anual,
-        popular: !!p.popular,
-        resumen: p.resumen ?? '',
-        limites: (p.limites ?? {}) as Limites,
-        beneficios: (Array.isArray(p.beneficios) ? p.beneficios : []) as Beneficio[],
-        apariencia: (p.apariencia ?? []) as string[],
-      }));
+      .map(p => {
+        const limites = (p.limites ?? {}) as Limites;
+        const beneficios = (Array.isArray(p.beneficios) ? p.beneficios : [])
+          .map((b: Beneficio) => ({ ...b })) as Beneficio[];
+        const vip = limites.anuncios_vip_mes;
+        const beneficioVip = vip === null
+          ? null
+          : { txt: vip === 0 ? 'Sin anuncios VIP incluidos' : `Hasta ${vip} anuncio${vip === 1 ? '' : 's'} VIP al mes`, auto: true };
+        if (beneficioVip && !beneficios.some(b => /VIP/i.test(b.txt))) beneficios.unshift(beneficioVip);
+        return {
+          id: p.id as PlanId,
+          nombre: p.nombre,
+          grupo: p.grupo,
+          mensual: p.mensual,
+          trimestral: p.trimestral,
+          anual: p.anual,
+          popular: !!p.popular,
+          resumen: p.resumen ?? '',
+          limites,
+          beneficios,
+          apariencia: (p.apariencia ?? []) as string[],
+        };
+      });
   }
 
   nombreDe(id: string | null | undefined): string {
@@ -468,56 +503,41 @@ export class PlanService {
   async cotizarSuscripcion(planId: string, ciclo: Ciclo): Promise<CotizacionSuscripcion> {
     const planLimpio = (planId || '').toLowerCase().trim();
     const enCatalogo = this.catalogo().find(p => p.id === planLimpio && !p.es_gratis);
-    const enCodigo = PLANES.find(p => p.id === planLimpio);
-    const planCatalogo = enCatalogo ?? enCodigo;
-    if (!planCatalogo) {
+    if (!planLimpio) {
       throw new Error('El plan seleccionado no es válido.');
     }
 
-    const tarifaLocal = tarifaUsdt(planCatalogo as any, ciclo);
-
     const { data, error } = await this.db.rpc('cotizar_suscripcion', {
-      p_plan: planCatalogo.id,
+      p_plan: planLimpio,
       p_ciclo: ciclo,
     });
 
-    if (!error && data) {
-      const c = data as any;
-      const montoServidor =
-        c.monto_usdt !== undefined && c.monto_usdt !== null
-          ? redondearDosDecimales(Number(c.monto_usdt))
-          : tarifaLocal.monto;
-
-      return {
-        plan: c.plan ?? planCatalogo.id,
-        nombre: c.nombre ?? planCatalogo.nombre,
-        ciclo: (c.ciclo ?? ciclo) as Ciclo,
-        meses: Number(c.meses ?? MESES_CICLO[ciclo]),
-        descuento_pct:
-          c.descuento_pct !== undefined && c.descuento_pct !== null
-            ? Number(c.descuento_pct)
-            : tarifaLocal.descuentoPct,
-        monto_usdt: montoServidor,
-        receptor_binance_id: c.receptor_binance_id ?? null,
-        receptor_nombre: c.receptor_nombre ?? null,
-        origen: 'servidor',
-      };
+    if (error) throw new Error(error.message || 'No se pudo cotizar el plan.');
+    if (!data || typeof data !== 'object') {
+      throw new Error('El servidor devolvió una cotización inválida.');
     }
 
-    if (error && error.code !== 'PGRST202') {
-      throw new Error(error.message || 'No se pudo cotizar el plan.');
+    const quote = data as any;
+    const monto = Number(quote.monto_usdt);
+    const descuento = Number(quote.descuento_pct);
+    const meses = Number(quote.meses);
+    if (
+      quote.monto_usdt === null || quote.monto_usdt === undefined || !Number.isFinite(monto) ||
+      quote.descuento_pct === null || quote.descuento_pct === undefined || !Number.isFinite(descuento) ||
+      !Number.isInteger(meses) || meses <= 0
+    ) {
+      throw new Error('El servidor devolvió una cotización incompleta.');
     }
 
     return {
-      plan: planCatalogo.id,
-      nombre: planCatalogo.nombre,
-      ciclo,
-      meses: MESES_CICLO[ciclo],
-      descuento_pct: tarifaLocal.descuentoPct,
-      monto_usdt: tarifaLocal.monto,
-      receptor_binance_id: null,
-      receptor_nombre: 'CosturaPronta / ProntoYA',
-      origen: 'catalogo',
+      plan: quote.plan ?? planLimpio,
+      nombre: quote.nombre ?? enCatalogo?.nombre ?? nombreDePlan(planLimpio),
+      ciclo: (quote.ciclo ?? ciclo) as Ciclo,
+      meses,
+      descuento_pct: descuento,
+      monto_usdt: redondearDosDecimales(monto),
+      receptor_binance_id: quote.receptor_binance_id ?? null,
+      receptor_nombre: quote.receptor_nombre ?? null,
     };
   }
 
@@ -544,19 +564,26 @@ export class PlanService {
   }
 
   private filaDePlan(planId: string) {
-    return this.catalogo().find(p => p.id === planId) ?? PLANES.find(p => p.id === planId);
+    return this.catalogo().find(p => p.id === planId);
   }
 
   precioEnUsdt(planId: string, ciclo: Ciclo): number {
-    return tarifaUsdt(this.filaDePlan(planId), ciclo).monto;
+    const fila = this.filaDePlan(planId);
+    const cotizacion = fila?.cotizaciones?.[ciclo];
+    const precioServidor = Number(cotizacion?.monto_usdt);
+    if (Number.isFinite(precioServidor) && precioServidor >= 0) {
+      return redondearDosDecimales(precioServidor);
+    }
+    return tarifaUsdt(fila, ciclo).monto;
   }
 
-  /** Descuento real del ciclo (calculado con los precios del plan; sin plan, el descuento estándar). */
+  /** Descuento real del ciclo desde la cotización del servidor o, en su ausencia, desde precios en centavos. */
   descuentoPorcentaje(ciclo: Ciclo, planId?: string): number {
-    if (planId) {
-      const fila = this.filaDePlan(planId);
-      if (fila) return tarifaUsdt(fila, ciclo).descuentoPct;
-    }
-    return Math.round((DESCUENTO_CICLO[ciclo] ?? 0) * 100);
+    if (!planId) return 0;
+    const fila = this.filaDePlan(planId);
+    const cotizacion = fila?.cotizaciones?.[ciclo];
+    const descuentoServidor = Number(cotizacion?.descuento_pct);
+    if (Number.isFinite(descuentoServidor) && descuentoServidor >= 0) return descuentoServidor;
+    return tarifaUsdt(fila, ciclo).descuentoPct;
   }
 }

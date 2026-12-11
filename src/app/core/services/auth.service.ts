@@ -36,13 +36,15 @@ export class AuthService {
       await this.cargarPerfil(session.user.id);
     }
 
-    this.sb.auth.onAuthStateChange(async (_event, sesion) => {
-      this.usuarioAuth.set(sesion?.user ?? null);
-      if (sesion?.user) {
-        await this.cargarPerfil(sesion.user.id);
-      } else {
-        this.perfil.set(null);
-      }
+    this.sb.auth.onAuthStateChange((_event, sesion) => {
+      queueMicrotask(() => {
+        this.usuarioAuth.set(sesion?.user ?? null);
+        if (sesion?.user) {
+          void this.cargarPerfil(sesion.user.id);
+        } else {
+          this.perfil.set(null);
+        }
+      });
     });
   }
 

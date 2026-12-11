@@ -1,642 +1,603 @@
-<div class="min-h-[calc(100dvh-var(--header-h,4rem))] bg-[#F6F8F6] pb-10 pt-2 text-slate-900">
+<div class="min-h-[calc(100dvh-var(--header-h,4rem))] overflow-x-hidden bg-[#F6F7F3] pb-16 text-[#14171A]">
   <app-toast [aviso]="aviso()" />
 
-  <div class="mx-auto max-w-4xl space-y-3">
-    <!-- Encabezado estilo app moderna -->
-    <header class="flex items-center justify-between gap-2 px-1">
+  <div class="mx-auto w-full min-w-0 max-w-md space-y-5 px-4 pt-4 sm:max-w-2xl max-sm:space-y-2.5 max-sm:px-2 max-sm:pt-2">
+    <!-- Saludo / título -->
+    <header class="flex items-center justify-between gap-3 max-sm:gap-1.5">
       <div class="min-w-0">
-        <p class="text-[11px] font-medium text-slate-400">Gestión de taller</p>
-        <h1 class="truncate text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
-          Cortes y cobros (R$)
-        </h1>
+        <p class="text-xs font-semibold text-slate-500">Tus trabajos y cobros · en R$</p>
+        <h1 class="truncate text-2xl font-extrabold tracking-tight">Mis cortes</h1>
       </div>
-
       <button
         type="button"
         [disabled]="bloqueadoPorPlan()"
         (click)="abrirNuevoCorte()"
-        class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-emerald-900/15 transition hover:bg-emerald-800 active:scale-95 disabled:opacity-50"
+        aria-label="Nuevo corte"
+        class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-white shadow-sm transition active:scale-95 disabled:opacity-40"
       >
-        <app-icon nombre="plus" clase="w-4 h-4" />
-        <span>Nuevo corte</span>
+        <app-icon nombre="plus" clase="w-5 h-5" />
       </button>
     </header>
 
-    <!-- Bloqueo plan básico -->
+    <!-- Aviso de plan -->
     <div
       *ngIf="bloqueadoPorPlan()"
-      class="flex items-center justify-between gap-2 rounded-2xl border border-amber-300/80 bg-amber-50 px-3 py-2.5 text-amber-950"
+      class="flex items-center justify-between gap-2 rounded-2xl bg-emerald-800 px-4 py-3 text-white max-sm:gap-1 max-sm:px-2 max-sm:py-1.5"
     >
-      <div class="flex min-w-0 items-center gap-2">
-        <app-icon nombre="lock" clase="w-4 h-4 shrink-0 text-amber-700" />
-        <p class="truncate text-xs font-semibold">Bloqueado en plan básico · Requiere plan activo.</p>
+      <div class="flex min-w-0 items-center gap-2 max-sm:gap-1">
+        <app-icon nombre="lock" clase="w-4 h-4 shrink-0 text-white" />
+        <p class="text-xs font-semibold">Activa un plan para registrar tus cortes.</p>
       </div>
       <a
         routerLink="/planes"
-        class="shrink-0 rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-800"
+        class="shrink-0 rounded-full bg-emerald-700 px-3.5 py-1.5 text-xs font-extrabold text-white"
       >
-        Planes
+        Ver planes
       </a>
     </div>
 
     <div
       [attr.aria-disabled]="bloqueadoPorPlan()"
-      [ngClass]="bloqueadoPorPlan() ? 'pointer-events-none select-none opacity-45 grayscale-[30%]' : ''"
-      class="space-y-3 transition-opacity"
+      [ngClass]="bloqueadoPorPlan() ? 'pointer-events-none select-none opacity-50' : ''"
+      class="space-y-5 transition-opacity max-sm:space-y-2.5"
     >
-      <!-- Hero financiero en Verde Corporativo + Filtros -->
-      <section class="overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-950 via-emerald-800 to-emerald-700 p-1 text-white shadow-md shadow-emerald-950/15 sm:p-2">
-        <div class="flex items-center justify-between gap-2">
+      <!-- ============ TARJETA PRINCIPAL: cuánto te deben ============ -->
+      <section class="rounded-[28px] bg-emerald-700 p-5 text-white shadow-sm max-sm:p-2.5">
+        <div class="flex items-start justify-between gap-3 max-sm:gap-1.5">
+          <div class="min-w-0">
+            <p class="text-xs font-bold text-white/80">Te falta cobrar</p>
+            <p class="mt-1 text-4xl font-extrabold leading-none tracking-tight max-sm:mt-0.5">
+              <span class="text-lg font-bold align-top">R$</span>
+              {{ resumen().porCobrar | number:'1.2-2' }}
+            </p>
+          </div>
+          <span class="shrink-0 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-white max-sm:px-1.5 max-sm:py-0.5">
+            {{ resumen().cantidad }} {{ resumen().cantidad === 1 ? 'corte' : 'cortes' }}
+          </span>
+        </div>
+
+        <div class="mt-4 h-2.5 overflow-hidden rounded-full bg-white/25 max-sm:mt-2">
+          <div
+            class="h-full rounded-full bg-[#14171A] transition-all"
+            [style.width.%]="resumen().pct"
+          ></div>
+        </div>
+        <p class="mt-2 text-xs font-semibold text-white/85 max-sm:mt-1">
+          Ya cobraste R$ {{ resumen().cobrado | number:'1.2-2' }} de R$ {{ resumen().total | number:'1.2-2' }}
+          · {{ resumen().pct }}%
+        </p>
+
+        <button
+          type="button"
+          [disabled]="bloqueadoPorPlan()"
+          (click)="abrirNuevoCorte()"
+          class="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-[#14171A] py-3 text-sm font-extrabold text-white transition active:scale-[0.99] max-sm:mt-2 max-sm:gap-1"
+        >
+          <app-icon nombre="plus" clase="w-4 h-4 text-white" />
+          Registrar un corte nuevo
+        </button>
+
+        <!-- Switch: ver / ocultar la lista de cortes -->
+        <div class="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-3 py-2 max-sm:mt-2 max-sm:gap-1.5 max-sm:px-2">
+          <div class="min-w-0">
+            <p class="truncate text-xs font-extrabold">Elegir otro corte</p>
+            <p class="truncate text-[11px] text-white/75">
+              {{ corteActivo()?.corte?.descripcion || 'Sin cortes con este filtro' }}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            [attr.aria-checked]="verListaCortes()"
+            aria-label="Mostrar lista de cortes"
+            (click)="verListaCortes.set(!verListaCortes())"
+            class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
+            [ngClass]="verListaCortes() ? 'bg-[#14171A]' : 'bg-white/30'"
+          >
+            <span
+              class="inline-block h-5 w-5 rounded-full bg-white shadow transition-transform"
+              [ngClass]="verListaCortes() ? 'translate-x-[22px]' : 'translate-x-0.5'"
+            ></span>
+          </button>
+        </div>
+
+        <div *ngIf="verListaCortes()" class="mt-2 max-h-64 space-y-1.5 overflow-y-auto overscroll-contain max-sm:mt-1.5">
+          <div *ngIf="cargando()" class="h-14 animate-pulse rounded-2xl bg-white/20"></div>
+
+          <p
+            *ngIf="!cargando() && cortesVistaFiltrados().length === 0"
+            class="rounded-2xl bg-white/10 px-3 py-3 text-center text-xs font-semibold text-white/85"
+          >
+            Aquí no hay cortes todavía. Cambia el filtro o registra uno nuevo.
+          </p>
+
+          <button
+            type="button"
+            *ngFor="let it of cortesVistaFiltrados()"
+            (click)="seleccionarCorte(it.corte.id)"
+            class="flex w-full min-w-0 items-center gap-2.5 rounded-2xl bg-white p-2.5 text-left text-[#14171A] transition max-sm:gap-1.5 max-sm:p-2"
+            [ngClass]="it.corte.id === corteActivo()?.corte?.id ? 'ring-2 ring-[#14171A]' : 'ring-1 ring-transparent hover:ring-slate-300'"
+          >
+            <span class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-800 text-sm font-extrabold text-white">
+              {{ (it.corte.descripcion || '?').charAt(0).toUpperCase() }}
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-xs font-extrabold">{{ it.corte.descripcion }}</span>
+              <span class="block truncate text-[11px] text-slate-500">{{ it.resumenLinea }}</span>
+            </span>
+            <span class="shrink-0 text-right">
+              <span class="block text-xs font-extrabold">R$ {{ it.total | number:'1.2-2' }}</span>
+              <span
+                class="mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold"
+                [ngClass]="{
+                  'bg-emerald-700 text-white': it.corte.estado_pago === 'pagado',
+                  'bg-amber-100 text-amber-900': it.corte.estado_pago === 'parcial',
+                  'bg-slate-100 text-slate-700': it.corte.estado_pago === 'en_espera_de_pago'
+                }"
+              >
+                {{ it.corte.estado_pago === 'pagado' ? 'Cobrado' : it.corte.estado_pago === 'parcial' ? 'Parcial' : 'Por cobrar' }}
+              </span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ============ FILTROS: simples, con contador ============ -->
+      <section class="space-y-2.5 max-sm:space-y-1.5">
+        <div class="flex items-center justify-between gap-2 max-sm:gap-1">
+          <h2 class="text-sm font-extrabold">¿Qué quieres ver?</h2>
           <select
-            id="filtroMes"
             aria-label="Mes de ingreso"
             [disabled]="bloqueadoPorPlan()"
             [ngModel]="mesSeleccionado()"
             (ngModelChange)="mesSeleccionado.set($event)"
-            class="rounded-full border border-white/20 bg-white/10 px-2 py-1 text-xs font-semibold text-white outline-none backdrop-blur-sm focus:border-white/40 [&>option]:text-slate-900"
+            class="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold outline-none focus:border-[#14171A]"
           >
             <option value="todos">Todos los meses</option>
             <option *ngFor="let m of mesesDisponibles()" [value]="m.clave">
               {{ m.etiqueta }} ({{ m.cantidad }})
             </option>
           </select>
-
-          <div class="flex gap-1 overflow-x-auto">
-            <button
-              type="button"
-              *ngFor="let f of filtrosEstado"
-              [disabled]="bloqueadoPorPlan()"
-              (click)="filtroEstado.set(f.id)"
-              class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition"
-              [ngClass]="filtroEstado() === f.id
-                ? 'bg-white text-emerald-900 shadow-xs'
-                : 'bg-white/10 text-emerald-100 hover:bg-white/20'"
-            >
-              {{ f.etiqueta }}
-            </button>
-          </div>
         </div>
 
-        <!-- 4 KPIs sin padding desperdiciado -->
-        <div class="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2">
-          <div class="rounded-2xl bg-white/10 px-2.5 py-2 backdrop-blur-xs">
-            <p class="text-[10px] font-medium text-emerald-200">Acabado</p>
-            <p class="mt-0.5 text-sm font-extrabold tracking-tight text-white">
-              R$ {{ resumenPeriodo().montoAcabado | number:'1.2-2' }}
-            </p>
-          </div>
-          <div class="rounded-2xl bg-white/10 px-2.5 py-2 backdrop-blur-xs">
-            <p class="text-[10px] font-medium text-emerald-200">En proceso</p>
-            <p class="mt-0.5 text-sm font-extrabold tracking-tight text-amber-200">
-              R$ {{ resumenPeriodo().montoEnProceso | number:'1.2-2' }}
-            </p>
-          </div>
-          <div class="rounded-2xl bg-white/10 px-2.5 py-2 backdrop-blur-xs">
-            <p class="text-[10px] font-medium text-emerald-200">Por cobrar</p>
-            <p class="mt-0.5 text-sm font-extrabold tracking-tight text-rose-200">
-              R$ {{ resumenPeriodo().porCobrar | number:'1.2-2' }}
-            </p>
-          </div>
-          <div class="rounded-2xl bg-white/10 px-2.5 py-2 backdrop-blur-xs">
-            <p class="text-[10px] font-medium text-emerald-200">Pagado</p>
-            <p class="mt-0.5 text-sm font-extrabold tracking-tight text-emerald-100">
-              R$ {{ resumenPeriodo().pagado | number:'1.2-2' }}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Carrusel superior de cortes -->
-      <section class="rounded-2xl border border-slate-200/80 bg-white px-2.5 py-3 shadow-xs sm:px-3.5">
-        <div class="mb-2 flex items-center justify-between gap-2">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">
-            Cortes ({{ cortesFiltrados().length }})
-          </h2>
-          <div class="flex items-center gap-1">
-            <button
-              type="button"
-              [disabled]="bloqueadoPorPlan() || cortesFiltrados().length === 0"
-              (click)="desplazarCarrusel(-1)"
-              aria-label="Corte anterior"
-              class="rounded-full border border-slate-200 bg-slate-50 p-1.5 text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40"
-            >
-              <app-icon nombre="chevron-left" clase="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              [disabled]="bloqueadoPorPlan() || cortesFiltrados().length === 0"
-              (click)="desplazarCarrusel(1)"
-              aria-label="Corte siguiente"
-              class="rounded-full border border-slate-200 bg-slate-50 p-1.5 text-slate-600 transition hover:bg-emerald-50 hover:text-emerald-700 disabled:opacity-40"
-            >
-              <app-icon nombre="chevron-right" clase="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <div *ngIf="cargando()" class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <div class="h-20 animate-pulse rounded-2xl bg-slate-100"></div>
-          <div class="h-20 animate-pulse rounded-2xl bg-slate-100"></div>
-          <div class="h-20 animate-pulse rounded-2xl bg-slate-100"></div>
-        </div>
-
-        <div
-          *ngIf="!cargando() && cortesFiltrados().length === 0"
-          class="rounded-2xl border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400"
-        >
-          Sin cortes en este filtro.
-        </div>
-
-        <div
-          #carruselCortes
-          *ngIf="!cargando() && cortesFiltrados().length > 0"
-          class="flex snap-x snap-mandatory gap-2 overflow-x-auto pb-0.5"
-        >
+        <div class="flex w-full max-w-full gap-2 overflow-x-auto pb-1 [scrollbar-width:none] max-sm:gap-1 max-sm:pb-0.5 [&::-webkit-scrollbar]:hidden">
           <button
             type="button"
-            *ngFor="let c of cortesFiltrados()"
+            *ngFor="let f of filtrosEstado"
             [disabled]="bloqueadoPorPlan()"
-            (click)="seleccionarCorte(c.id)"
-            class="w-52 shrink-0 snap-start rounded-2xl border p-2.5 text-left transition"
-            [ngClass]="c.id === corteSeleccionado()?.id
-              ? 'border-emerald-700 bg-emerald-50/70 shadow-xs ring-1 ring-emerald-700'
-              : 'border-slate-200/90 bg-slate-50/50 hover:border-emerald-300 hover:bg-white'"
+            (click)="filtroEstado.set(f.id)"
+            class="flex shrink-0 items-center gap-2 rounded-2xl px-3.5 py-2 text-left transition max-sm:gap-1"
+            [ngClass]="filtroEstado() === f.id
+              ? 'bg-[#14171A] text-white'
+              : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:ring-slate-400'"
           >
-            <div class="flex items-start justify-between gap-1.5">
-              <p class="truncate text-xs font-extrabold text-slate-900">{{ c.descripcion }}</p>
-              <span class="shrink-0 text-[10px] text-slate-400">{{ c.fecha_ingreso }}</span>
-            </div>
-
-            <p class="mt-0.5 truncate text-[11px] text-slate-500">
-              {{ c.taller_nombre || 'Sin taller' }} · {{ c.cantidad_piezas }} pzs
-            </p>
-
-            <div class="mt-2">
-              <div class="flex items-center justify-between text-[10px] font-bold">
-                <span class="text-emerald-800">{{ progresoCorte(c).pct }}%</span>
-                <span class="text-slate-900">R$ {{ totalCorte(c) | number:'1.2-2' }}</span>
-              </div>
-              <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-200">
-                <div
-                  class="h-full rounded-full bg-emerald-600 transition-all"
-                  [style.width.%]="progresoCorte(c).pct"
-                ></div>
-              </div>
-            </div>
-
-            <div class="mt-2 flex flex-wrap items-center gap-1 text-[10px] font-bold">
-              <span
-                class="rounded-full px-2 py-0.5"
-                [ngClass]="c.estado_trabajo === 'acabado'
-                  ? 'bg-emerald-100 text-emerald-800'
-                  : 'bg-amber-100 text-amber-800'"
-              >
-                {{ c.estado_trabajo === 'acabado' ? 'Acabado' : 'En proceso' }}
-              </span>
-              <span
-                class="rounded-full px-2 py-0.5"
-                [ngClass]="c.estado_pago === 'pagado'
-                  ? 'bg-emerald-700 text-white'
-                  : (c.estado_pago === 'parcial' ? 'bg-sky-100 text-sky-800' : 'bg-rose-100 text-rose-800')"
-              >
-                {{ etiquetaPago(c.estado_pago) }}
-              </span>
-            </div>
+            <span
+              class="inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-xs font-extrabold max-sm:px-1"
+              [ngClass]="filtroEstado() === f.id ? 'bg-emerald-700 text-white' : 'bg-slate-100'"
+            >
+              {{ conteos()[f.id] }}
+            </span>
+            <span class="text-xs font-bold">{{ f.etiqueta }}</span>
           </button>
         </div>
       </section>
 
-      <!-- Formulario nuevo corte -->
-      <section *ngIf="mostrarFormNuevoCorte()" class="space-y-2.5 rounded-2xl border border-emerald-300 bg-white px-2.5 py-3 shadow-sm sm:px-3.5">
+      <!-- ============ FORMULARIO NUEVO CORTE ============ -->
+      <section
+        *ngIf="mostrarFormNuevoCorte()"
+        class="space-y-3 rounded-[28px] bg-white p-5 shadow-sm ring-1 ring-slate-200 max-sm:space-y-1.5 max-sm:p-2.5"
+      >
         <div class="flex items-center justify-between">
-          <h2 class="text-xs font-extrabold uppercase tracking-wider text-emerald-900">Nuevo corte (R$)</h2>
-          <button type="button" (click)="mostrarFormNuevoCorte.set(false)" aria-label="Cerrar formulario" class="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+          <div>
+            <h2 class="text-base font-extrabold">Nuevo corte</h2>
+            <p class="text-xs text-slate-500">Después le agregas las etapas y el precio por pieza.</p>
+          </div>
+          <button
+            type="button"
+            (click)="mostrarFormNuevoCorte.set(false)"
+            aria-label="Cerrar"
+            class="rounded-full bg-slate-100 p-1.5 text-slate-500 hover:bg-slate-200"
+          >
             <app-icon nombre="x" clase="w-4 h-4" />
           </button>
         </div>
 
-        <div class="grid gap-2 sm:grid-cols-4">
+        <div class="grid gap-3 sm:grid-cols-2 max-sm:gap-1.5">
           <label [ngClass]="ui.etiqueta" class="sm:col-span-2">
-            Prenda / Corte
+            ¿Qué prenda es?
             <input
               type="text"
               [(ngModel)]="nuevoCorte.descripcion"
-              placeholder="Ej: Blusa Ribana"
+              placeholder="Ej: Vestido de ribana"
               [ngClass]="ui.inputGrande"
-              class="!py-1.5 !text-xs focus:!border-emerald-600 focus:!ring-emerald-600/20"
+              class="!rounded-2xl"
             />
           </label>
-
           <label [ngClass]="ui.etiqueta">
-            Taller
+            ¿Para quién trabajas?
             <input
               type="text"
               [(ngModel)]="nuevoCorte.taller_nombre"
               placeholder="Ej: Taller Brás"
               [ngClass]="ui.inputGrande"
-              class="!py-1.5 !text-xs focus:!border-emerald-600 focus:!ring-emerald-600/20"
+              class="!rounded-2xl"
             />
           </label>
-
-          <label [ngClass]="ui.etiqueta">
-            Fecha
-            <input
-              type="date"
-              [(ngModel)]="nuevoCorte.fecha_ingreso"
-              [ngClass]="ui.inputGrande"
-              class="!py-1.5 !text-xs focus:!border-emerald-600 focus:!ring-emerald-600/20"
-            />
-          </label>
-        </div>
-
-        <div class="flex items-end justify-between gap-2">
-          <label [ngClass]="ui.etiqueta" class="w-32">
-            Piezas
-            <input
-              type="number"
-              min="1"
-              [(ngModel)]="nuevoCorte.cantidad_piezas"
-              [ngClass]="ui.inputGrande"
-              class="!py-1.5 !text-xs focus:!border-emerald-600 focus:!ring-emerald-600/20"
-            />
-          </label>
-
-          <div class="flex gap-1.5">
-            <button type="button" (click)="mostrarFormNuevoCorte.set(false)" [ngClass]="ui.btnSecundario" class="!rounded-full !px-3 !py-1.5 !text-xs">
-              Cancelar
-            </button>
-            <button
-              type="button"
-              [disabled]="guardando()"
-              (click)="crearCorte()"
-              class="rounded-full bg-emerald-700 px-4 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
-            >
-              Crear
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Corte seleccionado -->
-      <section *ngIf="corteSeleccionado() as corte" class="space-y-3 rounded-2xl border border-slate-200/80 bg-white px-2.5 py-3 shadow-xs sm:px-4 sm:py-4">
-        <!-- Cabecera del corte -->
-        <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
-          <div class="min-w-0">
-            <div class="flex items-center gap-1.5">
-              <h2 class="truncate text-base font-extrabold text-slate-900 sm:text-lg">{{ corte.descripcion }}</h2>
-              <span *ngIf="tieneCompanerosConPermisoRequerido(corte)"
-                    class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                Permiso
-              </span>
-            </div>
-            <p class="truncate text-xs text-slate-500">
-              {{ corte.taller_nombre || 'Sin taller' }} · {{ corte.cantidad_piezas }} pzs · {{ corte.fecha_ingreso }}
-            </p>
-          </div>
-
-          <div class="flex shrink-0 items-center gap-1">
-            <select
-              aria-label="Estado de cobro"
-              [ngModel]="corte.estado_pago"
-              (ngModelChange)="cambiarEstadoPago(corte, $event)"
-              class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-800 outline-none focus:border-emerald-600"
-            >
-              <option value="en_espera_de_pago">Espera pago</option>
-              <option value="parcial">Parcial</option>
-              <option value="pagado">Pagado</option>
-            </select>
-
-            <button
-              type="button"
-              [disabled]="guardando()"
-              (click)="intentarEditarCorte(corte)"
-              [title]="tieneCompanerosConPermisoRequerido(corte) ? 'Requiere permiso de compañeros' : 'Editar corte'"
-              aria-label="Editar corte"
-              class="rounded-full border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-emerald-50 hover:text-emerald-700"
-            >
-              <app-icon nombre="pencil" clase="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              [disabled]="guardando()"
-              (click)="intentarEliminarCorte(corte)"
-              [title]="tieneCompanerosConPermisoRequerido(corte) ? 'Requiere permiso de compañeros' : 'Borrar corte'"
-              aria-label="Borrar corte"
-              class="rounded-full border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
-            >
-              <app-icon nombre="trash" clase="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <!-- Edición rápida -->
-        <div *ngIf="editandoCorteId() === corte.id" class="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-2.5">
-          <div class="grid gap-2 sm:grid-cols-3">
+          <div class="grid grid-cols-2 gap-3 max-sm:gap-1.5">
             <label [ngClass]="ui.etiqueta">
-              Descripción
-              <input type="text" [(ngModel)]="borradorCorte.descripcion" [ngClass]="ui.inputGrande" class="!py-1 !text-xs" />
-            </label>
-            <label [ngClass]="ui.etiqueta">
-              Taller
-              <input type="text" [(ngModel)]="borradorCorte.taller_nombre" [ngClass]="ui.inputGrande" class="!py-1 !text-xs" />
+              Fecha
+              <input
+                type="date"
+                [(ngModel)]="nuevoCorte.fecha_ingreso"
+                [ngClass]="ui.inputGrande"
+                class="!rounded-2xl"
+              />
             </label>
             <label [ngClass]="ui.etiqueta">
               Piezas
-              <input type="number" min="1" [(ngModel)]="borradorCorte.cantidad_piezas" [ngClass]="ui.inputGrande" class="!py-1 !text-xs" />
+              <input
+                type="number"
+                min="1"
+                [(ngModel)]="nuevoCorte.cantidad_piezas"
+                [ngClass]="ui.inputGrande"
+                class="!rounded-2xl"
+              />
             </label>
           </div>
-          <div class="flex justify-end gap-1.5">
-            <button type="button" (click)="editandoCorteId.set(null)" [ngClass]="ui.btnSecundario" class="!rounded-full !px-3 !py-1 !text-xs">
-              Cancelar
-            </button>
-            <button type="button" (click)="guardarEdicionCorte(corte)" [disabled]="guardando()" class="rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-800">
-              Guardar
-            </button>
-          </div>
         </div>
 
-        <!-- Solicitud de permiso -->
-        <div *ngIf="tieneCompanerosConPermisoRequerido(corte)"
-             class="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-950">
-          <span>Corte con compañeros: pide permiso para editar o borrar.</span>
-          <button type="button" (click)="solicitarPermisoCambioCorte(corte)" [disabled]="guardando()"
-                  class="shrink-0 rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900">
-            Pedir permiso
-          </button>
-        </div>
-
-        <!-- Barra de progreso compacta en verde -->
-        <div class="space-y-1.5 rounded-2xl bg-emerald-50/70 px-2.5 py-2">
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <span class="font-extrabold text-emerald-950">
-              {{ progresoCorte(corte).pct }}% · {{ progresoCorte(corte).ramasHechas }}/{{ progresoCorte(corte).ramasTotal }} ramas
-            </span>
-            <span class="font-bold text-emerald-800">
-              Listo: R$ {{ progresoCorte(corte).montoHecho | number:'1.2-2' }} / R$ {{ totalCorte(corte) | number:'1.2-2' }}
-            </span>
-          </div>
-          <div class="h-2 overflow-hidden rounded-full bg-emerald-200/70">
-            <div
-              class="h-full rounded-full bg-emerald-700 transition-[width] duration-300"
-              [style.width.%]="progresoCorte(corte).pct"
-            ></div>
-          </div>
-        </div>
-
-        <!-- PANEL DESPLEGABLE: EQUIPO, CÓDIGO ID, SUGERIDOS Y REPARTO R$ -->
-        <div class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50/50">
+        <div class="flex gap-2 pt-1 max-sm:gap-1 max-sm:pt-0.5">
           <button
             type="button"
-            (click)="repartoAbierto.set(!repartoAbierto())"
-            class="flex w-full items-center justify-between gap-2 px-2.5 py-2.5 text-left"
+            (click)="mostrarFormNuevoCorte.set(false)"
+            class="flex-1 rounded-full bg-slate-100 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-200"
           >
-            <div class="flex min-w-0 items-center gap-2">
-              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800">
-                <app-icon nombre="users" clase="w-3.5 h-3.5" />
-              </span>
-              <span class="truncate text-xs font-extrabold text-slate-900">
-                Equipo y reparto R$ ({{ companerosDeCorte(corte).length }} · Restante R$ {{ restanteDividirBrl(corte) | number:'1.2-2' }})
-              </span>
-            </div>
-            <app-icon
-              nombre="chevron-down"
-              clase="w-4 h-4 shrink-0 text-slate-500 transition-transform"
-              [ngClass]="repartoAbierto() ? 'rotate-180' : ''"
-            />
+            Cancelar
           </button>
-
-          <div *ngIf="repartoAbierto()" class="space-y-2.5 border-t border-slate-200/80 bg-white px-2.5 py-2.5">
-            <!-- Buscar por Código ID + Invitación sin cuenta -->
-            <div class="flex flex-wrap items-center gap-1.5">
-              <input
-                type="text"
-                [(ngModel)]="codigoBusqueda"
-                [name]="'busq_cod_' + corte.id"
-                placeholder="Código (PRT-XXXXXX)"
-                [ngClass]="ui.inputGrande"
-                class="!w-36 sm:!w-44 !py-1.5 !px-2.5 !text-xs font-mono uppercase focus:!border-emerald-600"
-              />
-              <button
-                type="button"
-                (click)="buscarCompaneroPorCodigo(corte)"
-                [disabled]="buscandoCodigo() || guardando()"
-                class="inline-flex items-center justify-center rounded-xl bg-emerald-800 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-900 disabled:opacity-50"
-              >
-                <app-icon nombre="user-plus" clase="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
-                (click)="copiarInvitacionSinCuenta(corte)"
-                class="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"
-              >
-                Invitar sin cuenta
-              </button>
-              <span class="ml-auto text-[11px] text-slate-500">Cupo: {{ topeCompanerosTexto() }}</span>
-            </div>
-
-            <!-- Equipo conectado -->
-            <div *ngIf="equipoNoEnCorte(corte).length > 0" class="space-y-1">
-              <p class="text-[11px] font-bold text-slate-600">Tu equipo conectado:</p>
-              <div class="flex snap-x gap-1.5 overflow-x-auto pb-0.5">
-                <button
-                  type="button"
-                  *ngFor="let eq of equipoNoEnCorte(corte)"
-                  (click)="agregarPersonaAlCorte(corte, eq)"
-                  [disabled]="guardando()"
-                  class="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-900 hover:bg-emerald-100"
-                >
-                  <app-icon nombre="plus" clase="w-3 h-3" />
-                  <span>{{ eq.nombre_completo }}</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Lista de compañeros en el corte y montos en R$ -->
-            <div *ngIf="corte.divisiones.length > 0" class="space-y-1.5">
-              <div *ngFor="let div of corte.divisiones"
-                   class="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-2 py-1.5 text-xs">
-                <div class="min-w-0 flex-1">
-                  <p class="truncate font-bold text-slate-900">
-                    {{ div.participante_nombre || (div.es_titular ? 'Tú' : 'Compañero') }}
-                    <span *ngIf="div.participante_codigo" class="font-mono text-[10px] text-emerald-800">
-                      · {{ div.participante_codigo }}
-                    </span>
-                  </p>
-                </div>
-
-                <div class="flex shrink-0 items-center gap-1">
-                  <input type="number" min="0" [(ngModel)]="div.piezas_asignadas" aria-label="Piezas asignadas"
-                         placeholder="Pzs" class="w-12 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-xs" />
-                  <input type="number" min="0" step="0.01" [(ngModel)]="div.monto_brl" aria-label="Monto en R$"
-                         placeholder="R$" class="w-16 rounded-lg border border-slate-300 bg-white px-1.5 py-1 text-xs font-bold" />
-                  <button type="button" (click)="guardarDivision(corte, div)" [disabled]="guardando()"
-                          aria-label="Guardar división" class="rounded-lg p-1 text-emerald-700 hover:bg-emerald-50">
-                    <app-icon nombre="check" clase="w-4 h-4" />
-                  </button>
-                  <button *ngIf="!div.es_titular" type="button" (click)="quitarDivision(corte, div)"
-                          [disabled]="guardando()" aria-label="Quitar compañero" class="rounded-lg p-1 text-rose-600 hover:bg-rose-50">
-                    <app-icon nombre="trash" clase="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Sugerencias -->
-            <div *ngIf="seguidosSugeridos(corte).length > 0" class="space-y-1 border-t border-slate-100 pt-2">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                Sugeridos (seguidos)
-              </p>
-              <div class="flex snap-x gap-1.5 overflow-x-auto pb-0.5">
-                <button
-                  type="button"
-                  *ngFor="let seg of seguidosSugeridos(corte)"
-                  (click)="agregarPersonaAlCorte(corte, seg)"
-                  [disabled]="guardando()"
-                  class="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-600 hover:text-emerald-800"
-                >
-                  <app-icon nombre="plus" clase="w-3 h-3" />
-                  <span>{{ seg.nombre_completo }}</span>
-                </button>
-              </div>
-            </div>
-          </div>
+          <button
+            type="button"
+            [disabled]="guardando()"
+            (click)="crearCorte()"
+            class="flex-[2] rounded-full bg-emerald-700 py-2.5 text-sm font-extrabold text-white hover:brightness-95 disabled:opacity-50"
+          >
+            Guardar corte
+          </button>
         </div>
+      </section>
 
-        <!-- Ramas por máquina y operación -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Ramas</h3>
+      <!-- ============ DETALLE DEL CORTE ============ -->
+      <ng-container *ngIf="corteActivo() as item">
+        <!-- Tarjeta "sellos": una etapa = un sello -->
+        <section class="rounded-[28px] bg-emerald-700 p-5 text-white shadow-sm max-sm:p-2.5">
+          <div class="flex items-start justify-between gap-3 max-sm:gap-1.5">
+            <div class="min-w-0">
+              <p class="truncate text-xs font-bold text-white/80">
+                {{ item.corte.taller_nombre || 'Sin taller' }} · {{ item.corte.cantidad_piezas }} pzs
+              </p>
+              <h3 class="truncate text-xl font-extrabold">{{ item.corte.descripcion }}</h3>
+            </div>
+            <span class="shrink-0 rounded-full bg-emerald-900 px-3 py-1 text-sm font-extrabold text-white max-sm:px-1.5 max-sm:py-0.5">
+              {{ item.ramasHechas }}/{{ item.ramasTotal }}
+            </span>
+          </div>
+
+          <!-- Sellos -->
+          <div class="mt-4 flex flex-wrap gap-2.5 max-sm:mt-2 max-sm:gap-1.5" *ngIf="item.corte.operaciones.length > 0">
             <button
               type="button"
-              [disabled]="bloqueadoPorPlan() || guardando()"
-              (click)="agregarRama(corte)"
-              class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
+              *ngFor="let op of item.corte.operaciones"
+              [disabled]="guardando()"
+              (click)="alternarCompletada(item.corte, op)"
+              [attr.aria-label]="nombreEtapa(op) + (op.completada ? ' (acabada)' : ' (pendiente)')"
+              [title]="nombreEtapa(op)"
+              class="inline-flex h-11 w-11 items-center justify-center rounded-full transition active:scale-90"
+              [ngClass]="op.completada
+                ? 'bg-emerald-800 text-white'
+                : 'border-2 border-dashed border-[#14171A]/40 text-[#14171A]/40 hover:border-[#14171A]'"
             >
-              <app-icon nombre="plus" clase="w-3.5 h-3.5" />
-              <span>Rama</span>
+              <app-icon [nombre]="op.completada ? 'check' : 'circle'" clase="w-5 h-5" />
             </button>
           </div>
 
-          <!-- Carrusel de atajos rápidos -->
-          <div class="flex snap-x gap-1.5 overflow-x-auto pb-0.5">
+          <p class="mt-3 text-sm font-bold max-sm:mt-1.5">
+            <ng-container *ngIf="item.ramasTotal === 0">
+              Agrega las etapas del trabajo para ir marcando tu avance.
+            </ng-container>
+            <ng-container *ngIf="item.ramasTotal > 0 && item.faltan > 0">
+              {{ item.faltan === 1 ? 'Falta 1 etapa' : 'Faltan ' + item.faltan + ' etapas' }} para terminar
+            </ng-container>
+            <ng-container *ngIf="item.ramasTotal > 0 && item.faltan === 0">
+              ¡Corte terminado! Ya puedes cobrarlo.
+            </ng-container>
+          </p>
+
+          <button
+            *ngIf="item.siguienteEtapa as sig"
+            type="button"
+            [disabled]="guardando()"
+            (click)="completarSiguienteEtapa(item)"
+            class="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[#14171A] px-4 py-3 text-sm font-extrabold text-white transition active:scale-[0.99] disabled:opacity-50 max-sm:mt-1.5 max-sm:gap-1"
+          >
+            <app-icon nombre="check" clase="w-4 h-4 text-white" />
+            <span class="truncate">Terminé: {{ nombreEtapa(sig) }}</span>
+          </button>
+
+          <button
+            *ngIf="item.ramasTotal === 0"
+            type="button"
+            [disabled]="guardando()"
+            (click)="agregarRama(item.corte)"
+            class="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-[#14171A] px-4 py-3 text-sm font-extrabold text-white disabled:opacity-50 max-sm:mt-1.5 max-sm:gap-1"
+          >
+            <app-icon nombre="plus" clase="w-4 h-4 text-white" />
+            Agregar primera etapa
+          </button>
+        </section>
+
+        <!-- Cobro -->
+        <section class="space-y-3 rounded-[28px] bg-white p-5 ring-1 ring-slate-200 max-sm:space-y-1.5 max-sm:p-2.5">
+          <div class="flex items-start justify-between gap-2 max-sm:gap-1">
+            <div>
+              <h3 class="text-sm font-extrabold">Cobro de este corte</h3>
+              <p class="text-xs text-slate-500">
+                R$ {{ item.cobrado | number:'1.2-2' }} cobrados de R$ {{ item.total | number:'1.2-2' }}
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5 max-sm:gap-1">
+              <button
+                type="button"
+                [disabled]="guardando()"
+                (click)="intentarEditarCorte(item)"
+                aria-label="Editar corte"
+                class="rounded-full bg-slate-100 p-2 text-slate-600 hover:bg-slate-200"
+              >
+                <app-icon nombre="pencil" clase="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                [disabled]="guardando()"
+                (click)="intentarEliminarCorte(item)"
+                aria-label="Borrar corte"
+                class="rounded-full bg-rose-50 p-2 text-rose-600 hover:bg-rose-100"
+              >
+                <app-icon nombre="trash" clase="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div class="h-2 overflow-hidden rounded-full bg-slate-100">
+            <div class="h-full rounded-full bg-emerald-700" [style.width.%]="item.pctCobro"></div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 max-sm:gap-1">
+            <button
+              type="button"
+              [disabled]="guardando()"
+              (click)="cambiarEstadoPago(item.corte, 'en_espera_de_pago')"
+              class="rounded-2xl px-2 py-2.5 text-center text-xs font-extrabold transition"
+              [ngClass]="item.corte.estado_pago === 'en_espera_de_pago'
+                ? 'bg-[#14171A] text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+            >
+              Por cobrar
+            </button>
+            <button
+              type="button"
+              [disabled]="guardando()"
+              (click)="cambiarEstadoPago(item.corte, 'parcial')"
+              class="rounded-2xl px-2 py-2.5 text-center text-xs font-extrabold transition"
+              [ngClass]="item.corte.estado_pago === 'parcial'
+                ? 'bg-[#14171A] text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+            >
+              Cobro parcial
+            </button>
+            <button
+              type="button"
+              [disabled]="guardando()"
+              (click)="cambiarEstadoPago(item.corte, 'pagado')"
+              class="rounded-2xl px-2 py-2.5 text-center text-xs font-extrabold transition"
+              [ngClass]="item.corte.estado_pago === 'pagado'
+                ? 'bg-emerald-700 text-white'
+                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+            >
+              Ya cobré
+            </button>
+          </div>
+
+          <!-- Edición rápida del corte -->
+          <div
+            *ngIf="editandoCorteId() === item.corte.id"
+            class="space-y-2.5 rounded-2xl bg-[#EEF9D3] p-3.5 max-sm:space-y-1.5 max-sm:p-2"
+          >
+            <div class="grid gap-2.5 sm:grid-cols-3 max-sm:gap-1.5">
+              <label [ngClass]="ui.etiqueta">
+                Prenda
+                <input type="text" [(ngModel)]="borradorCorte.descripcion" [ngClass]="ui.inputGrande" class="!rounded-xl" />
+              </label>
+              <label [ngClass]="ui.etiqueta">
+                Taller
+                <input type="text" [(ngModel)]="borradorCorte.taller_nombre" [ngClass]="ui.inputGrande" class="!rounded-xl" />
+              </label>
+              <label [ngClass]="ui.etiqueta">
+                Piezas
+                <input type="number" min="1" [(ngModel)]="borradorCorte.cantidad_piezas" [ngClass]="ui.inputGrande" class="!rounded-xl" />
+              </label>
+            </div>
+            <div class="flex justify-end gap-2 max-sm:gap-1">
+              <button
+                type="button"
+                (click)="editandoCorteId.set(null)"
+                class="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-slate-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                [disabled]="guardando()"
+                (click)="guardarEdicionCorte(item.corte)"
+                class="rounded-full bg-[#14171A] px-4 py-1.5 text-xs font-extrabold text-white disabled:opacity-50"
+              >
+                Guardar
+              </button>
+            </div>
+          </div>
+
+          <!-- Corte compartido -->
+          <div
+            *ngIf="item.permisoRequerido"
+            class="flex items-center justify-between gap-2 rounded-2xl bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 max-sm:gap-1 max-sm:px-2 max-sm:py-1.5"
+          >
+            <span>Este corte es compartido: pide permiso antes de cambiarlo.</span>
+            <button
+              type="button"
+              (click)="solicitarPermisoCambioCorte(item.corte)"
+              [disabled]="guardando()"
+              class="shrink-0 rounded-full bg-white px-3 py-1 text-[11px] font-extrabold text-amber-900 ring-1 ring-amber-300"
+            >
+              Pedir permiso
+            </button>
+          </div>
+        </section>
+
+        <!-- Etapas -->
+        <section class="space-y-2.5 max-sm:space-y-1.5">
+          <div class="flex items-center justify-between gap-2 max-sm:gap-1">
+            <h3 class="text-sm font-extrabold">Etapas del trabajo</h3>
+            <button
+              type="button"
+              [disabled]="guardando()"
+              (click)="agregarRama(item.corte)"
+              class="inline-flex items-center gap-1 rounded-full bg-[#14171A] px-3.5 py-1.5 text-xs font-extrabold text-white disabled:opacity-50 max-sm:gap-0.5"
+            >
+              <app-icon nombre="plus" clase="w-3.5 h-3.5 text-white" />
+              Agregar
+            </button>
+          </div>
+
+          <div class="flex w-full max-w-full gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] max-sm:gap-1 [&::-webkit-scrollbar]:hidden">
             <button
               type="button"
               *ngFor="let p of presetsOperacion"
-              [disabled]="bloqueadoPorPlan() || guardando()"
-              (click)="agregarRama(corte, p)"
-              class="shrink-0 snap-start rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
+              [disabled]="guardando()"
+              (click)="agregarRama(item.corte, p)"
+              class="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 ring-1 ring-slate-200 hover:ring-[#14171A]"
             >
               + {{ p.etiqueta }}
             </button>
           </div>
-        </div>
 
-        <div
-          *ngIf="corte.operaciones.length === 0"
-          class="rounded-2xl border border-dashed border-slate-200 py-4 text-center text-xs text-slate-400"
-        >
-          Sin ramas todavía.
-        </div>
-
-        <div class="space-y-2">
           <div
-            *ngFor="let op of corte.operaciones"
-            class="rounded-2xl border p-2.5 transition"
-            [ngClass]="op.completada
-              ? 'border-emerald-300 bg-emerald-50/45'
-              : 'border-slate-200/90 bg-white'"
+            *ngIf="item.corte.operaciones.length === 0"
+            class="rounded-3xl bg-white px-4 py-6 text-center text-xs text-slate-500 border border-dashed border-slate-300 max-sm:px-2 max-sm:py-3"
           >
-            <div class="flex items-center justify-between gap-2 pb-2">
+            Aún no hay etapas. Agrega una (por ejemplo "Cuello" o "Mangas") y ponle cuánto te pagan por pieza.
+          </div>
+
+          <div
+            *ngFor="let op of item.corte.operaciones"
+            class="overflow-hidden rounded-3xl bg-white ring-1 transition"
+            [ngClass]="op.completada ? 'ring-emerald-700' : 'ring-slate-200'"
+          >
+            <!-- Fila resumida -->
+            <div class="flex items-center gap-3 p-3.5 max-sm:gap-1.5 max-sm:p-2">
               <button
                 type="button"
-                [disabled]="bloqueadoPorPlan() || guardando()"
-                (click)="alternarCompletada(corte, op)"
-                class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold transition"
+                [disabled]="guardando()"
+                (click)="alternarCompletada(item.corte, op)"
+                [attr.aria-label]="op.completada ? 'Desmarcar etapa' : 'Marcar como acabada'"
+                class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition active:scale-90"
                 [ngClass]="op.completada
-                  ? 'bg-emerald-700 text-white hover:bg-emerald-800'
-                  : 'border border-slate-200 bg-slate-100 text-slate-800 hover:bg-slate-200'"
+                  ? 'bg-emerald-800 text-white'
+                  : 'border-2 border-dashed border-slate-300 text-slate-300 hover:border-[#14171A] hover:text-[#14171A]'"
               >
-                <app-icon [nombre]="op.completada ? 'check' : 'circle'" clase="w-3.5 h-3.5" />
-                <span>{{ op.completada ? 'Acabado' : 'Marcar' }}</span>
+                <app-icon [nombre]="op.completada ? 'check' : 'circle'" clase="w-5 h-5" />
               </button>
 
-              <div class="flex items-center gap-1.5">
-                <span class="text-xs font-extrabold text-emerald-900">
-                  R$ {{ subtotalRama(op) | number:'1.2-2' }}
-                </span>
-                <button
-                  type="button"
-                  [disabled]="bloqueadoPorPlan() || guardando()"
-                  (click)="guardarRama(corte, op)"
-                  title="Guardar rama"
-                  aria-label="Guardar rama"
-                  class="rounded-lg p-1 text-emerald-700 hover:bg-emerald-50"
-                >
-                  <app-icon nombre="check" clase="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  [disabled]="bloqueadoPorPlan() || guardando()"
-                  (click)="eliminarRama(corte, op)"
-                  title="Eliminar rama"
-                  aria-label="Eliminar rama"
-                  class="rounded-lg p-1 text-rose-600 hover:bg-rose-50"
-                >
-                  <app-icon nombre="trash" clase="w-3.5 h-3.5" />
-                </button>
+              <button
+                type="button"
+                (click)="alternarEtapaAbierta(op.id)"
+                class="min-w-0 flex-1 text-left"
+              >
+                <p class="truncate text-sm font-extrabold" [class.text-slate-400]="!op.completada && !op.operacion">
+                  {{ (op.operacion || '').trim() || 'Etapa sin nombre' }}
+                </p>
+                <p class="truncate text-[11px] text-slate-500">
+                  {{ op.maquina }} · {{ op.cantidad_piezas }} pzs
+                  <ng-container *ngIf="op.asignado_nombre"> · {{ op.asignado_nombre }}</ng-container>
+                </p>
+              </button>
+
+              <div class="shrink-0 text-right">
+                <p class="text-sm font-extrabold">R$ {{ (item.subtotalesRama[op.id] || 0) | number:'1.2-2' }}</p>
+                <p class="text-[10px] font-semibold" [ngClass]="op.completada ? 'text-[#4C7A00]' : 'text-slate-400'">
+                  {{ op.completada ? 'Acabada' : 'Pendiente' }}
+                </p>
               </div>
+
+              <button
+                type="button"
+                (click)="alternarEtapaAbierta(op.id)"
+                aria-label="Ver detalles"
+                class="shrink-0 rounded-full p-1.5 text-slate-400 hover:bg-slate-100"
+              >
+                <app-icon
+                  nombre="chevron-down"
+                  clase="w-4 h-4 transition-transform"
+                  [ngClass]="etapaAbiertaId() === op.id ? 'rotate-180' : ''"
+                />
+              </button>
             </div>
 
-            <!-- Grid optimizado para móvil: fila 1 (Máquina + Operación), fila 2 (Asignado), fila 3 (3 números cómodos) -->
-            <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-6">
-              <label [ngClass]="ui.etiqueta">
-                Máquina
-                <select
-                  [ngModel]="op.maquina"
-                  (ngModelChange)="op.maquina = $event"
-                  [name]="'maq_' + op.id"
-                  [ngClass]="ui.inputGrande"
-                  class="!py-1 !px-2 !text-xs"
-                >
-                  <option value="Overlock">Overlock</option>
-                  <option value="Galonera">Galonera</option>
-                  <option value="Recta">Recta</option>
-                  <option value="Botonera">Botonera</option>
-                  <option value="Manual / Acabado">Manual</option>
-                </select>
-              </label>
+            <!-- Edición de la etapa -->
+            <div *ngIf="etapaAbiertaId() === op.id" class="space-y-3 border-t border-slate-100 bg-[#FAFBF8] p-3.5 max-sm:space-y-1.5 max-sm:p-2">
+              <div class="grid grid-cols-2 gap-2.5 max-sm:gap-1.5">
+                <label [ngClass]="ui.etiqueta">
+                  Máquina
+                  <select
+                    [ngModel]="op.maquina"
+                    (ngModelChange)="op.maquina = $event"
+                    [name]="'maq_' + op.id"
+                    [ngClass]="ui.inputGrande"
+                    class="!rounded-xl"
+                  >
+                    <option value="Overlock">Overlock</option>
+                    <option value="Galonera">Galonera</option>
+                    <option value="Recta">Recta</option>
+                    <option value="Botonera">Botonera</option>
+                    <option value="Manual / Acabado">Manual</option>
+                  </select>
+                </label>
 
-              <label [ngClass]="ui.etiqueta">
-                Operación
-                <input
-                  type="text"
-                  [ngModel]="op.operacion"
-                  (ngModelChange)="op.operacion = $event"
-                  [name]="'op_' + op.id"
-                  placeholder="Cuello, mangas..."
-                  [ngClass]="ui.inputGrande"
-                  class="!py-1 !px-2 !text-xs"
-                />
-              </label>
+                <label [ngClass]="ui.etiqueta">
+                  ¿Qué haces aquí?
+                  <input
+                    type="text"
+                    [ngModel]="op.operacion"
+                    (ngModelChange)="op.operacion = $event"
+                    [name]="'op_' + op.id"
+                    placeholder="Cuello, mangas..."
+                    [ngClass]="ui.inputGrande"
+                    class="!rounded-xl"
+                  />
+                </label>
 
-              <label [ngClass]="ui.etiqueta" class="col-span-2 sm:col-span-1">
-                Asignado a
-                <select
-                  [ngModel]="op.asignado_a_id ?? null"
-                  (ngModelChange)="alCambiarAsignadoRama(corte, op, $event)"
-                  [name]="'asig_' + op.id"
-                  [ngClass]="ui.inputGrande"
-                  class="!py-1 !px-2 !text-xs"
-                >
-                  <option [ngValue]="null">Yo / Libre</option>
-                  <option *ngFor="let p of opcionesAsignacionRama(corte)" [ngValue]="p.id">
-                    {{ p.nombre_completo }} ({{ p.origen === 'equipo' ? 'Equipo' : (p.origen === 'seguido' ? 'Seguido' : 'ID') }})
-                  </option>
-                </select>
-              </label>
+                <label [ngClass]="ui.etiqueta" class="col-span-2">
+                  ¿Quién la hace?
+                  <select
+                    [ngModel]="op.asignado_a_id ?? null"
+                    (ngModelChange)="alCambiarAsignadoRama(item, op, $event)"
+                    [name]="'asig_' + op.id"
+                    [ngClass]="ui.inputGrande"
+                    class="!rounded-xl"
+                  >
+                    <option [ngValue]="null">Yo</option>
+                    <option *ngFor="let p of item.opcionesAsignacion" [ngValue]="p.id">
+                      {{ p.nombre_completo }}
+                    </option>
+                  </select>
+                </label>
 
-              <div class="col-span-2 grid grid-cols-3 gap-1.5 sm:col-span-3">
                 <label [ngClass]="ui.etiqueta">
                   Piezas
                   <input
@@ -646,12 +607,25 @@
                     (ngModelChange)="op.cantidad_piezas = $event"
                     [name]="'pzs_' + op.id"
                     [ngClass]="ui.inputGrande"
-                    class="!py-1 !px-2 !text-xs"
+                    class="!rounded-xl"
                   />
                 </label>
 
                 <label [ngClass]="ui.etiqueta">
-                  R$ / pieza
+                  Pieza con defecto
+                  <input
+                    type="number"
+                    min="0"
+                    [ngModel]="op.piezas_defecto"
+                    (ngModelChange)="op.piezas_defecto = $event"
+                    [name]="'def_' + op.id"
+                    [ngClass]="ui.inputGrande"
+                    class="!rounded-xl"
+                  />
+                </label>
+
+                <label [ngClass]="ui.etiqueta" class="col-span-2">
+                  Cuánto te pagan por pieza (R$)
                   <input
                     type="number"
                     min="0"
@@ -660,27 +634,174 @@
                     (ngModelChange)="op.pago_por_pieza = $event"
                     [name]="'val_' + op.id"
                     [ngClass]="ui.inputGrande"
-                    class="!py-1 !px-2 !text-xs"
-                  />
-                </label>
-
-                <label [ngClass]="ui.etiqueta">
-                  Defectos
-                  <input
-                    type="number"
-                    min="0"
-                    [ngModel]="op.piezas_defecto"
-                    (ngModelChange)="op.piezas_defecto = $event"
-                    [name]="'def_' + op.id"
-                    [ngClass]="ui.inputGrande"
-                    class="!py-1 !px-2 !text-xs"
+                    class="!rounded-xl"
                   />
                 </label>
               </div>
+
+              <div class="flex items-center justify-between gap-2 max-sm:gap-1">
+                <button
+                  type="button"
+                  [disabled]="guardando()"
+                  (click)="eliminarRama(item.corte, op)"
+                  class="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-100 disabled:opacity-50 max-sm:gap-1"
+                >
+                  <app-icon nombre="trash" clase="w-3.5 h-3.5" />
+                  Eliminar
+                </button>
+                <button
+                  type="button"
+                  [disabled]="guardando()"
+                  (click)="guardarRama(item.corte, op)"
+                  class="inline-flex items-center gap-1.5 rounded-full bg-[#14171A] px-5 py-2 text-xs font-extrabold text-white disabled:opacity-50 max-sm:gap-1"
+                >
+                  <app-icon nombre="check" clase="w-3.5 h-3.5 text-white" />
+                  Guardar etapa
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        <!-- Equipo y reparto -->
+        <section class="overflow-hidden rounded-[28px] bg-white ring-1 ring-slate-200">
+          <button
+            type="button"
+            (click)="repartoAbierto.set(!repartoAbierto())"
+            class="flex w-full items-center justify-between gap-3 p-4 text-left max-sm:gap-1.5"
+          >
+            <div class="flex min-w-0 items-center gap-3 max-sm:gap-1.5">
+              <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#EEF9D3] text-[#14171A]">
+                <app-icon nombre="user-plus" clase="w-5 h-5" />
+              </span>
+              <div class="min-w-0">
+                <p class="truncate text-sm font-extrabold">
+                  Compartir con compañeros · {{ item.companeros.length }}
+                </p>
+                <p class="truncate text-[11px] text-slate-500">
+                  Sin repartir: R$ {{ item.restanteDividir | number:'1.2-2' }} · Cupo: {{ topeCompanerosTexto() }}
+                </p>
+              </div>
+            </div>
+            <app-icon
+              nombre="chevron-down"
+              clase="w-4 h-4 shrink-0 text-slate-400 transition-transform"
+              [ngClass]="repartoAbierto() ? 'rotate-180' : ''"
+            />
+          </button>
+
+          <div *ngIf="repartoAbierto()" class="space-y-3 border-t border-slate-100 p-4 max-sm:space-y-1.5 max-sm:p-2">
+            <div class="flex flex-wrap items-center gap-2 max-sm:gap-1">
+              <input
+                type="text"
+                [(ngModel)]="codigoBusqueda"
+                [name]="'busq_cod_' + item.corte.id"
+                placeholder="Código PRT-XXXXXX"
+                [ngClass]="ui.inputGrande"
+                class="!w-44 !rounded-full !px-4 !py-2 !text-xs font-mono uppercase"
+              />
+              <button
+                type="button"
+                (click)="buscarCompaneroPorCodigo(item)"
+                [disabled]="buscandoCodigo() || guardando()"
+                aria-label="Buscar compañero"
+                class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-emerald-800 text-white disabled:opacity-50"
+              >
+                <app-icon nombre="user-plus" clase="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                (click)="copiarInvitacionSinCuenta(item.corte)"
+                class="rounded-full bg-slate-100 px-3.5 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-200"
+              >
+                Invitar sin cuenta
+              </button>
+            </div>
+
+            <div *ngIf="item.equipoDisponible.length > 0">
+              <p class="mb-1.5 text-[11px] font-bold text-slate-500 max-sm:mb-1">Tu equipo</p>
+              <div class="flex flex-wrap gap-1.5 max-sm:gap-1">
+                <button
+                  type="button"
+                  *ngFor="let eq of item.equipoDisponible"
+                  (click)="agregarPersonaAlCorte(item, eq)"
+                  [disabled]="guardando()"
+                  class="inline-flex items-center gap-1 rounded-full bg-[#EEF9D3] px-3 py-1.5 text-[11px] font-bold text-[#14171A] hover:bg-emerald-700 hover:text-white max-sm:gap-0.5"
+                >
+                  <app-icon nombre="plus" clase="w-3 h-3" />
+                  {{ eq.nombre_completo }}
+                </button>
+              </div>
+            </div>
+
+            <div *ngIf="item.corte.divisiones.length > 0" class="space-y-2 max-sm:space-y-1">
+              <p class="text-[11px] font-bold text-slate-500">Reparto en R$</p>
+              <div
+                *ngFor="let div of item.corte.divisiones"
+                class="flex items-center justify-between gap-2 rounded-2xl bg-slate-50 px-3 py-2 max-sm:gap-1 max-sm:px-1.5 max-sm:py-1"
+              >
+                <p class="min-w-0 flex-1 truncate text-xs font-extrabold">
+                  {{ div.participante_nombre || (div.es_titular ? 'Tú' : 'Compañero') }}
+                </p>
+                <div class="flex shrink-0 items-center gap-1 max-sm:gap-0.5">
+                  <input
+                    type="number"
+                    min="0"
+                    [(ngModel)]="div.piezas_asignadas"
+                    aria-label="Piezas asignadas"
+                    placeholder="Pzs"
+                    class="w-14 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    [(ngModel)]="div.monto_brl"
+                    aria-label="Monto en R$"
+                    placeholder="R$"
+                    class="w-20 rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold"
+                  />
+                  <button
+                    type="button"
+                    (click)="guardarDivision(div)"
+                    [disabled]="guardando()"
+                    aria-label="Guardar reparto"
+                    class="rounded-full bg-emerald-800 p-1.5 text-white"
+                  >
+                    <app-icon nombre="check" clase="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    *ngIf="!div.es_titular"
+                    type="button"
+                    (click)="quitarDivision(item.corte, div)"
+                    [disabled]="guardando()"
+                    aria-label="Quitar compañero"
+                    class="rounded-full p-1.5 text-rose-600 hover:bg-rose-50"
+                  >
+                    <app-icon nombre="trash" clase="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div *ngIf="item.sugeridosDisponibles.length > 0" class="border-t border-slate-100 pt-3 max-sm:pt-1.5">
+              <p class="mb-1.5 text-[11px] font-bold text-slate-500 max-sm:mb-1">Personas que sigues</p>
+              <div class="flex flex-wrap gap-1.5 max-sm:gap-1">
+                <button
+                  type="button"
+                  *ngFor="let seg of item.sugeridosDisponibles"
+                  (click)="agregarPersonaAlCorte(item, seg)"
+                  [disabled]="guardando()"
+                  class="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200 hover:ring-[#14171A] max-sm:gap-0.5"
+                >
+                  <app-icon nombre="plus" clase="w-3 h-3" />
+                  {{ seg.nombre_completo }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </ng-container>
     </div>
   </div>
 </div>

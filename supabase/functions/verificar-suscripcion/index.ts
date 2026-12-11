@@ -82,7 +82,9 @@ Deno.serve(async (req) => {
     const { suscripcion_id } = await req.json().catch(() => ({}));
     const { data: s } = await admin.from('suscripciones').select('*').eq('id', suscripcion_id).maybeSingle();
     if (!s) return json({ error: 'La suscripción no existe.' }, 404);
+    if (s.estado !== 'Pendiente') return json({ error: 'La solicitud ya fue resuelta.' }, 409);
     if (!s.referencia_pago) return json({ error: 'La solicitud no trae código de transacción.' }, 422);
+    if (!s.monto_usdt || Number(s.monto_usdt) <= 0) return json({ error: 'La solicitud no tiene un monto válido.' }, 422);
 
     const { data: config } = await admin.from('config_cobro').select('*').eq('id', true).single();
     const tolerancia = Number(config?.tolerancia ?? 0.01);

@@ -180,20 +180,23 @@ export class AdminPlanesComponent implements OnInit {
   }
 
   // ---------------------------------------------------------------- precios
-  /** Trimestral −11 % y anual −22 %, redondeado al centavo. */
+  /** Sugiere los ciclos mayores sin aplicar descuentos automáticos. */
   calcularCiclos() {
     const f = this.editando();
     if (!f || !f.mensual) return;
     const m = aCentavos(f.mensual);
-    f.trimestral = Math.round(m * 3 * 0.89) / 100;
-    f.anual = Math.round(m * 12 * 0.78) / 100;
+    f.trimestral = Math.round(m * 3) / 100;
+    f.anual = Math.round(m * 12) / 100;
   }
 
   descuentoDe(f: FormPlan, ciclo: 'trimestral' | 'anual'): number {
     const meses = ciclo === 'trimestral' ? 3 : 12;
     const m = Number(f.mensual) || 0;
     const c = Number(f[ciclo]) || 0;
-    return m > 0 && c > 0 ? Math.max(0, Math.round((1 - c / (m * meses)) * 100)) : 0;
+    if (m <= 0 || c <= 0) return 0;
+    const base = m * meses;
+    if (base <= 0 || c >= base) return 0;
+    return Math.round(((base - c) / base) * 10_000) / 100;
   }
 
   // ------------------------------------------------------------- beneficios
@@ -267,11 +270,20 @@ export class AdminPlanesComponent implements OnInit {
     if (f.es_gratis) { mensual = trimestral = anual = 0; }
     else {
       if (mensual <= 0) return this.notificar('El precio mensual en USDT debe ser mayor que 0.', 'error');
-      if (trimestral <= 0) trimestral = Math.round(mensual * 3 * 0.89);
-      if (anual <= 0) anual = Math.round(mensual * 12 * 0.78);
+      if (trimestral <= 0) trimestral = Math.round(mensual * 3);
+      if (anual <= 0) anual = Math.round(mensual * 12);
     }
 
-    const beneficios = f.beneficios
+    const beneficiosBase = f.beneficios
+      .filter(b => !(b.auto && /descuento/i.test(b.txt)))
+    const beneficios: Beneficio[] = [
+      ...beneficiosBase.map(b => ({ txt: b.txt.trim(), ...(b.proximamente ? { proximamente: true } : {}), ...(b.auto ? { auto: true } : {}) })),
+    ];
+    const descuentoTrimestral = this.descuentoDe(f, 'trimestral');
+    const descuentoAnual = this.descuentoDe(f, 'anual');
+    if (descuentoTrimestral > 0) beneficios.unshift({ txt: `${descuentoTrimestral}% de descuento trimestral`, auto: true });
+    if (descuentoAnual > 0) beneficios.unshift({ txt: `${descuentoAnual}% de descuento anual`, auto: true });
+    const beneficiosFiltrados = beneficios
       .map(b => ({ txt: b.txt.trim(), ...(b.proximamente ? { proximamente: true } : {}), ...(b.auto ? { auto: true } : {}) }))
       .filter(b => b.txt);
     const apariencia = f.apariencia.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
@@ -282,7 +294,7 @@ export class AdminPlanesComponent implements OnInit {
         id, nombre: f.nombre.trim(), grupo: f.grupo, es_gratis: f.es_gratis,
         activo: f.activo, popular: f.popular, orden: Math.floor(Number(f.orden) || 0),
         mensual, trimestral, anual,
-        resumen: f.resumen.trim(), beneficios, apariencia, limites: this.construirLimites(),
+        resumen: f.resumen.trim(), beneficios: beneficiosFiltrados, apariencia, limites: this.construirLimites(),
       };
       const { error } = await this.db.from('planes').upsert(fila, { onConflict: 'id' });
       if (error) throw error;

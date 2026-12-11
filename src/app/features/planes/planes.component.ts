@@ -6,14 +6,12 @@ import { CotizacionSuscripcion, Medidor, NivelMedidor, PlanService } from '../..
 import { UI, mensajeAmigable } from '../../core/utils/helpers';
 import {
   Ciclo,
-  DESCUENTO_CICLO,
   ETIQUETA_CICLO,
   INCLUYE_GRATIS,
   MESES_CICLO,
   PLAN_ESTILO,
   Plan,
   grupoDeRol,
-  planesPara,
 } from '../../core/utils/planes';
 import { IconComponent } from '../../shared/components/icon.component';
 
@@ -30,7 +28,6 @@ export class PlanesComponent implements OnInit {
   readonly ui = UI;
   readonly incluyeGratis = INCLUYE_GRATIS;
   readonly etiquetaCiclo = ETIQUETA_CICLO;
-  readonly descuentos = DESCUENTO_CICLO;
   readonly mesesCiclo = MESES_CICLO;
   readonly ciclos = CICLOS_ACTIVOS;
 
@@ -49,10 +46,9 @@ export class PlanesComponent implements OnInit {
 
   grupo = computed(() => grupoDeRol(this.perfil()?.rol ?? ''));
 
-  /** Los planes salen de la tabla `planes` (editable desde el admin). Si aún no hay datos, del código. */
+  /** El catálogo activo proviene del servidor; no sustituir precios ausentes por valores compilados. */
   planes = computed<Plan[]>(() => {
-    const desdeBd = this.planService.planesCatalogo(this.grupo());
-    return desdeBd.length ? desdeBd : planesPara(this.perfil()?.rol ?? '');
+    return this.planService.planesCatalogo(this.grupo());
   });
 
   planActual = computed(() => this.planService.planActivo());

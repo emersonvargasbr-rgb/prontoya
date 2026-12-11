@@ -1,10 +1,10 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { PlanService } from '../../../core/services/plan.service';
-import { ROL_PANEL, UI, ZONAS, mensajeAmigable } from '../../../core/utils/helpers';
+import { ROL_PANEL, ZONAS, mensajeAmigable } from '../../../core/utils/helpers';
 import {
   ESPECIALIDADES_TALLER, MAQUINARIA, OTRO, POLOS_TEXTILES, PUESTOS_SIN_MAQUINA, PUESTOS_Y_OFICIOS,
   TIPOS_TEJIDO, esMaquinaDelCatalogo, nombreMaquina,
@@ -34,6 +34,10 @@ const OPCIONES_POR_ROL: Record<string, Opcion[]> = {
   ],
 };
 
+type CampoPicker = 'zona' | 'especialidad' | 'tejido' | 'puesto';
+interface GrupoPicker { titulo?: string; items: string[]; }
+interface OpcionSegmento { v: string; t: string; }
+
 const MAX_MAQUINAS_PROPIAS = 5;
 const DIAS_VIGENCIA = 7;
 
@@ -44,7 +48,6 @@ const DIAS_VIGENCIA = 7;
   templateUrl: './crear-publicacion.component.html',
 })
 export class CrearPublicacionComponent implements OnInit {
-  readonly ui = UI;
   readonly zonas = ZONAS;
   readonly polos = POLOS_TEXTILES;
   readonly especialidadesTaller = ESPECIALIDADES_TALLER;
@@ -54,6 +57,26 @@ export class CrearPublicacionComponent implements OnInit {
   readonly nombreMaquina = nombreMaquina;
   readonly otro = OTRO;
   readonly diasVigencia = DIAS_VIGENCIA;
+
+  // Estilos compartidos del formulario (verde, bordes suaves, esquinas amplias)
+  readonly inputCls = 'w-full rounded-2xl border border-emerald-100 bg-white px-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
+
+  // Listas cortas: se muestran como control segmentado (sin desplegable)
+  readonly opcModalidadTrabajo: OpcionSegmento[] = [
+    { v: 'Feirinha', t: 'Feirinha' }, { v: 'Firma', t: 'Firma' }, { v: 'Ambos', t: 'Ambos' },
+  ];
+  readonly opcLogistica: OpcionSegmento[] = [
+    { v: 'oficina_retira', t: 'Taller retira' }, { v: 'tienda_entrega', t: 'Tienda entrega' }, { v: 'acuerdo_mutuo', t: 'A combinar' },
+  ];
+  readonly opcAlojamiento: OpcionSegmento[] = [
+    { v: 'cama_fuera', t: 'Cama fuera' }, { v: 'cama_dentro', t: 'Cama dentro' }, { v: 'opcional', t: 'A convenir' },
+  ];
+  readonly opcContratacion: OpcionSegmento[] = [
+    { v: 'individual', t: 'Individual' }, { v: 'casal', t: 'Casal' }, { v: 'equipo', t: 'Equipo' },
+  ];
+  readonly opcPago: OpcionSegmento[] = [
+    { v: 'por_pieza', t: 'Por pieza' }, { v: 'salario_semanal', t: 'Semanal' }, { v: 'salario_mensual', t: 'Mensual' },
+  ];
 
   usuarioId = '';
 
@@ -71,6 +94,21 @@ export class CrearPublicacionComponent implements OnInit {
   idCreado = '';
   textoGenerado = '';
   maquinaPropia = '';
+  vipImagenArchivo = signal<File | null>(null);
+  vipImagenPreview = signal('');
+  vipSlot = signal<number | null>(null);
+
+  readonly beneficios: { campo: 'ofrece_alojamiento' | 'ofrece_comida' | 'ofrece_wifi' | 'ofrece_banio_privado'; texto: string }[] = [
+    { campo: 'ofrece_alojamiento', texto: 'Vivienda' },
+    { campo: 'ofrece_comida', texto: 'Comida' },
+    { campo: 'ofrece_wifi', texto: 'Wi-Fi libre' },
+    { campo: 'ofrece_banio_privado', texto: 'Baño privado' },
+  ];
+
+  // Hoja inferior de selección
+  picker = signal<CampoPicker | 'maquinas' | null>(null);
+  busqueda = signal('');
+  errorPicker = signal('');
 
   publicacion = this.nuevaPublicacion('busco_oficina');
 
@@ -221,6 +259,275 @@ export class CrearPublicacionComponent implements OnInit {
     if (!existe) this.publicacion.maquinas_requeridas = [...this.publicacion.maquinas_requeridas, nombre];
     this.maquinaPropia = '';
     this.mensajeError.set('');
+  }
+
+
+  // ============================================= SELECTORES EN HOJA INFERIOR
+  @HostListener('document:keydown.escape')
+  cerrarConEscape() { this.cerrarPicker(); }
+
+  private norm(s: string): string {
+    return (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  private readonly etiquetaCampo: Record<CampoPicker, string> = {
+    zona: 'la ciudad o zona', especialidad: 'tu rubro o servicio', tejido: 'el tipo de tejido', puesto: 'el puesto u oficio',
+  };
+
+  private gruposDe(c: CampoPicker): GrupoPicker[] {
+    switch (c) {
+      case 'zona': return [{ titulo: 'São Paulo', items: [...this.zonas] }, { titulo: 'Polos textiles de Brasil', items: this.polos }];
+      case 'especialidad': return [{ items: this.especialidadesTaller }];
+      case 'tejido': return [{ items: this.tiposTejido }];
+      case 'puesto': return [{ items: this.puestosYOficios }];
+    }
+  }
+
+  tituloPicker = computed(() => {
+    switch (this.picker()) {
+      case 'zona': return 'Zona o ciudad';
+      case 'especialidad': return 'Especialidad o rubro';
+      case 'tejido': return 'Tipo de tejido';
+      case 'puesto': return this.tipo === 'busco_funcionario' ? 'Puesto requerido' : 'Tu oficio principal';
+      case 'maquinas': return 'Maquinaria y equipos';
+      default: return '';
+    }
+  });
+
+  placeholderBusqueda = computed(() => this.picker() === 'maquinas' ? 'Busca o escribe otra máquina' : 'Busca o escribe el tuyo');
+
+  gruposFiltrados = computed<GrupoPicker[]>(() => {
+    const c = this.picker();
+    if (!c || c === 'maquinas') return [];
+    const q = this.norm(this.busqueda());
+    return this.gruposDe(c)
+      .map(g => ({ titulo: g.titulo, items: q ? g.items.filter(i => this.norm(i).includes(q)) : g.items }))
+      .filter(g => g.items.length > 0);
+  });
+
+  /** Máquinas del catálogo y las escritas a mano, filtradas por la búsqueda. */
+  listaMaquinas(): { id: string; nombre: string }[] {
+    const q = this.norm(this.busqueda());
+    const todas = [
+      ...this.maquinasPropias.map(m => ({ id: m, nombre: m })),
+      ...this.maquinaria.map(m => ({ id: m.id, nombre: m.nombre })),
+    ];
+    return q ? todas.filter(m => this.norm(m.nombre).includes(q)) : todas;
+  }
+
+  /** Muestra "Usar «texto»" cuando lo escrito no coincide con ninguna opción. */
+  textoPropioDisponible(): string | null {
+    const c = this.picker();
+    const q = this.busqueda().trim().replace(/\s+/g, ' ');
+    if (!c || q.length < 2) return null;
+    const nq = this.norm(q);
+    const existe = c === 'maquinas'
+      ? this.listaMaquinas().some(m => this.norm(m.nombre) === nq)
+      : this.gruposDe(c).some(g => g.items.some(i => this.norm(i) === nq));
+    return existe ? null : q;
+  }
+
+  valorActual(c: CampoPicker): string {
+    switch (c) {
+      case 'zona': return this.zonaFinal;
+      case 'especialidad': return this.especialidadFinal;
+      case 'tejido': return this.tejidoFinal;
+      case 'puesto': return this.puestoFinal;
+    }
+  }
+
+  abrirPicker(c: CampoPicker | 'maquinas') {
+    this.busqueda.set('');
+    this.errorPicker.set('');
+    this.picker.set(c);
+  }
+
+  cerrarPicker() {
+    if (this.picker() === null) return;
+    this.picker.set(null);
+    this.busqueda.set('');
+    this.errorPicker.set('');
+  }
+
+  private esDelCatalogo(c: CampoPicker, valor: string): boolean {
+    switch (c) {
+      case 'zona': return this.zonas.includes(valor);
+      case 'especialidad': return this.especialidadesTaller.includes(valor);
+      case 'tejido': return this.tiposTejido.includes(valor);
+      case 'puesto': return this.puestosYOficios.includes(valor);
+    }
+  }
+
+  private aplicarValor(c: CampoPicker, valor: string, delCatalogo: boolean) {
+    const p = this.publicacion;
+    const sel = delCatalogo ? valor : OTRO;
+    const otro = delCatalogo ? '' : valor;
+    switch (c) {
+      case 'zona': p.zona_ubicacion = sel; p.zona_otra = otro; break;
+      case 'especialidad': p.especialidad_taller = sel; p.especialidad_otro = otro; break;
+      case 'tejido': p.tipo_tejido = sel; p.tejido_otro = otro; break;
+      case 'puesto': p.puesto_trabajo = sel; p.puesto_otro = otro; break;
+    }
+  }
+
+  elegirOpcion(valor: string) {
+    const c = this.picker();
+    if (!c || c === 'maquinas') return;
+    this.aplicarValor(c, valor, this.esDelCatalogo(c, valor));
+    this.mensajeError.set('');
+    this.cerrarPicker();
+  }
+
+  usarTextoPropio() {
+    const c = this.picker();
+    const texto = this.textoPropioDisponible();
+    if (!c || !texto) return;
+
+    if (c === 'maquinas') {
+      this.mensajeError.set('');
+      this.maquinaPropia = texto;
+      this.agregarMaquinaPropia();
+      const err = this.mensajeError();
+      if (err) { this.errorPicker.set(err); this.mensajeError.set(''); } else { this.busqueda.set(''); this.errorPicker.set(''); }
+      return;
+    }
+    const error = this.validarLibre(texto, this.etiquetaCampo[c]);
+    if (error) { this.errorPicker.set(error); return; }
+    this.aplicarValor(c, texto, false);
+    this.mensajeError.set('');
+    this.cerrarPicker();
+  }
+
+  // ------------------------------------------------------------ controles pequeños
+  fijar(campo: string, valor: string) { (this.publicacion as any)[campo] = valor; }
+
+  cambiarHijos(delta: number) {
+    const n = Math.min(6, Math.max(0, (Number(this.publicacion.cantidad_hijos_permitidos) || 0) + delta));
+    this.publicacion.cantidad_hijos_permitidos = n;
+  }
+
+  alternarBeneficio(campo: 'ofrece_alojamiento' | 'ofrece_comida' | 'ofrece_wifi' | 'ofrece_banio_privado') {
+    this.publicacion[campo] = !this.publicacion[campo];
+  }
+
+  get placeholderTitulo(): string {
+    switch (this.tipo) {
+      case 'busco_oficina': return 'Título: ej. Lote 2000 vestidos canelados';
+      case 'busco_corte': return 'Título: ej. Taller de sublimación y costura';
+      case 'busco_funcionario': return 'Título: ej. Ojalero o cocinero para turno';
+      default: return 'Título: ej. Costurero con experiencia en malla y plana';
+    }
+  }
+
+  get ayudaTipo(): string { return this.opciones.find(o => o.id === this.tipo)?.ayuda ?? ''; }
+
+  async activarVip(el: Event) {
+    const input = el.target as HTMLInputElement;
+    this.publicacion.destacado = input.checked;
+    if (!input.checked) {
+      this.vaciarImagenVip();
+      return;
+    }
+    if (!this.vipDisponible()) {
+      this.publicacion.destacado = false;
+      input.checked = false;
+      return;
+    }
+    await this.reservarSlotVip();
+  }
+
+  private async reservarSlotVip(): Promise<void> {
+    const cupo = Number(this.vipTope() ?? 0);
+    if (cupo <= 0) {
+      this.vipSlot.set(null);
+      return;
+    }
+    const { data, error } = await this.db
+      .from('vip_imagenes')
+      .select('slot')
+      .eq('perfil_id', this.usuarioId)
+      .order('slot', { ascending: true });
+    if (error) {
+      console.error(error);
+      this.vipSlot.set(null);
+      return;
+    }
+    const usados = new Set((data ?? []).map((r: any) => Number(r.slot)));
+    for (let slot = 1; slot <= cupo; slot++) {
+      if (!usados.has(slot)) {
+        this.vipSlot.set(slot);
+        return;
+      }
+    }
+    this.vipSlot.set(null);
+  }
+
+  async elegirImagenVip(ev: Event) {
+    const archivo = (ev.target as HTMLInputElement).files?.[0];
+    if (!archivo) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) {
+      this.mensajeError.set('La imagen VIP debe ser JPG, PNG o WebP.');
+      return;
+    }
+    if (archivo.size > 8 * 1024 * 1024) {
+      this.mensajeError.set('La imagen VIP supera 8 MB.');
+      return;
+    }
+    try {
+      const comprimida = await this.comprimirImagenVip(archivo);
+      this.vipImagenArchivo.set(comprimida);
+      if (this.vipImagenPreview()) URL.revokeObjectURL(this.vipImagenPreview());
+      this.vipImagenPreview.set(URL.createObjectURL(comprimida));
+      this.mensajeError.set('');
+    } catch {
+      this.mensajeError.set('No se pudo preparar la imagen VIP.');
+    }
+  }
+
+  vaciarImagenVip() {
+    if (this.vipImagenPreview()) URL.revokeObjectURL(this.vipImagenPreview());
+    this.vipImagenArchivo.set(null);
+    this.vipImagenPreview.set('');
+  }
+
+  private comprimirImagenVip(archivo: File): Promise<File> {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(archivo);
+      const imagen = new Image();
+      imagen.onload = () => {
+        const ancho = 960;
+        const alto = 540;
+        const canvas = document.createElement('canvas');
+        canvas.width = ancho;
+        canvas.height = alto;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          URL.revokeObjectURL(url);
+          reject(new Error('Canvas no disponible'));
+          return;
+        }
+        const escala = Math.max(ancho / imagen.width, alto / imagen.height);
+        const fuenteW = ancho / escala;
+        const fuenteH = alto / escala;
+        const fuenteX = (imagen.width - fuenteW) / 2;
+        const fuenteY = (imagen.height - fuenteH) / 2;
+        ctx.drawImage(imagen, fuenteX, fuenteY, fuenteW, fuenteH, 0, 0, ancho, alto);
+        canvas.toBlob(
+          blob => {
+            URL.revokeObjectURL(url);
+            if (!blob) { reject(new Error('No se pudo comprimir')); return; }
+            resolve(new File([blob], `vip-${Date.now()}.webp`, { type: 'image/webp' }));
+          },
+          'image/webp',
+          0.82,
+        );
+      };
+      imagen.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Imagen no válida'));
+      };
+      imagen.src = url;
+    });
   }
 
   cancelarYVolver() { this.router.navigate([ROL_PANEL[this.rolUsuario] ?? '/feed']); }
@@ -389,6 +696,29 @@ export class CrearPublicacionComponent implements OnInit {
 
       const { data, error: err } = await this.db.from('publicaciones').insert([payload]).select('id').single();
       if (err) throw err;
+
+      if (esVip && this.vipImagenArchivo()) {
+        const slot = this.vipSlot();
+        if (!slot) throw new Error('Ya no hay casillas VIP disponibles.');
+        const ruta = `${this.usuarioId}/slot-${slot}.webp`;
+        const { error: uploadError } = await this.db.storage
+          .from('vip-anuncios')
+          .upload(ruta, this.vipImagenArchivo()!, {
+            contentType: 'image/webp',
+            upsert: true,
+            cacheControl: '3600',
+          });
+        if (uploadError) throw uploadError;
+        const { error: slotError } = await this.db
+          .from('vip_imagenes')
+          .upsert({
+            perfil_id: this.usuarioId,
+            publicacion_id: data.id,
+            slot,
+            ruta,
+          }, { onConflict: 'perfil_id,slot' });
+        if (slotError) throw slotError;
+      }
 
       this.idCreado = data.id;
       this.textoGenerado = this.generarTexto(data.id);

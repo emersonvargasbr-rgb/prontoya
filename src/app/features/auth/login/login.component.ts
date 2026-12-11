@@ -1,5 +1,5 @@
-import { Component, ChangeDetectorRef, AfterViewInit, OnDestroy, ElementRef, ViewChild } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, ChangeDetectorRef, AfterViewInit, OnDestroy, ElementRef, ViewChild, inject, PLATFORM_ID } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
@@ -32,7 +32,9 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
   cargando = false;
 
   private widgetId?: string;
-  private intervaloScript?: any;
+  private intervaloScript?: ReturnType<typeof setInterval>;
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly esNavegador = isPlatformBrowser(this.platformId);
 
   constructor(
     private authService: AuthService,
@@ -42,18 +44,23 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
   ) {}
 
   ngAfterViewInit(): void {
-    this.iniciarTurnstile();
+    if (this.esNavegador) {
+      this.iniciarTurnstile();
+    }
   }
 
   ngOnDestroy(): void {
     if (this.intervaloScript) clearInterval(this.intervaloScript);
-    if (this.widgetId && window.turnstile) {
+    if (this.esNavegador && this.widgetId && window.turnstile) {
       window.turnstile.remove(this.widgetId);
     }
   }
 
   private iniciarTurnstile(): void {
+    if (!this.esNavegador) return;
+
     const montar = () => {
+      if (!this.esNavegador) return false;
       if (!window.turnstile || !this.turnstileContainer?.nativeElement) return false;
 
       this.widgetId = window.turnstile.render(this.turnstileContainer.nativeElement, {
@@ -84,7 +91,7 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
 
   private reiniciarCaptcha(): void {
     this.captchaToken = '';
-    if (this.widgetId && window.turnstile) {
+    if (this.esNavegador && this.widgetId && window.turnstile) {
       window.turnstile.reset(this.widgetId);
     }
   }

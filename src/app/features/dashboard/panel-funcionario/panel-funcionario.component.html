@@ -1,23 +1,23 @@
 <div class="min-h-screen bg-stone-50 pb-24 text-slate-900">
   <app-toast [aviso]="aviso()" />
 
-  <div class="mx-auto max-w-4xl px-3 sm:px-4">
+  <div class="mx-auto max-w-4xl px-3 sm:px-4 max-sm:px-1.5">
 
     <!-- Navegación por secciones (fija arriba) -->
-    <div class="sticky top-0 z-30 -mx-4 bg-stone-50/90 px-3 py-3 backdrop-blur sm:-mx-4 sm:px-4">
+    <div class="sticky top-0 z-30 -mx-4 bg-stone-50/90 px-3 py-3 backdrop-blur sm:-mx-4 sm:px-4 max-sm:px-1.5 max-sm:py-1.5">
       <app-tabs [items]="tabs()" [activo]="seccion()" (cambio)="seccion.set($any($event))" />
     </div>
 
-    <div *ngIf="cargando()" class="mt-4 space-y-3" aria-busy="true">
+    <div *ngIf="cargando()" class="mt-4 space-y-3 max-sm:mt-2 max-sm:space-y-1.5" aria-busy="true">
       <div class="h-40 animate-pulse rounded-3xl bg-stone-200/70"></div>
       <div class="h-24 animate-pulse rounded-2xl bg-stone-200/70"></div>
       <div class="h-24 animate-pulse rounded-2xl bg-stone-200/70"></div>
     </div>
 
-    <main *ngIf="!cargando()" class="mt-4 min-w-0 space-y-5">
+    <main *ngIf="!cargando()" class="mt-4 min-w-0 space-y-5 max-sm:mt-2 max-sm:space-y-2.5">
 
       <!-- ===================================================== INICIO -->
-      <section *ngIf="seccion() === 'inicio'" class="space-y-4">
+      <section *ngIf="seccion() === 'inicio'" class="space-y-4 max-sm:space-y-2">
 
         <app-panel-inicio
           [perfil]="perfil()"
@@ -49,7 +49,7 @@
                   [attr.aria-checked]="perfil()?.estado_laboral === 'Disponible'"
                   class="flex w-full items-center justify-between rounded-2xl border px-4 py-3.5 text-sm font-semibold shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600"
                   [ngClass]="perfil()?.estado_laboral === 'Disponible' ? 'border-teal-200 bg-teal-50 text-teal-900' : 'border-stone-300 bg-white text-stone-700'">
-            <span class="flex items-center gap-2.5">
+            <span class="flex items-center gap-2.5 max-sm:gap-1.5">
               <span class="h-2.5 w-2.5 rounded-full" [ngClass]="perfil()?.estado_laboral === 'Disponible' ? 'bg-teal-600' : 'bg-stone-400'"></span>
               {{ perfil()?.estado_laboral === 'Disponible' ? 'Disponible para trabajar' : 'Ocupado por ahora' }}
             </span>
@@ -60,46 +60,46 @@
           </button>
 
           <!-- Nivel -->
-          <div class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
-            <div class="flex items-center justify-between gap-3">
+          <div class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5 max-sm:p-2">
+            <div class="flex items-center justify-between gap-3 max-sm:gap-1.5">
               <div>
                 <p class="text-xs font-medium text-slate-500">Nivel {{ gamificacion().nivel }} de 5</p>
                 <p class="text-base font-bold">{{ gamificacion().nombre }}</p>
               </div>
               <p class="text-right text-sm font-semibold"><strong>{{ gamificacion().xp }}</strong> <span class="font-normal text-slate-500">puntos</span></p>
             </div>
-            <div class="mt-3 h-2 overflow-hidden rounded-full bg-stone-100" role="progressbar"
+            <div class="mt-3 h-2 overflow-hidden rounded-full bg-stone-100 max-sm:mt-1.5" role="progressbar"
                  [attr.aria-valuenow]="gamificacion().pct" aria-valuemin="0" aria-valuemax="100">
               <div class="h-full rounded-full bg-teal-600 transition-[width] duration-500" [style.width.%]="gamificacion().pct"></div>
             </div>
-            <p class="mt-2.5 text-xs text-slate-500">
+            <p class="mt-2.5 text-xs text-slate-500 max-sm:mt-1.5">
               <ng-container *ngIf="gamificacion().siguiente">Te faltan {{ gamificacion().faltan }} puntos para {{ gamificacion().siguiente }}.</ng-container>
               <ng-container *ngIf="!gamificacion().siguiente">Llegaste al nivel máximo.</ng-container>
             </p>
           </div>
 
           <!-- Mi perfil profesional -->
-          <div class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
-            <div class="flex items-start justify-between gap-3">
+          <div class="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5 max-sm:p-2">
+            <div class="flex items-start justify-between gap-3 max-sm:gap-1.5">
               <div class="min-w-0">
                 <p class="text-xs font-medium text-slate-500">Especialidad</p>
                 <p class="truncate text-sm font-bold">{{ perfil()?.especialidad_principal || 'Costura general' }}</p>
               </div>
-              <a routerLink="/editar-perfil" class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-50">
+              <a routerLink="/editar-perfil" class="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-stone-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-50 max-sm:gap-1">
                 <app-icon nombre="pencil" clase="w-3.5 h-3.5" /> Editar
               </a>
             </div>
-            <p class="mt-2 text-xs leading-relaxed text-slate-600">{{ perfil()?.bio_taller || 'Cuéntales a talleres y tiendas tu experiencia.' }}</p>
-            <div class="mt-3 flex flex-wrap gap-1.5" *ngIf="perfil()?.maquinas_maneja?.length">
-              <span *ngFor="let m of perfil().maquinas_maneja" class="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 text-[11px] font-semibold text-stone-700">
+            <p class="mt-2 text-xs leading-relaxed text-slate-600 max-sm:mt-1">{{ perfil()?.bio_taller || 'Cuéntales a talleres y tiendas tu experiencia.' }}</p>
+            <div class="mt-3 flex flex-wrap gap-1.5 max-sm:mt-1.5 max-sm:gap-1" *ngIf="perfil()?.maquinas_maneja?.length">
+              <span *ngFor="let m of perfil().maquinas_maneja" class="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2.5 py-1 text-[11px] font-semibold text-stone-700 max-sm:gap-0.5 max-sm:px-1.5 max-sm:py-0.5">
                 <app-icon nombre="cog" clase="w-3 h-3 text-stone-500" /> {{ m }}
               </span>
             </div>
           </div>
 
           <!-- Mis ingresos -->
-          <a routerLink="/mis-ingresos" class="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-teal-300">
-            <span class="flex items-center gap-3">
+          <a routerLink="/mis-ingresos" class="flex items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-teal-300 max-sm:gap-1.5">
+            <span class="flex items-center gap-3 max-sm:gap-1.5">
               <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><app-icon nombre="coin" clase="w-5 h-5" /></span>
               <span><span class="block text-sm font-bold">Mis ingresos</span><span class="block text-xs text-slate-500">Trabajos particulares y resumen mensual</span></span>
             </span>
@@ -116,93 +116,97 @@
       </section>
 
       <!-- ============================================== MIS TRABAJOS -->
-      <section *ngIf="seccion() === 'trabajos'" class="space-y-6">
-        <div *ngIf="trabajosActivos().length === 0" class="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm">
-          <app-icon nombre="layers" clase="mx-auto h-10 w-10 text-stone-400" />
-          <p class="mt-3 text-base font-bold text-slate-800">No tienes cortes asignados</p>
-          <p class="mt-1 text-sm text-stone-500">Cuando una tienda o taller te asigne trabajo, aparecerá aquí con piezas y tarifa.</p>
+      <section *ngIf="seccion() === 'trabajos'" class="space-y-5 max-sm:space-y-2.5">
+
+        <div *ngIf="trabajosActivos().length === 0" class="rounded-[28px] bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 max-sm:p-5">
+          <app-icon nombre="layers" clase="mx-auto h-10 w-10 text-emerald-700" />
+          <p class="mt-3 text-base font-extrabold text-slate-900 max-sm:mt-1.5">No tienes cortes asignados</p>
+          <p class="mt-1 text-sm text-slate-500 max-sm:mt-0.5">Cuando una tienda o taller te asigne trabajo, aparecerá aquí con piezas y tarifa.</p>
         </div>
 
-        <ul class="space-y-3">
-          <li *ngFor="let a of trabajosActivos()" class="space-y-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-5">
-            <div class="flex items-start gap-3.5">
+        <ul class="space-y-3 max-sm:space-y-2">
+          <li *ngFor="let a of trabajosActivos()" class="space-y-3 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5 max-sm:space-y-2 max-sm:p-3">
+            <div class="flex items-start gap-3.5 max-sm:gap-2">
               <app-avatar [nombre]="a.empleador?.nombre_completo" [verificado]="!!a.empleador?.verificado"
                           [icono]="a.empleador?.avatar_icono" [svgId]="a.empleador?.avatar_svg_id" [color]="a.empleador?.avatar_color" [marco]="a.empleador?.avatar_marco" />
               <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h3 class="truncate text-sm font-bold text-slate-900">{{ a.descripcion_corte }}</h3>
-                  <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold" [ngClass]="claseEstado(a.estado)">{{ a.estado }}</span>
+                <div class="flex flex-wrap items-center gap-2 max-sm:gap-1.5">
+                  <h3 class="truncate text-sm font-extrabold text-slate-900">{{ a.descripcion_corte }}</h3>
+                  <span class="rounded-full px-2.5 py-1 text-[10px] font-extrabold" [ngClass]="claseEstado(a.estado)">{{ a.estado }}</span>
                 </div>
-                <p class="mt-0.5 text-xs text-stone-500">
+                <p class="mt-1 text-xs text-slate-500">
                   {{ a.empleador?.nombre_completo }}
                   <span *ngIf="a.operacion_maquina && a.operacion_maquina !== 'General'"> · {{ a.operacion_maquina }}</span>
                   · {{ a.cantidad_piezas | number }} pzas
                 </p>
-                <p class="mt-1 text-xs font-semibold text-teal-800">
-                  {{ moneda(a.monto_total) }} <span class="font-normal text-stone-500">({{ moneda(a.pago_por_pieza) }} por pieza)</span>
+                <p class="mt-2 text-sm font-extrabold text-emerald-800 max-sm:mt-1">
+                  {{ moneda(a.monto_total) }} <span class="text-xs font-medium text-slate-500">({{ moneda(a.pago_por_pieza) }} por pieza)</span>
                 </p>
               </div>
             </div>
-            <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
-              <button type="button" (click)="whatsapp(a.empleador?.telefono, a.empleador?.nombre_completo, a.descripcion_corte)" [ngClass]="ui.btnSecundario" class="!py-2">
-                <app-icon nombre="chat" clase="w-4 h-4 text-emerald-600" /> Contactar
+            <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-3 max-sm:gap-1.5 max-sm:pt-2">
+              <button type="button" (click)="whatsapp(a.empleador?.telefono, a.empleador?.nombre_completo, a.descripcion_corte)"
+                      class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:border-emerald-600 hover:bg-emerald-50">
+                <app-icon nombre="chat" clase="w-4 h-4 text-emerald-700" /> Contactar
               </button>
-              <button *ngIf="a.estado === 'Asignado'" type="button" (click)="iniciar(a)" [ngClass]="ui.btnPrimario" class="ml-auto !py-2 shadow-sm">
+              <button *ngIf="a.estado === 'Asignado'" type="button" (click)="iniciar(a)"
+                      class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800">
                 <app-icon nombre="scissors" clase="w-4 h-4" /> Iniciar confección
               </button>
-              <button *ngIf="a.estado === 'En Confección'" type="button" (click)="terminar(a)" [ngClass]="ui.btnOscuro" class="ml-auto !py-2 shadow-sm">
+              <button *ngIf="a.estado === 'En Confección'" type="button" (click)="terminar(a)"
+                      class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-900 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800">
                 <app-icon nombre="flag" clase="w-4 h-4" /> Marcar terminado
               </button>
-              <p *ngIf="a.estado === 'Terminado'" class="ml-auto inline-flex items-center gap-1.5 text-xs font-medium text-stone-500">
+              <p *ngIf="a.estado === 'Terminado'" class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 max-sm:gap-1">
                 <app-icon nombre="clock" clase="w-3.5 h-3.5 text-amber-600" /> Esperando liquidación
               </p>
             </div>
           </li>
         </ul>
 
-        <div *ngIf="trabajosCerrados().length > 0" class="space-y-2.5">
-          <h2 class="text-sm font-bold text-slate-900">Liquidados</h2>
-          <ul class="space-y-2.5">
-            <li *ngFor="let a of trabajosCerrados()" class="flex items-center gap-3.5 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+        <div *ngIf="trabajosCerrados().length > 0" class="space-y-3 max-sm:space-y-2">
+          <h2 class="text-sm font-extrabold text-slate-900">Liquidados</h2>
+          <ul class="space-y-2.5 max-sm:space-y-2">
+            <li *ngFor="let a of trabajosCerrados()" class="flex items-center gap-3.5 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-slate-200 max-sm:gap-2 max-sm:p-3">
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-bold text-slate-900">{{ a.descripcion_corte }}</p>
-                <p class="mt-0.5 text-xs text-stone-500">
+                <p class="truncate text-sm font-extrabold text-slate-900">{{ a.descripcion_corte }}</p>
+                <p class="mt-1 text-xs text-slate-500">
                   {{ a.empleador?.nombre_completo }} · {{ a.cantidad_piezas | number }} pzas · {{ a.fecha_cierre | date:'dd/MM/yyyy' }}
                 </p>
-                <p *ngIf="a.monto_descuento > 0" class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-rose-700">
+                <p *ngIf="a.monto_descuento > 0" class="mt-1 inline-flex items-center gap-1 text-xs font-medium text-rose-700 max-sm:mt-0.5 max-sm:gap-0.5">
                   <app-icon nombre="alert" clase="w-3.5 h-3.5" />
                   Descuento {{ moneda(a.monto_descuento) }} por {{ a.piezas_defectuosas }} pzas<span *ngIf="a.motivo_descuento"> ({{ a.motivo_descuento }})</span>
                 </p>
               </div>
-              <p class="shrink-0 text-sm font-bold text-slate-900">{{ moneda(a.monto_neto ?? a.monto_total) }}</p>
+              <p class="shrink-0 rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-extrabold text-emerald-800">{{ moneda(a.monto_neto ?? a.monto_total) }}</p>
             </li>
           </ul>
         </div>
       </section>
 
       <!-- ============================================ POSTULACIONES -->
-      <section *ngIf="seccion() === 'postulaciones'" class="space-y-3">
-        <div *ngIf="postulaciones().length === 0" class="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm">
+      <section *ngIf="seccion() === 'postulaciones'" class="space-y-3 max-sm:space-y-1.5">
+        <div *ngIf="postulaciones().length === 0" class="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm max-sm:p-5">
           <app-icon nombre="briefcase" clase="mx-auto h-10 w-10 text-stone-400" />
-          <p class="mt-3 text-base font-bold text-slate-800">No te has postulado a ninguna vacante</p>
-          <a routerLink="/feed" [ngClass]="ui.btnOscuro" class="mt-4 inline-flex items-center gap-2"><app-icon nombre="search" clase="w-4 h-4" /> Buscar empleos</a>
+          <p class="mt-3 text-base font-bold text-slate-800 max-sm:mt-1.5">No te has postulado a ninguna vacante</p>
+          <a routerLink="/feed" [ngClass]="ui.btnOscuro" class="mt-4 inline-flex items-center gap-2 max-sm:mt-2 max-sm:gap-1"><app-icon nombre="search" clase="w-4 h-4" /> Buscar empleos</a>
         </div>
 
-        <article *ngFor="let p of postulaciones()" class="space-y-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-5">
-          <div class="flex items-start gap-3.5">
+        <article *ngFor="let p of postulaciones()" class="space-y-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-5 max-sm:space-y-1.5 max-sm:p-2">
+          <div class="flex items-start gap-3.5 max-sm:gap-2">
             <app-avatar [nombre]="p.publicacion?.creador?.nombre_completo" [verificado]="!!p.publicacion?.creador?.verificado"
                         [icono]="p.publicacion?.creador?.avatar_icono" [svgId]="p.publicacion?.creador?.avatar_svg_id" [color]="p.publicacion?.creador?.avatar_color" [marco]="p.publicacion?.creador?.avatar_marco" />
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2 max-sm:gap-1">
                 <a [routerLink]="['/trabajo', p.publicacion?.id]" class="truncate text-sm font-bold text-slate-900 hover:underline">{{ p.publicacion?.titulo }}</a>
-                <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold" [ngClass]="claseEstado(p.estado)">{{ p.estado }}</span>
+                <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold max-sm:px-1" [ngClass]="claseEstado(p.estado)">{{ p.estado }}</span>
               </div>
               <p class="mt-0.5 text-xs text-stone-500">
                 {{ p.publicacion?.creador?.nombre_completo }} · {{ p.publicacion?.creador?.zona_ubicacion }} · enviada {{ p.created_at | date:'dd/MM/yyyy' }}
               </p>
             </div>
           </div>
-          <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
+          <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-3 max-sm:gap-1 max-sm:pt-1.5">
             <button *ngIf="p.estado === 'Aceptado'" type="button"
                     (click)="whatsapp(p.publicacion?.creador?.telefono, p.publicacion?.creador?.nombre_completo, p.publicacion?.titulo)" [ngClass]="ui.btnPrimario" class="!py-2 shadow-sm">
               <app-icon nombre="chat" clase="w-4 h-4" /> Escribir por WhatsApp
@@ -215,24 +219,24 @@
       </section>
 
       <!-- ===================================================== RED -->
-      <section *ngIf="seccion() === 'red'" class="space-y-4">
+      <section *ngIf="seccion() === 'red'" class="space-y-4 max-sm:space-y-2">
 
         <!-- Solicitudes de amistad recibidas -->
         <div *ngIf="solicitudesAmistad().length"
-             class="rounded-2xl border border-teal-200 bg-teal-50/50 p-4 shadow-sm sm:p-5">
-          <div class="flex items-center justify-between gap-2">
+             class="rounded-2xl border border-teal-200 bg-teal-50/50 p-4 shadow-sm sm:p-5 max-sm:p-2">
+          <div class="flex items-center justify-between gap-2 max-sm:gap-1">
             <h2 class="text-sm font-bold text-slate-900">
               Solicitudes de amistad ({{ solicitudesAmistad().length }})
             </h2>
-            <span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+            <span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800 max-sm:px-1.5">
               Pendientes
             </span>
           </div>
 
-          <ul class="mt-3 divide-y divide-teal-100 overflow-hidden rounded-xl border border-teal-200/70 bg-white">
+          <ul class="mt-3 divide-y divide-teal-100 overflow-hidden rounded-xl border border-teal-200/70 bg-white max-sm:mt-1.5">
             <li *ngFor="let sol of solicitudesAmistad()"
-                class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3">
-              <div class="flex min-w-0 items-center gap-2.5">
+                class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 max-sm:gap-1.5 max-sm:px-2 max-sm:py-1.5">
+              <div class="flex min-w-0 items-center gap-2.5 max-sm:gap-1.5">
                 <app-avatar [nombre]="sol.solicitante?.nombre_completo"
                             [verificado]="!!sol.solicitante?.verificado"
                             [icono]="sol.solicitante?.avatar_icono"
@@ -250,7 +254,7 @@
                 </div>
               </div>
 
-              <div class="flex shrink-0 items-center gap-1.5">
+              <div class="flex shrink-0 items-center gap-1.5 max-sm:gap-1">
                 <button type="button"
                         (click)="responderSolicitudAmistad(sol.id, true)"
                         [disabled]="procesandoAmistad()"
@@ -274,25 +278,25 @@
       </section>
 
       <!-- ================================================== ANUNCIOS -->
-      <section *ngIf="seccion() === 'anuncios'" class="space-y-2">
-        <div *ngIf="misPublicaciones().length === 0" class="rounded-3xl border border-dashed border-emerald-300/80 bg-white px-4 py-8 text-center shadow-xs">
+      <section *ngIf="seccion() === 'anuncios'" class="space-y-2 max-sm:space-y-1">
+        <div *ngIf="misPublicaciones().length === 0" class="rounded-3xl border border-dashed border-emerald-300/80 bg-white px-4 py-8 text-center shadow-xs max-sm:px-2 max-sm:py-4">
           <app-icon nombre="megaphone" clase="mx-auto h-9 w-9 text-emerald-700" />
-          <p class="mt-2.5 text-sm font-extrabold text-slate-900 sm:text-base">No has publicado anuncios</p>
-          <p class="mt-1 text-xs text-slate-500">Publica tu disponibilidad para que talleres o tiendas te contacten.</p>
+          <p class="mt-2.5 text-sm font-extrabold text-slate-900 sm:text-base max-sm:mt-1.5">No has publicado anuncios</p>
+          <p class="mt-1 text-xs text-slate-500 max-sm:mt-0.5">Publica tu disponibilidad para que talleres o tiendas te contacten.</p>
           <a routerLink="/crear-publicacion"
-             class="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800">
+             class="mt-4 inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-800 max-sm:mt-2 max-sm:gap-1">
             <app-icon nombre="plus" clase="w-4 h-4" /> Publicar disponibilidad
           </a>
         </div>
 
         <article *ngFor="let p of misPublicaciones()"
-                 class="flex w-full flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs transition hover:border-emerald-300 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+                 class="flex w-full flex-col gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-3 shadow-xs transition hover:border-emerald-300 sm:flex-row sm:items-center sm:justify-between sm:p-4 max-sm:gap-1.5 max-sm:p-1.5">
           <div class="w-full min-w-0 sm:flex-1">
             <a [routerLink]="['/trabajo', p.id]"
                class="block w-full truncate text-sm font-extrabold text-slate-900 transition hover:text-emerald-800 hover:underline">
               {{ p.titulo }}
             </a>
-            <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 sm:text-xs">
+            <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 sm:text-xs max-sm:mt-0.5 max-sm:gap-x-1">
               <span class="truncate">{{ p.zona_ubicacion }}</span>
               <span aria-hidden="true">·</span>
               <span class="whitespace-nowrap">{{ p.created_at | date:'dd/MM/yyyy' }}</span>
@@ -301,16 +305,20 @@
                 <span class="whitespace-nowrap font-bold text-emerald-800">{{ moneda(p.pago_por_pieza) }}</span>
               </ng-container>
             </p>
+            <app-anuncio-cuenta-regresiva
+              *ngIf="puedeMostrarCuentaRegresiva(p)"
+              [createdAt]="p.created_at"
+            />
           </div>
 
-          <div class="flex w-full items-center justify-between gap-1.5 border-t border-slate-100 pt-2 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
+          <div class="flex w-full items-center justify-between gap-1.5 border-t border-slate-100 pt-2 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0 max-sm:gap-1 max-sm:pt-1">
             <a [routerLink]="['/trabajo', p.id]"
-               class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700 transition hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800">
+               class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700 transition hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800 max-sm:gap-0.5">
               <app-icon nombre="eye" clase="w-3.5 h-3.5 shrink-0" />
               <span>Ver anuncio</span>
             </a>
 
-            <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1.5 max-sm:gap-1">
               <button type="button" (click)="alternarAnuncio(p)"
                       class="whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold transition"
                       [ngClass]="p.estado === 'Activo'
@@ -329,9 +337,9 @@
       </section>
 
       <!-- ============================================ VALES Y CUENTAS -->
-      <section *ngIf="seccion() === 'finanzas'" class="space-y-4">
-        <div *ngIf="esPlanPro(); else bannerBloqueado" class="space-y-4">
-          <div class="rounded-2xl border border-teal-200 bg-teal-50/40 p-4">
+      <section *ngIf="seccion() === 'finanzas'" class="space-y-4 max-sm:space-y-2">
+        <div *ngIf="esPlanPro(); else bannerBloqueado" class="space-y-4 max-sm:space-y-2">
+          <div class="rounded-2xl border border-teal-200 bg-teal-50/40 p-4 max-sm:p-2">
             <p class="text-xs font-bold uppercase tracking-wide text-teal-900">Acceso Pro habilitado</p>
             <p class="mt-0.5 text-xs text-stone-600">Control avanzado de vales, anticipos y balance de caja.</p>
           </div>
@@ -339,12 +347,12 @@
         </div>
 
         <ng-template #bannerBloqueado>
-          <div class="relative space-y-4 overflow-hidden rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-sm">
-            <div class="pointer-events-none absolute inset-0 space-y-3 p-6 opacity-20 blur-[2px]">
+          <div class="relative space-y-4 overflow-hidden rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-sm max-sm:space-y-2 max-sm:p-4">
+            <div class="pointer-events-none absolute inset-0 space-y-3 p-6 opacity-20 blur-[2px] max-sm:space-y-1.5 max-sm:p-3">
               <div class="h-12 rounded-xl bg-stone-200"></div>
               <div class="h-28 rounded-xl bg-stone-100"></div>
             </div>
-            <div class="relative z-10 mx-auto max-w-md space-y-3">
+            <div class="relative z-10 mx-auto max-w-md space-y-3 max-sm:space-y-1.5">
               <span class="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-100 bg-teal-50 text-teal-700 shadow-sm">
                 <app-icon nombre="lock" clase="w-6 h-6" />
               </span>
@@ -352,7 +360,7 @@
               <p class="text-xs leading-relaxed text-stone-500">
                 Lleva un registro detallado de tus anticipos, préstamos, vales y liquidaciones exactas. Disponible en los planes profesionales de CosturaPronta.
               </p>
-              <a routerLink="/planes" [ngClass]="ui.btnPrimario" class="inline-flex items-center gap-2 !py-2.5 !text-xs shadow-sm">
+              <a routerLink="/planes" [ngClass]="ui.btnPrimario" class="inline-flex items-center gap-2 !py-2.5 !text-xs shadow-sm max-sm:gap-1">
                 <app-icon nombre="verified" clase="w-4 h-4" /> Ver planes y mejorar cuenta
               </a>
             </div>
@@ -361,7 +369,7 @@
       </section>
 
       <!-- ============================================ CORTES MANUALES -->
-      <section [class.hidden]="seccion() !== 'cortes'" class="space-y-4">
+      <section [class.hidden]="seccion() !== 'cortes'" class="space-y-4 max-sm:space-y-2">
         <div>
           <h2 class="text-sm font-bold text-slate-900">Registro manual de cortes y particulares</h2>
           <p class="text-xs text-stone-500">Registra trabajos independientes que realices fuera de talleres asignados.</p>
@@ -370,12 +378,12 @@
         <app-cortes-manuales *ngIf="esPlanPro(); else bannerCortes" [oficinaId]="usuarioId" (totalCambio)="totalCortesManuales.set($event)" />
 
         <ng-template #bannerCortes>
-          <div class="relative space-y-4 overflow-hidden rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-sm">
-            <div class="pointer-events-none absolute inset-0 space-y-3 p-6 opacity-20 blur-[2px]">
+          <div class="relative space-y-4 overflow-hidden rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-sm max-sm:space-y-2 max-sm:p-4">
+            <div class="pointer-events-none absolute inset-0 space-y-3 p-6 opacity-20 blur-[2px] max-sm:space-y-1.5 max-sm:p-3">
               <div class="h-12 rounded-xl bg-stone-200"></div>
               <div class="h-20 rounded-xl bg-stone-100"></div>
             </div>
-            <div class="relative z-10 mx-auto max-w-md space-y-3">
+            <div class="relative z-10 mx-auto max-w-md space-y-3 max-sm:space-y-1.5">
               <span class="inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-100 bg-teal-50 text-teal-700 shadow-sm">
                 <app-icon nombre="lock" clase="w-6 h-6" />
               </span>
@@ -383,7 +391,7 @@
               <p class="text-xs leading-relaxed text-stone-500">
                 Controla tus encargos particulares, calcula ganancias independientes y mantén todo tu historial en un solo lugar.
               </p>
-              <a routerLink="/planes" [ngClass]="ui.btnPrimario" class="inline-flex items-center gap-2 !py-2.5 !text-xs shadow-sm">
+              <a routerLink="/planes" [ngClass]="ui.btnPrimario" class="inline-flex items-center gap-2 !py-2.5 !text-xs shadow-sm max-sm:gap-1">
                 <app-icon nombre="verified" clase="w-4 h-4" /> Ver planes y mejorar cuenta
               </a>
             </div>
@@ -392,8 +400,8 @@
       </section>
 
       <!-- ================================================ INSIGNIAS -->
-      <section *ngIf="seccion() === 'insignias'" class="grid gap-3 sm:grid-cols-2">
-        <article *ngFor="let i of insignias()" class="flex items-start gap-3.5 rounded-2xl border bg-white p-4 shadow-sm sm:p-5"
+      <section *ngIf="seccion() === 'insignias'" class="grid gap-3 sm:grid-cols-2 max-sm:gap-1.5">
+        <article *ngFor="let i of insignias()" class="flex items-start gap-3.5 rounded-2xl border bg-white p-4 shadow-sm sm:p-5 max-sm:gap-2 max-sm:p-2"
                  [ngClass]="i.desbloqueada ? 'border-teal-200/80' : 'border-stone-200/80 bg-stone-50/60'">
           <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm"
                 [ngClass]="i.desbloqueada ? 'bg-teal-700 text-white' : 'bg-stone-200 text-stone-400'">
@@ -402,22 +410,22 @@
           <div class="min-w-0">
             <h3 class="text-sm font-bold text-slate-900">{{ i.nombre }}</h3>
             <p class="mt-0.5 text-xs leading-snug text-stone-500">{{ i.descripcion }}</p>
-            <p *ngIf="i.desbloqueada" class="mt-1.5 text-xs font-semibold text-teal-800">Desbloqueada</p>
+            <p *ngIf="i.desbloqueada" class="mt-1.5 text-xs font-semibold text-teal-800 max-sm:mt-1">Desbloqueada</p>
           </div>
         </article>
       </section>
 
       <!-- ================================================== RESEÑAS -->
-      <section *ngIf="seccion() === 'resenas'" class="space-y-3">
-        <div *ngIf="evaluaciones().length === 0" class="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm">
+      <section *ngIf="seccion() === 'resenas'" class="space-y-3 max-sm:space-y-1.5">
+        <div *ngIf="evaluaciones().length === 0" class="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm max-sm:p-5">
           <app-icon nombre="star" clase="mx-auto h-10 w-10 text-stone-400" />
-          <p class="mt-3 text-base font-bold text-slate-800">Aún no tienes reseñas</p>
-          <p class="mt-1 text-sm text-stone-500">Aparecerán cuando talleres o tiendas califiquen tu trabajo.</p>
+          <p class="mt-3 text-base font-bold text-slate-800 max-sm:mt-1.5">Aún no tienes reseñas</p>
+          <p class="mt-1 text-sm text-stone-500 max-sm:mt-0.5">Aparecerán cuando talleres o tiendas califiquen tu trabajo.</p>
         </div>
-        <article *ngFor="let e of evaluaciones()" class="space-y-2 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-5">
+        <article *ngFor="let e of evaluaciones()" class="space-y-2 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-5 max-sm:space-y-1 max-sm:p-2">
           <div class="flex items-center justify-between">
             <p class="text-sm font-bold text-slate-900">{{ e.evaluador?.nombre_completo || 'Usuario' }}</p>
-            <p class="inline-flex items-center gap-1 rounded-lg border border-amber-200/60 bg-amber-50 px-2 py-0.5 text-sm font-bold text-amber-600">
+            <p class="inline-flex items-center gap-1 rounded-lg border border-amber-200/60 bg-amber-50 px-2 py-0.5 text-sm font-bold text-amber-600 max-sm:gap-0.5 max-sm:px-1">
               <app-icon nombre="star" [relleno]="true" clase="w-4 h-4" /> {{ e.estrellas }}
             </p>
           </div>
