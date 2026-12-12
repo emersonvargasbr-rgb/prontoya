@@ -12,11 +12,14 @@ import {
   PLAN_ESTILO,
   Plan,
   grupoDeRol,
+  planesPara,
 } from '../../core/utils/planes';
 import { IconComponent } from '../../shared/components/icon.component';
 
 const CICLOS_ACTIVOS: Ciclo[] = ['mensual', 'trimestral', 'anual'];
-const ESTILO_DEFECTO = { texto: 'text-teal-600', fondo: 'bg-teal-50 text-teal-800' };
+const ESTILO_DEFECTO = { texto: 'text-emerald-600', fondo: 'bg-emerald-50 text-emerald-800' };
+
+interface PrecioServidor { monto_usdt: number; descuento_pct: number; }
 
 @Component({
   selector: 'app-planes',
@@ -41,14 +44,23 @@ export class PlanesComponent implements OnInit {
   cotizacionPrevia = signal<CotizacionSuscripcion | null>(null);
   planSeleccionado = signal<Plan | null>(null);
 
+  /** Precios y descuentos tal como los cotiza el servidor (la misma función que cobra). Clave: `plan|ciclo`. */
+  precios = signal<Record<string, PrecioServidor>>({});
+
+  /** Desplegables abiertos ('uso', 'caps', 'binance', 'plan:pro', 'cot'...). Todo empieza cerrado para ahorrar espacio. */
+  abierto = signal<Record<string, boolean>>({});
+  alternar(clave: string) { this.abierto.update(a => ({ ...a, [clave]: !a[clave] })); }
+  esAbierto(clave: string): boolean { return !!this.abierto()[clave]; }
+
   error = signal('');
   exito = signal('');
 
   grupo = computed(() => grupoDeRol(this.perfil()?.rol ?? ''));
 
-  /** El catálogo activo proviene del servidor; no sustituir precios ausentes por valores compilados. */
+  /** Los planes salen de la tabla `planes` (editable desde el admin). Si aún no hay datos, del código. */
   planes = computed<Plan[]>(() => {
-    return this.planService.planesCatalogo(this.grupo());
+    const desdeBd = this.planService.planesCatalogo(this.grupo());
+    return desdeBd.length ? desdeBd : planesPara(this.perfil()?.rol ?? '');
   });
 
   planActual = computed(() => this.planService.planActivo());
@@ -75,6 +87,18 @@ export class PlanesComponent implements OnInit {
     return m ? { medidor: m, mejora: this.mejoraPara(m) } : null;
   });
 
+  /** Resumen de una línea para el desplegable "Tu uso". */
+  resumenUso = computed(() => {
+    const ms = this.medidores();
+    const agotados = ms.filter(m => m.nivel === 'agotado' && m.tope !== 0).length;
+    const avisos = ms.filter(m => m.nivel === 'aviso').length;
+    if (agotados) return { txt: agotados === 1 ? '1 límite agotado' : agotados + ' límites agotados', nivel: 'agotado' as const };
+    if (avisos) return { txt: avisos === 1 ? '1 por agotarse' : avisos + ' por agotarse', nivel: 'aviso' as const };
+    return { txt: ms.length ? 'Todo en orden' : 'Sin datos', nivel: 'ok' as const };
+  });
+
+  capacidadesActivas = computed(() => this.capacidades().filter(c => c.ok).length);
+
   /** Capacidades que tu plan no incluye (para el empujón "desbloquea"). */
   bloqueadas = computed(() => this.capacidades().filter(c => !c.ok));
 
@@ -98,6 +122,7 @@ export class PlanesComponent implements OnInit {
       this.planService.cargar(),
       this.planService.cargarUso(user.id),
       this.planService.cargarCatalogo(),
+      this.cargarPrecios(),
     ]);
     this.cargando.set(false);
   }
@@ -150,21 +175,53 @@ export class PlanesComponent implements OnInit {
   }
 
   // ------------------------------------------------------------------ precios
-  precioCiclo(p: Plan, cicloActual: Ciclo): number {
-    return this.planService.precioEnUsdt(p.id, cicloActual);
+  /**
+   * Una sola fuente: `cotizar_catalogo()` del servidor. Lo que se muestra es lo que se cobra y el descuento sale
+   * de comparar el precio del ciclo con (precio mensual × meses). Si la función aún no existe, se usa el cálculo local.
+   */
+  private async cargarPrecios() {
+    try {
+      const { data, error } = await this.db.rpc('cotizar_catalogo');
+      if (error) throw error;
+      const mapa: Record<string, PrecioServidor> = {};
+      (data ?? []).forEach((r: any) => {
+        mapa[`${r.plan}|${r.ciclo}`] = { monto_usdt: Number(r.monto_usdt), descuento_pct: Number(r.descuento_pct) };
+      });
+      this.precios.set(mapa);
+    } catch {
+      this.precios.set({});
+    }
   }
 
-  /** Descuento real del ciclo para ese plan, calculado con sus precios. */
+  private delServidor(p: Plan, c: Ciclo): PrecioServidor | undefined { return this.precios()[`${p.id}|${c}`]; }
+
+  precioCiclo(p: Plan, cicloActual: Ciclo): number {
+    return this.delServidor(p, cicloActual)?.monto_usdt ?? this.planService.precioEnUsdt(p.id, cicloActual);
+  }
+
+  /** Descuento real del ciclo para ese plan. */
   descuentoCiclo(p: Plan, cicloActual: Ciclo): number {
-    return this.planService.descuentoPorcentaje(cicloActual, p.id);
+    const q = this.delServidor(p, cicloActual);
+    return q ? q.descuento_pct : this.planService.descuentoPorcentaje(cicloActual, p.id);
   }
 
   ahorro(p: Plan, cicloActual: Ciclo): number {
     const meses = MESES_CICLO[cicloActual] ?? 1;
     if (meses <= 1) return 0;
-    const sinDescuento = this.planService.precioEnUsdt(p.id, 'mensual') * meses;
-    const conDescuento = this.planService.precioEnUsdt(p.id, cicloActual);
-    return Math.max(0, +(sinDescuento - conDescuento).toFixed(2));
+    const sinDescuento = this.precioCiclo(p, 'mensual') * meses;
+    return Math.max(0, +(sinDescuento - this.precioCiclo(p, cicloActual)).toFixed(2));
+  }
+
+  /** Planes de pago que se muestran (el gratis no tiene ciclos). */
+  private planesDePago = computed(() => this.planes().filter(p => !(p as any).es_gratis));
+
+  /** Texto de la insignia del selector: cada plan puede tener un descuento distinto, así que se muestra el rango real. */
+  etiquetaDescuento(c: Ciclo): string {
+    const ds = this.planesDePago().map(p => this.descuentoCiclo(p, c)).filter(d => d > 0);
+    if (!ds.length) return '';
+    const max = Math.max(...ds), min = Math.min(...ds);
+    const f = (n: number) => String(Number(n.toFixed(1)));
+    return max - min < 0.05 ? `${f(max)}% OFF` : `hasta ${f(max)}% OFF`;
   }
 
   cambiarCiclo(nuevo: Ciclo) {

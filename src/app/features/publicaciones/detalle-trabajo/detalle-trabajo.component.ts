@@ -41,6 +41,7 @@ export class DetalleTrabajoComponent implements OnInit {
   enviando = signal(false);
   aviso = signal<Aviso | null>(null);
   trabajo = signal<any>(null);
+  vipImagenUrl = signal<string | null>(null);
   miPostulacion = signal<{ id: string; estado: string } | null>(null);
   telefono = signal<string | null>(null);
   vinculo = signal<{ estado: EstadoVinculo; id?: string }>({ estado: 'ninguno' });
@@ -55,6 +56,11 @@ export class DetalleTrabajoComponent implements OnInit {
   /** Un anuncio oculto o vencido no recibe postulaciones (el servidor también lo bloquea). */
   activo = computed(() => ['activo', 'activa'].includes(String(this.trabajo()?.estado ?? '').toLowerCase()));
   autor = computed(() => this.trabajo()?.creador);
+  esVipVigente = computed(() => {
+    const t = this.trabajo();
+    if (!t || !(t.es_vip || t.destacado) || !t.destacado_en) return false;
+    return new Date(t.destacado_en).getTime() >= Date.now() - 24 * 60 * 60 * 1000;
+  });
 
   /** Qué botón de negocio corresponde a este usuario con este anuncio. */
   accion = computed<Accion>(() => {
@@ -136,12 +142,17 @@ export class DetalleTrabajoComponent implements OnInit {
 
   async cargarDetalle() {
     this.cargando.set(true);
+    this.vipImagenUrl.set(null);
     try {
       const { data, error } = await this.db.from('publicaciones')
-        .select(`*, creador:creador_id (${CAMPOS_CREADOR})`)
+        .select(`*, creador:creador_id (${CAMPOS_CREADOR}), vip_imagen:vip_imagenes(publicacion_id,ruta)`)
         .eq('id', this.trabajoId).single();
       if (error) throw error;
       this.trabajo.set({ ...data, creador: uno(data.creador) });
+      const vipImagen = uno(data.vip_imagen);
+      if (this.esVipVigente() && vipImagen?.ruta) {
+        this.vipImagenUrl.set(this.db.storage.from('vip-anuncios').getPublicUrl(vipImagen.ruta).data.publicUrl);
+      }
 
       if (this.usuarioId && !this.esMio()) {
         await Promise.all([this.cargarMiPostulacion(), this.cargarRelacion(), this.cargarTelefono()]);

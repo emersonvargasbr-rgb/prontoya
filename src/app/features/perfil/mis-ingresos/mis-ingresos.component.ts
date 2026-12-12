@@ -129,6 +129,11 @@ interface PresetOperacion {
 export class CortesManualesComponent implements OnInit, OnChanges {
   readonly ui = UI;
 
+  /** Estilos compartidos con crear-publicacion. */
+  readonly inputCls =
+    'h-12 w-full rounded-2xl bg-stone-100 px-4 text-sm text-slate-900 outline-none placeholder:text-slate-500 focus:bg-white focus:ring-2 focus:ring-emerald-500/30';
+  readonly labelCls = 'block px-1 text-xs font-semibold text-slate-500 space-y-1';
+
   @Input() oficinaId: string | null = null;
   @Output() totalCambio = new EventEmitter<number>();
 
@@ -189,6 +194,14 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     { etiqueta: 'Galonera · Cuello', maquina: 'Galonera', operacion: 'Unir cuello' },
     { etiqueta: 'Galonera · Ruedo', maquina: 'Galonera', operacion: 'Ruedo / bainha' },
     { etiqueta: 'Recta · Pespunte', maquina: 'Recta', operacion: 'Pespunte' },
+  ];
+
+  readonly maquinasOpciones = [
+    { v: 'Overlock', t: 'Overlock' },
+    { v: 'Galonera', t: 'Galonera' },
+    { v: 'Recta', t: 'Recta' },
+    { v: 'Botonera', t: 'Botonera' },
+    { v: 'Manual / Acabado', t: 'Manual' },
   ];
 
   bloqueadoPorPlan = computed(() => !this.planService.registroManual());
@@ -868,6 +881,20 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   }
 
   async quitarDivision(corte: CorteManual, div: DivisionCompaneroBrl) {
+    if (this.bloqueadoPorPlan()) return;
+    // Misma regla que editar/eliminar el corte: con compañeros asignados
+    // no se puede quitar a nadie sin permiso (si no, bastaría vaciar el
+    // equipo para saltarse la protección y luego borrar el corte).
+    const tieneCompaneros = corte.divisiones.some(d => !d.es_titular);
+    if (tieneCompaneros && !div.es_titular) {
+      this.notificar(
+        'Este corte es compartido. Pide permiso antes de quitar a un compañero.',
+        'error'
+      );
+      return;
+    }
+    if (div.es_titular) return;
+
     this.guardando.set(true);
     try {
       const { error } = await this.db

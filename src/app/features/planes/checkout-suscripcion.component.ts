@@ -5,9 +5,10 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
 
 import { UI, mensajeAmigable } from '../../core/utils/helpers';
-import { Ciclo, ETIQUETA_CICLO, nombreDePlan } from '../../core/utils/planes';
+import { Ciclo, ETIQUETA_CICLO, PLANES, nombreDePlan } from '../../core/utils/planes';
 import { IconComponent } from '../../shared/components/icon.component';
 import { CotizacionSuscripcion, PlanService } from '../../core/services/plan.service';
+import { comprimirImagen, validarImagen } from '../../core/utils/imagenes';
 
 const TIPOS_OK = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -55,22 +56,16 @@ const QR_BINANCE_URL = '/pagospronto.png';
             <button *ngFor="let op of ciclosDisponibles" type="button" (click)="cambiarCiclo(op)"
                     class="rounded-lg py-1.5 text-xs font-semibold transition"
                     [ngClass]="ciclo() === op ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
-              {{
-                op === 'mensual'
-                  ? '1 mes'
-                  : (op === 'trimestral'
-                      ? '3 meses'
-                      : '12 meses')
-              }}
+              {{ etiquetaOp(op) }}
             </button>
           </div>
 
           <div class="border-b border-stone-100 pb-4">
-            <p class="text-xs font-semibold text-amber-700">Plan seleccionado · solo USDT / USDC</p>
+            <p class="text-xs font-semibold text-emerald-700">Plan seleccionado · solo USDT / USDC</p>
             <h2 class="mt-1 text-lg font-bold">{{ c.nombre }} <span class="text-sm font-normal text-slate-500">({{ etiquetaCiclo[c.ciclo] }})</span></h2>
             <p class="mt-2 text-3xl font-bold">{{ c.monto_usdt | number:'1.2-2' }} <span class="text-sm font-normal text-slate-500">USDT / USDC</span></p>
             <p *ngIf="c.descuento_pct > 0" class="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-teal-700">
-              <app-icon nombre="check" clase="w-3.5 h-3.5" /> Incluye {{ c.descuento_pct | number:'1.0-2' }}% de descuento por pago {{ c.ciclo }}
+              <app-icon nombre="check" clase="w-3.5 h-3.5" /> Incluye {{ c.descuento_pct }}% de descuento por pago {{ c.ciclo }}
             </p>
           </div>
 
@@ -89,7 +84,12 @@ const QR_BINANCE_URL = '/pagospronto.png';
               </button>
             </div>
 
-            <div *ngIf="qrVisible()" class="flex flex-col items-center gap-1.5 rounded-lg border border-amber-200/80 bg-white p-3 text-center">
+            <button *ngIf="qrVisible()" type="button" (click)="mostrarQr.set(!mostrarQr())" [attr.aria-expanded]="mostrarQr()"
+                    class="flex w-full items-center justify-between rounded-lg border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700">
+              {{ mostrarQr() ? 'Ocultar código QR' : 'Mostrar código QR' }}
+              <span aria-hidden="true">{{ mostrarQr() ? '−' : '+' }}</span>
+            </button>
+            <div *ngIf="qrVisible() && mostrarQr()" class="flex flex-col items-center gap-1.5 rounded-lg border border-amber-200/80 bg-white p-3 text-center">
               <img [src]="qrUrl" (error)="qrVisible.set(false)" alt="Código QR de cobro Binance Pay"
                    class="h-40 w-40 rounded-lg object-contain" />
               <p class="text-[11px] text-slate-500">Escanea el código QR desde Binance Pay o envía al ID indicado.</p>
@@ -187,7 +187,7 @@ export class CheckoutSuscripcionComponent implements OnInit {
   readonly ciclosDisponibles = CICLOS_VALIDOS;
   readonly qrUrl = QR_BINANCE_URL;
 
-  planId = signal<string>('');
+  planId = signal<string>('pro');
   ciclo = signal<Ciclo>('trimestral');
 
   cargando = signal(true);
@@ -198,6 +198,10 @@ export class CheckoutSuscripcionComponent implements OnInit {
   errorCotizacion = signal('');
   copiado = signal(false);
   qrVisible = signal(true);
+  mostrarQr = signal(false);
+
+  /** Descuento real (%) por `plan|ciclo`, tal como lo cotiza el servidor. */
+  descuentos = signal<Record<string, number>>({});
 
   cot = signal<CotizacionSuscripcion | null>(null);
   misSolicitudes = signal<any[]>([]);
@@ -231,23 +235,40 @@ export class CheckoutSuscripcionComponent implements OnInit {
     // El catálogo se administra en la tabla `planes`: un plan creado desde el admin también es válido.
     await this.planService.cargarCatalogo();
     const planParam = (q.get('plan') ?? '').toLowerCase().trim();
-    const planValido = planParam || this.planService.catalogo().find(p => !p.es_gratis)?.id || '';
-    if (!planValido) {
-      this.errorCotizacion.set(
-        this.planService.catalogoError() ?? 'No hay planes de pago activos para cotizar.',
-      );
-      await this.cargarSolicitudes(session.user.id);
-      this.cargando.set(false);
-      return;
-    }
+    const existe = (id: string) =>
+      this.planService.catalogo().some(p => p.id === id && !p.es_gratis) || PLANES.some(p => p.id === id);
+    const planValido = existe(planParam)
+      ? planParam
+      : (existe('pro') ? 'pro' : (this.planService.catalogo().find(p => !p.es_gratis)?.id ?? 'pro'));
     const cicloParam = (q.get('ciclo') ?? '').toLowerCase().trim() as Ciclo;
     const cicloValido = CICLOS_VALIDOS.includes(cicloParam) ? cicloParam : 'trimestral';
 
     this.planId.set(planValido);
     this.ciclo.set(cicloValido);
 
-    await Promise.all([this.cotizar(), this.cargarSolicitudes(session.user.id)]);
+    await Promise.all([this.cotizar(), this.cargarSolicitudes(session.user.id), this.cargarDescuentos()]);
     this.cargando.set(false);
+  }
+
+  private async cargarDescuentos() {
+    try {
+      const { data, error } = await this.db.rpc('cotizar_catalogo');
+      if (error) throw error;
+      const mapa: Record<string, number> = {};
+      (data ?? []).forEach((r: any) => { mapa[`${r.plan}|${r.ciclo}`] = Number(r.descuento_pct); });
+      this.descuentos.set(mapa);
+    } catch {
+      this.descuentos.set({});
+    }
+  }
+
+  /** Texto del selector: el descuento sale del precio real del plan elegido, no de un porcentaje fijo. */
+  etiquetaOp(op: Ciclo): string {
+    if (op === 'mensual') return '1 mes';
+    const base = op === 'trimestral' ? '3 meses' : '12 meses';
+    const pct = this.descuentos()[`${this.planId()}|${op}`];
+    if (pct === undefined) return `${base} (-${this.planService.descuentoPorcentaje(op)}%)`;
+    return pct > 0 ? `${base} (-${Number(pct.toFixed(1))}%)` : base;
   }
 
   async cambiarCiclo(nuevo: Ciclo) {
@@ -278,20 +299,49 @@ export class CheckoutSuscripcionComponent implements OnInit {
     }
   }
 
-  alElegirArchivo(ev: Event) {
+  async alElegirArchivo(ev: Event) {
     const f = (ev.target as HTMLInputElement).files?.[0] ?? null;
     this.error.set('');
-    if (f && !TIPOS_OK.includes(f.type)) {
+    if (f && f.type !== 'application/pdf' && !TIPOS_OK.includes(f.type)) {
       this.error.set('El comprobante debe ser una imagen (PNG, JPG, WEBP) o un PDF.');
       this.archivo.set(null);
       return;
     }
-    if (f && f.size > MAX_BYTES) {
-      this.error.set('El archivo supera los 5 MB.');
+    if (!f) {
       this.archivo.set(null);
       return;
     }
-    this.archivo.set(f);
+    if (f.type === 'application/pdf') {
+      if (f.size > MAX_BYTES) {
+        this.error.set('El archivo supera los 5 MB.');
+        this.archivo.set(null);
+        return;
+      }
+      this.archivo.set(f);
+      return;
+    }
+
+    const errorImagen = validarImagen(f, 10 * 1024 * 1024);
+    if (errorImagen) {
+      this.error.set(errorImagen);
+      this.archivo.set(null);
+      return;
+    }
+    try {
+      const comprimido = await comprimirImagen(f, {
+        maxAncho: 1600,
+        pesoObjetivo: 1024 * 1024,
+      });
+      if (comprimido.size > MAX_BYTES) {
+        this.error.set('No se pudo comprimir el comprobante por debajo de 5 MB.');
+        this.archivo.set(null);
+        return;
+      }
+      this.archivo.set(comprimido);
+    } catch {
+      this.error.set('No se pudo leer ni comprimir la imagen del comprobante.');
+      this.archivo.set(null);
+    }
   }
 
   async copiar(texto: string) {

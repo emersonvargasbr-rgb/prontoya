@@ -1,18 +1,19 @@
-<div class="min-h-[calc(100dvh-var(--header-h,4rem))] bg-stone-50 px-4 py-6 pb-24 text-slate-900">
-  <div class="mx-auto max-w-5xl space-y-6">
+<div class="min-h-[calc(100dvh-var(--header-h,4rem))] bg-stone-50 px-3 py-4 pb-24 text-slate-900 sm:px-4">
+  <div class="mx-auto max-w-5xl space-y-3">
 
     <header>
-      <h1 class="text-2xl font-bold tracking-tight">{{ grupo() === 'operario' ? 'Tu cuenta de operario' : 'Tu plan y tu negocio' }}</h1>
-      <p class="mt-1 max-w-xl text-sm text-slate-500">
+      <h1 class="text-xl font-bold tracking-tight">{{ grupo() === 'operario' ? 'Tu cuenta de operario' : 'Tu plan y tu negocio' }}</h1>
+      <p class="mt-0.5 text-xs text-slate-500 sm:text-sm">
         {{ grupo() === 'operario'
-          ? 'Mira qué puedes hacer hoy, cuánto te queda y qué desbloqueas al mejorar.'
+          ? 'Mira qué puedes hacer hoy y qué desbloqueas al mejorar.'
           : 'Controla los límites de tu cuenta y mejora cuando tu producción lo pida.' }}
       </p>
     </header>
 
-    <div *ngIf="cargando()" class="space-y-3" aria-busy="true">
-      <div class="h-40 animate-pulse rounded-3xl bg-stone-200/70"></div>
-      <div class="grid gap-3 sm:grid-cols-3"><div *ngFor="let n of [1,2,3]" class="h-28 animate-pulse rounded-2xl bg-stone-200/70"></div></div>
+    <div *ngIf="cargando()" class="space-y-2" aria-busy="true">
+      <div class="h-32 animate-pulse rounded-3xl bg-stone-200/70"></div>
+      <div class="h-14 animate-pulse rounded-2xl bg-stone-200/70"></div>
+      <div class="h-14 animate-pulse rounded-2xl bg-stone-200/70"></div>
     </div>
 
     <ng-container *ngIf="!cargando()">
@@ -20,238 +21,260 @@
       <!-- ===================================================== TU PLAN -->
       <section class="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm" aria-labelledby="titulo-tu-plan">
 
-        <!-- Cabecera -->
-        <div class="relative overflow-hidden p-5 text-white sm:p-6"
-             [ngClass]="planActual() ? 'bg-gradient-to-br from-teal-900 via-teal-800 to-teal-600' : 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-600'">
-          <svg class="pointer-events-none absolute -right-12 -top-12 h-52 w-52 text-white/10" viewBox="0 0 200 200" fill="none" aria-hidden="true">
-            <circle cx="100" cy="100" r="95" stroke="currentColor" stroke-width="2" /><circle cx="100" cy="100" r="66" stroke="currentColor" stroke-width="2" /><circle cx="100" cy="100" r="38" stroke="currentColor" stroke-width="2" />
-          </svg>
+        <!-- Cabecera compacta -->
+        <div class="relative overflow-hidden px-4 py-4 text-white"
+             [ngClass]="planActual() ? 'bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-600' : 'bg-gradient-to-br from-slate-900 via-slate-800 to-slate-600'">
+          <span aria-hidden="true" class="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10"></span>
+          <span aria-hidden="true" class="pointer-events-none absolute -bottom-14 right-16 h-28 w-28 rounded-full border-[14px] border-white/10"></span>
 
-          <div class="relative flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p class="text-xs font-medium text-white/70">Tu plan actual</p>
-              <h2 id="titulo-tu-plan" class="mt-0.5 flex items-center gap-2 text-3xl font-bold tracking-tight">
-                {{ nombrePlanActual() }}
-                <app-icon *ngIf="planActual()" nombre="verified" clase="w-6 h-6 text-amber-300" />
+          <div class="relative flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <p class="text-[11px] font-medium text-white/70">Tu plan actual</p>
+              <h2 id="titulo-tu-plan" class="flex items-center gap-1.5 text-2xl font-bold tracking-tight">
+                <span class="truncate">{{ nombrePlanActual() }}</span>
+                <app-icon *ngIf="planActual()" nombre="verified" clase="h-5 w-5 shrink-0 text-yellow-300" />
               </h2>
-              <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                <span class="rounded-full bg-white/15 px-2.5 py-1 font-semibold backdrop-blur-sm">{{ planActual() ? 'Activo' : 'Plan gratuito' }}</span>
-                <span *ngIf="vigenteHasta()" class="rounded-full px-2.5 py-1 font-semibold backdrop-blur-sm"
-                      [ngClass]="porVencer() ? 'bg-amber-400 text-slate-900' : 'bg-white/15'">
-                  {{ porVencer() ? 'Vence en ' + diasRestantes() + (diasRestantes() === 1 ? ' día' : ' días') : 'Vigente hasta ' + (vigenteHasta() | date:'dd/MM/yyyy') }}
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span class="rounded-full bg-white/15 px-2 py-0.5 font-semibold">{{ planActual() ? 'Activo' : 'Plan gratuito' }}</span>
+                <span *ngIf="vigenteHasta()" class="rounded-full px-2 py-0.5 font-semibold"
+                      [ngClass]="porVencer() ? 'bg-yellow-300 text-slate-900' : 'bg-white/15'">
+                  {{ porVencer() ? 'Vence en ' + diasRestantes() + (diasRestantes() === 1 ? ' día' : ' días') : 'Hasta ' + (vigenteHasta() | date:'dd/MM/yyyy') }}
                 </span>
               </div>
             </div>
-
             <button type="button" (click)="irAPlanes()"
-                    class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-teal-900 shadow-sm transition hover:bg-teal-50 active:scale-[0.98]">
-              <app-icon [nombre]="planActual() ? 'clock' : 'star'" clase="w-4 h-4" />
-              {{ planActual() ? (porVencer() ? 'Renovar ahora' : 'Renovar o cambiar') : 'Ver planes' }}
+                    class="shrink-0 rounded-full bg-white px-4 py-2.5 text-sm font-bold text-emerald-900 shadow-sm transition active:scale-[0.97]">
+              {{ planActual() ? (porVencer() ? 'Renovar' : 'Cambiar') : 'Ver planes' }}
             </button>
           </div>
 
-          <p *ngIf="porVencer()" class="relative mt-4 rounded-xl bg-black/15 px-3 py-2 text-xs text-white/90">
-            Si tu plan vence, vuelves a los límites del plan gratuito y pierdes el acceso a las funciones premium. Si renuevas antes, el nuevo período se suma al final del actual.
+          <p *ngIf="porVencer()" class="relative mt-3 rounded-xl bg-black/15 px-3 py-2 text-[11px] leading-snug text-white/90">
+            Si vence, vuelves a los límites del plan gratuito. Si renuevas antes, el nuevo período se suma al final del actual.
           </p>
         </div>
 
-        <!-- Alerta principal: límite agotado o por agotarse -->
+        <!-- Alerta principal -->
         <div *ngIf="alertaPrincipal() as a" role="status"
-             class="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3.5 sm:px-6"
-             [ngClass]="a.medidor.nivel === 'agotado' ? 'border-rose-200 bg-rose-50' : 'border-amber-200 bg-amber-50'">
-          <div class="flex min-w-0 items-start gap-3">
-            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-                  [ngClass]="a.medidor.nivel === 'agotado' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'">
-              <app-icon nombre="alert" clase="w-4 h-4" />
+             class="flex items-center justify-between gap-3 border-b px-4 py-2.5"
+             [ngClass]="a.medidor.nivel === 'agotado' ? 'border-rose-200 bg-rose-50' : 'border-yellow-200 bg-yellow-50'">
+          <div class="flex min-w-0 items-center gap-2.5">
+            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+                  [ngClass]="a.medidor.nivel === 'agotado' ? 'bg-rose-100 text-rose-700' : 'bg-yellow-100 text-yellow-800'">
+              <app-icon nombre="alert" clase="h-4 w-4" />
             </span>
             <div class="min-w-0">
-              <p class="text-sm font-bold" [ngClass]="a.medidor.nivel === 'agotado' ? 'text-rose-900' : 'text-amber-900'">
+              <p class="truncate text-sm font-bold" [ngClass]="a.medidor.nivel === 'agotado' ? 'text-rose-900' : 'text-yellow-900'">
                 {{ a.medidor.nivel === 'agotado' ? a.medidor.mensaje + ' (' + a.medidor.usado + '/' + a.medidor.tope + ')' : a.medidor.etq + ': ' + a.medidor.mensaje.toLowerCase() }}
               </p>
-              <p *ngIf="a.mejora as m" class="text-xs" [ngClass]="a.medidor.nivel === 'agotado' ? 'text-rose-800' : 'text-amber-800'">
-                Con {{ m.plan.nombre }} tendrías {{ m.tope === null ? 'sin límite configurado' : 'hasta ' + m.tope }}.
+              <p *ngIf="a.mejora as m" class="truncate text-[11px]" [ngClass]="a.medidor.nivel === 'agotado' ? 'text-rose-800' : 'text-yellow-800'">
+                Con {{ m.plan.nombre }}: {{ m.tope === null ? 'sin límite configurado' : 'hasta ' + m.tope }}.
               </p>
             </div>
           </div>
-          <button *ngIf="a.mejora as m" type="button" (click)="abrirCotizacion(m.plan)" [ngClass]="ui.btnOscuro" class="!px-3.5 !py-2 !text-xs">
-            Subir a {{ m.plan.nombre }}
-          </button>
+          <button *ngIf="a.mejora as m" type="button" (click)="abrirCotizacion(m.plan)"
+                  class="shrink-0 rounded-full bg-slate-900 px-3.5 py-2 text-xs font-bold text-white active:bg-slate-700">Subir</button>
         </div>
 
-        <!-- Medidores de uso -->
-        <div class="p-5 sm:p-6">
-          <h3 class="text-sm font-bold">Tu uso</h3>
-          <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <article *ngFor="let m of medidores()" class="rounded-2xl border p-4 transition" [ngClass]="claseTarjetaMedidor(m.nivel)">
-              <div class="flex items-center justify-between gap-2">
-                <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-600">
-                  <app-icon [nombre]="m.icono" clase="w-3.5 h-3.5 text-slate-400" /> {{ m.etq }}
-                </p>
-                <span *ngIf="m.nivel === 'agotado'" class="rounded-md bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Agotado</span>
-                <span *ngIf="m.nivel === 'aviso'" class="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">Último cupo</span>
-              </div>
+        <!-- Desplegable: Tu uso -->
+        <div class="border-b border-stone-100">
+          <button type="button" (click)="alternar('uso')" [attr.aria-expanded]="esAbierto('uso')" aria-controls="panel-uso"
+                  class="flex w-full items-center gap-3 px-4 py-3 text-left transition active:bg-stone-50">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><app-icon nombre="clock" clase="h-4 w-4" /></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-bold">Tu uso</span>
+              <span class="block truncate text-[11px] font-medium"
+                    [ngClass]="resumenUso().nivel === 'agotado' ? 'text-rose-700' : (resumenUso().nivel === 'aviso' ? 'text-yellow-700' : 'text-slate-500')">{{ resumenUso().txt }}</span>
+            </span>
+            <app-icon nombre="arrow-left" [clase]="'h-4 w-4 shrink-0 text-slate-400 transition-transform ' + (esAbierto('uso') ? 'rotate-90' : 'rotate-[270deg]')" />
+          </button>
 
-              <p class="mt-2 text-2xl font-bold tracking-tight">
-                {{ m.usado }}<span class="text-base font-medium text-slate-400"> / {{ m.tope === null ? 'Sin configurar' : m.tope }}</span>
+          <div *ngIf="esAbierto('uso')" id="panel-uso" class="grid grid-cols-2 gap-2 px-4 pb-4 sm:grid-cols-3">
+            <article *ngFor="let m of medidores()" class="rounded-2xl border p-3" [ngClass]="claseTarjetaMedidor(m.nivel)">
+              <p class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                <app-icon [nombre]="m.icono" clase="h-3.5 w-3.5 shrink-0 text-slate-400" /> <span class="truncate">{{ m.etq }}</span>
               </p>
-
-              <div class="mt-2 h-2 overflow-hidden rounded-full bg-stone-200/80" role="progressbar"
+              <p class="mt-1 text-lg font-bold tracking-tight">
+                {{ m.usado }}<span class="text-xs font-medium text-slate-400"> / {{ m.tope === null ? 'sin configurar' : m.tope }}</span>
+              </p>
+              <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-200/80" role="progressbar"
                    [attr.aria-valuenow]="m.pct" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="m.etq">
                 <div class="h-full rounded-full transition-[width] duration-700" [ngClass]="claseBarra(m.nivel)" [style.width.%]="m.nivel === 'ilimitado' ? 100 : m.pct"></div>
               </div>
-
-              <p class="mt-2 text-[11px] font-medium" [ngClass]="claseMensaje(m.nivel)">{{ m.mensaje }}</p>
+              <p class="mt-1 text-[10px] font-medium leading-tight" [ngClass]="claseMensaje(m.nivel)">{{ m.mensaje }}</p>
             </article>
           </div>
         </div>
 
-        <!-- Qué puedes hacer con tu plan -->
-        <div class="border-t border-stone-100 bg-stone-50/60 p-5 sm:p-6">
-          <h3 class="text-sm font-bold">Qué puedes hacer ahora</h3>
-          <ul class="mt-3 grid gap-2 sm:grid-cols-2">
-            <li *ngFor="let c of capacidades()" class="flex items-start gap-3 rounded-xl border bg-white p-3"
-                [ngClass]="c.ok ? 'border-teal-200/80' : 'border-dashed border-stone-300'">
+        <!-- Desplegable: Qué incluye tu plan -->
+        <div>
+          <button type="button" (click)="alternar('caps')" [attr.aria-expanded]="esAbierto('caps')" aria-controls="panel-caps"
+                  class="flex w-full items-center gap-3 px-4 py-3 text-left transition active:bg-stone-50">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700"><app-icon nombre="check" clase="h-4 w-4" /></span>
+            <span class="min-w-0 flex-1">
+              <span class="block text-sm font-bold">Qué puedes hacer</span>
+              <span class="block truncate text-[11px] text-slate-500">{{ capacidadesActivas() }} de {{ capacidades().length }} funciones activas<ng-container *ngIf="bloqueadas().length">, {{ bloqueadas().length }} por desbloquear</ng-container></span>
+            </span>
+            <app-icon nombre="arrow-left" [clase]="'h-4 w-4 shrink-0 text-slate-400 transition-transform ' + (esAbierto('caps') ? 'rotate-90' : 'rotate-[270deg]')" />
+          </button>
+
+          <ul *ngIf="esAbierto('caps')" id="panel-caps" class="grid gap-2 px-4 pb-4 sm:grid-cols-2">
+            <li *ngFor="let c of capacidades()" class="flex items-center gap-2.5 rounded-xl border bg-white p-2.5"
+                [ngClass]="c.ok ? 'border-emerald-200' : 'border-dashed border-stone-300'">
               <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-                    [ngClass]="c.ok ? 'bg-teal-700 text-white' : 'bg-stone-200 text-stone-400'">
-                <app-icon [nombre]="c.ok ? c.icono : 'lock'" clase="w-4 h-4" />
+                    [ngClass]="c.ok ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-400'">
+                <app-icon [nombre]="c.ok ? c.icono : 'lock'" clase="h-4 w-4" />
               </span>
               <div class="min-w-0 flex-1">
-                <p class="text-sm font-semibold" [ngClass]="c.ok ? 'text-slate-900' : 'text-slate-500'">{{ c.etq }}</p>
-                <p class="text-xs text-slate-500">{{ c.detalle }}</p>
+                <p class="truncate text-sm font-semibold" [ngClass]="c.ok ? 'text-slate-900' : 'text-slate-500'">{{ c.etq }}</p>
+                <p class="truncate text-[11px] text-slate-500">{{ c.detalle }}</p>
               </div>
-              <span *ngIf="c.ok" class="mt-0.5 text-[11px] font-bold text-teal-700">Incluido</span>
-              <button *ngIf="!c.ok" type="button" (click)="irAPlanes()" class="mt-0.5 shrink-0 text-[11px] font-bold text-teal-700 hover:underline">Desbloquear</button>
+              <button *ngIf="!c.ok" type="button" (click)="irAPlanes()" class="shrink-0 text-[11px] font-bold text-emerald-700">Desbloquear</button>
             </li>
           </ul>
         </div>
       </section>
-<!-- Franja compacta Binance (ayuda mutua / bienvenida) -->
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white px-4 py-2.5 text-xs text-slate-600 shadow-2xs">
-        <p class="flex items-center gap-1.5">
-          <app-icon nombre="wallet" clase="w-4 h-4 shrink-0 text-teal-700" />
-          <span>¿Sin Binance? Ábrela con beneficio de bienvenida y paga en USDT/USDC sin trabas bancarias.</span>
+
+      <!-- ===================================================== BINANCE (plegable) -->
+      <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+        <button type="button" (click)="alternar('binance')" [attr.aria-expanded]="esAbierto('binance')" aria-controls="panel-binance"
+                class="flex w-full items-center gap-3 px-4 py-3 text-left transition active:bg-stone-50">
+          <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-yellow-100 text-yellow-700"><app-icon nombre="wallet" clase="h-4 w-4" /></span>
+          <span class="min-w-0 flex-1">
+            <span class="block text-sm font-bold">¿No tienes Binance?</span>
+            <span class="block truncate text-[11px] text-slate-500">Se paga en USDT o USDC con Binance Pay. Mira cómo empezar.</span>
+          </span>
+          <app-icon nombre="arrow-left" [clase]="'h-4 w-4 shrink-0 text-slate-400 transition-transform ' + (esAbierto('binance') ? 'rotate-90' : 'rotate-[270deg]')" />
+        </button>
+
+        <div *ngIf="esAbierto('binance')" id="panel-binance" class="space-y-3 border-t border-stone-100 px-4 pb-4 pt-3">
+          <ol class="space-y-2 text-xs text-slate-600">
+            <li class="flex gap-2.5"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-800">1</span><span>Crea tu cuenta y completa la verificación de identidad que pide Binance.</span></li>
+            <li class="flex gap-2.5"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-800">2</span><span>Compra USDT o USDC con Pix o tarjeta dentro de la app.</span></li>
+            <li class="flex gap-2.5"><span class="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-800">3</span><span>Elige tu plan aquí y paga con Binance Pay. Al final subes el comprobante.</span></li>
+          </ol>
+          <a href="https://www.binance.com/referral/mystery-box/br-mysterybox-r10/claim?ref=GRO_100047836_PAI9N"
+             target="_blank" rel="noopener noreferrer"
+             class="flex h-11 items-center justify-center gap-1.5 rounded-full bg-yellow-300 text-sm font-bold text-slate-900 active:bg-yellow-400">
+            Crear cuenta en Binance <app-icon nombre="link" clase="h-4 w-4" />
+          </a>
+          <p class="text-center text-[11px] text-slate-400">Se abre en una pestaña nueva. Tu suscripción se activa cuando confirmamos el pago.</p>
+        </div>
+      </section>
+
+      <!-- Verificación de documento -->
+      <div *ngIf="!docVerificado()" class="flex items-center justify-between gap-3 rounded-2xl border border-yellow-200 bg-yellow-50/70 px-4 py-3">
+        <p class="flex min-w-0 items-center gap-2 text-xs font-medium text-yellow-900">
+          <app-icon nombre="shield" clase="h-5 w-5 shrink-0" />
+          <span>Verifica tu {{ grupo() === 'operario' ? 'CPF' : 'CNPJ' }} para el sello de confianza.</span>
         </p>
-        <a
-          href="https://www.binance.com/referral/mystery-box/br-mysterybox-r10/claim?ref=GRO_100047836_PAI9N"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="font-bold text-teal-700 hover:underline"
-        >
-          Crear cuenta →
-        </a>
-      </div>
-      <!-- Aviso opcional de verificación de documento -->
-      <div *ngIf="!docVerificado()" class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
-        <p class="flex items-center gap-2 text-sm font-medium text-amber-900">
-          <app-icon nombre="shield" clase="w-5 h-5 shrink-0" />
-          Verifica tu {{ grupo() === 'operario' ? 'CPF' : 'CNPJ' }} para obtener el sello completo de confianza.
-        </p>
-        <a routerLink="/verificar-documento" [queryParams]="{ volver: '/planes' }" [ngClass]="ui.btnSecundario" class="!text-xs">Verificar documento</a>
+        <a routerLink="/verificar-documento" [queryParams]="{ volver: '/planes' }"
+           class="shrink-0 rounded-full bg-white px-3.5 py-2 text-xs font-bold text-slate-800 shadow-sm active:bg-stone-100">Verificar</a>
       </div>
 
-      <div *ngIf="exito()" role="status" class="mx-auto flex max-w-lg items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm font-semibold text-teal-900">
-        <app-icon nombre="check" clase="w-4 h-4 shrink-0" /> {{ exito() }}
+      <div *ngIf="exito()" role="status" class="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-900">
+        <app-icon nombre="check" clase="h-4 w-4 shrink-0" /> {{ exito() }}
       </div>
-      <div *ngIf="error()" role="alert" class="mx-auto flex max-w-lg items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
-        <app-icon nombre="alert" clase="w-4 h-4 shrink-0" /> {{ error() }}
+      <div *ngIf="error()" role="alert" class="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
+        <app-icon nombre="alert" clase="h-4 w-4 shrink-0" /> {{ error() }}
       </div>
 
       <!-- ===================================================== PLANES -->
-      <section id="planes" class="scroll-mt-20 space-y-4">
+      <section id="planes" class="scroll-mt-20 space-y-3 pt-1">
         <div class="text-center">
-          <h2 class="text-xl font-bold tracking-tight">{{ planActual() ? 'Cambia o renueva tu plan' : 'Elige tu plan' }}</h2>
-          <p class="mt-1 text-sm text-slate-500">Pago en USDT o USDC por Binance Pay. El ahorro se muestra sólo cuando el precio del plazo es menor que el equivalente mensual.</p>
+          <h2 class="text-lg font-bold tracking-tight">{{ planActual() ? 'Cambia o renueva tu plan' : 'Elige tu plan' }}</h2>
+          <p class="mt-0.5 text-xs text-slate-500">Pago en USDT o USDC por Binance Pay. Cuanto más largo el período, más ahorras.</p>
         </div>
 
-        <p *ngIf="planService.catalogoAviso()" role="status" class="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          {{ planService.catalogoAviso() }}
-        </p>
-        <p *ngIf="planService.catalogoError()" role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-          {{ planService.catalogoError() }}
-        </p>
-
-        <!-- Selector de ciclo -->
+        <!-- Selector de ciclo: el descuento sale del precio real de cada plan -->
         <div class="flex justify-center">
-          <div class="inline-flex flex-wrap justify-center gap-1 rounded-xl border border-stone-300 bg-white p-1 shadow-xs" role="group" aria-label="Ciclo de pago">
-            <button type="button" (click)="cambiarCiclo('mensual')" [attr.aria-pressed]="ciclo() === 'mensual'"
-                    class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm"
-                    [ngClass]="ciclo() === 'mensual' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-100'">Mensual</button>
-            <button type="button" (click)="cambiarCiclo('trimestral')" [attr.aria-pressed]="ciclo() === 'trimestral'"
-                    class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm"
-                    [ngClass]="ciclo() === 'trimestral' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-100'">
-              Trimestral
-            </button>
-            <button type="button" (click)="cambiarCiclo('anual')" [attr.aria-pressed]="ciclo() === 'anual'"
-                    class="rounded-lg px-3.5 py-1.5 text-xs font-semibold transition sm:text-sm"
-                    [ngClass]="ciclo() === 'anual' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-stone-100'">
-              Anual
+          <div class="grid w-full max-w-md grid-cols-3 gap-1 rounded-full bg-stone-200/70 p-1" role="group" aria-label="Ciclo de pago">
+            <button type="button" *ngFor="let c of ciclos" (click)="cambiarCiclo(c)" [attr.aria-pressed]="ciclo() === c"
+                    class="flex flex-col items-center justify-center rounded-full px-2 py-1.5 text-xs font-semibold leading-tight transition sm:text-sm"
+                    [ngClass]="ciclo() === c ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 active:bg-stone-300/60'">
+              {{ c === 'mensual' ? 'Mensual' : (c === 'trimestral' ? 'Trimestral' : 'Anual') }}
+              <span *ngIf="c !== 'mensual' && etiquetaDescuento(c)" class="text-[10px] font-bold"
+                    [ngClass]="ciclo() === c ? 'text-yellow-200' : 'text-emerald-700'">{{ etiquetaDescuento(c) }}</span>
             </button>
           </div>
         </div>
 
-        <div *ngIf="planes().length === 0 && !planService.catalogoError()" [ngClass]="ui.vacio">
-          <p class="text-sm text-slate-500">No hay planes activos disponibles para esta cuenta.</p>
-        </div>
+        <div class="grid gap-3" [ngClass]="planes().length > 1 ? 'md:grid-cols-3' : 'mx-auto max-w-md'">
+          <article *ngFor="let p of planes()" class="relative flex flex-col rounded-2xl border bg-white p-4 shadow-sm"
+                   [ngClass]="p.popular ? 'border-emerald-600 ring-1 ring-emerald-600' : 'border-stone-200'">
 
-        <div class="grid gap-4" [ngClass]="planes().length > 1 ? 'md:grid-cols-3' : 'mx-auto max-w-md'">
-          <article *ngFor="let p of planes()" class="relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm"
-                   [ngClass]="p.popular ? 'border-teal-600 ring-1 ring-teal-600' : 'border-stone-200'">
-
-            <span *ngIf="p.popular" class="absolute -top-3 left-5 inline-flex items-center gap-1 rounded-full bg-teal-700 px-2.5 py-0.5 text-[11px] font-bold text-white">
-              <app-icon nombre="star" [relleno]="true" clase="w-3 h-3" /> El más elegido
+            <span *ngIf="p.popular" class="absolute -top-2.5 left-4 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white">
+              <app-icon nombre="star" [relleno]="true" clase="h-3 w-3" /> El más elegido
             </span>
-            <span *ngIf="planActual() === p.id" class="absolute -top-3 right-5 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">Tu plan</span>
+            <span *ngIf="planActual() === p.id" class="absolute -top-2.5 right-4 rounded-full bg-slate-900 px-2.5 py-0.5 text-[11px] font-bold text-white">Tu plan</span>
 
-            <h3 class="inline-flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-bold" [ngClass]="estiloDe(p.id).fondo">
-              <app-icon nombre="verified" clase="w-4 h-4" /> {{ p.nombre }}
-            </h3>
-            <p class="mt-2 text-xs text-slate-500">{{ p.resumen }}</p>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="inline-flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-bold" [ngClass]="estiloDe(p.id).fondo">
+                  <app-icon nombre="verified" clase="h-4 w-4" /> {{ p.nombre }}
+                </h3>
+                <p class="mt-1.5 line-clamp-2 text-xs text-slate-500">{{ p.resumen }}</p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="text-2xl font-bold leading-none">{{ precioCiclo(p, ciclo()) | number:'1.2-2' }}</p>
+                <p class="mt-0.5 text-[11px] text-slate-500">USDT / {{ ciclo() === 'mensual' ? 'mes' : (ciclo() === 'trimestral' ? '3 meses' : 'año') }}</p>
+              </div>
+            </div>
 
-            <p class="mt-4 text-3xl font-bold">
-              {{ precioCiclo(p, ciclo()) | number:'1.2-2' }}
-              <span class="text-sm font-normal text-slate-500">USDT / {{ ciclo() === 'mensual' ? 'mes' : (ciclo() === 'trimestral' ? '3 meses' : 'año') }}</span>
+            <p *ngIf="ciclo() !== 'mensual' && descuentoCiclo(p, ciclo()) > 0" class="mt-2 inline-flex w-fit items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+              Ahorras {{ ahorro(p, ciclo()) | number:'1.2-2' }} USDT, {{ descuentoCiclo(p, ciclo()) | number:'1.0-1' }}% OFF
             </p>
-            <p class="mt-0.5 text-[11px] text-slate-400">Aceptamos USDT y USDC (1:1)</p>
-            <p *ngIf="ciclo() !== 'mensual' && ahorro(p, ciclo()) > 0" class="mt-0.5 text-xs font-semibold text-teal-700">
-              Ahorras {{ ahorro(p, ciclo()) | number:'1.2-2' }} USDT ({{ descuentoCiclo(p, ciclo()) | number:'1.0-2' }}% OFF)
-            </p>
 
-            <!-- Escalera de límites: lo que realmente cambia frente a tu plan actual -->
-            <dl class="mt-4 space-y-1.5 rounded-xl bg-stone-50 p-3 text-xs">
-              <div class="flex items-center justify-between"><dt class="text-slate-500">Postulaciones en espera</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'postulaciones_max') }}</dd></div>
-              <div class="flex items-center justify-between"><dt class="text-slate-500">Anuncios activos</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'anuncios_activos_max') }}</dd></div>
-              <div class="flex items-center justify-between"><dt class="text-slate-500">Voladoras activas</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'voladoras_activas_max') }}</dd></div>
-              <div *ngIf="grupo() === 'empresa'" class="flex items-center justify-between"><dt class="text-slate-500">Operarios en equipo</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'max_operarios') }}</dd></div>
-              <div *ngIf="grupo() === 'empresa'" class="flex items-center justify-between"><dt class="text-slate-500">Anuncios VIP al mes</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'anuncios_vip_mes') }}</dd></div>
-            </dl>
-
-            <ul class="mt-4 space-y-2 text-sm text-slate-700">
-              <li *ngFor="let b of p.beneficios" class="flex items-start gap-2">
-                <app-icon nombre="check" clase="w-4 h-4 mt-0.5 shrink-0 text-teal-600" />
-                <span>{{ b.txt }}<span *ngIf="b.proximamente" class="ml-1.5 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Próximamente</span></span>
+            <!-- Primeros beneficios -->
+            <ul class="mt-3 space-y-1.5 text-sm text-slate-700">
+              <li *ngFor="let b of p.beneficios | slice:0:3" class="flex items-start gap-2">
+                <app-icon nombre="check" clase="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                <span class="min-w-0">{{ b.txt }}<span *ngIf="b.proximamente" class="ml-1.5 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Próximamente</span></span>
               </li>
             </ul>
 
-            <div class="mt-4 flex-1 rounded-lg bg-stone-50 p-3">
-              <p class="text-[11px] font-semibold text-slate-500">Apariencia del perfil</p>
-              <ul class="mt-1 space-y-1 text-xs text-slate-600">
-                <li *ngFor="let a of p.apariencia" class="flex items-start gap-1.5">
-                  <app-icon nombre="check" clase="w-3.5 h-3.5 mt-0.5 shrink-0 text-slate-400" /> {{ a }}
+            <button type="button" (click)="abrirCotizacion(p)"
+                    class="mt-4 h-12 w-full rounded-full text-sm font-bold transition active:scale-[0.98]"
+                    [ngClass]="p.popular ? 'bg-emerald-600 text-white active:bg-emerald-700' : 'bg-slate-900 text-white active:bg-slate-700'">
+              {{ planActual() === p.id ? 'Renovar ' + p.nombre : 'Elegir ' + p.nombre }}
+            </button>
+
+            <!-- Detalles plegables -->
+            <button type="button" (click)="alternar('plan:' + p.id)" [attr.aria-expanded]="esAbierto('plan:' + p.id)"
+                    class="mt-2 flex w-full items-center justify-center gap-1 py-1.5 text-xs font-semibold text-emerald-700">
+              {{ esAbierto('plan:' + p.id) ? 'Ocultar detalles' : 'Ver todo lo que incluye' }}
+              <app-icon nombre="arrow-left" [clase]="'h-3.5 w-3.5 transition-transform ' + (esAbierto('plan:' + p.id) ? 'rotate-90' : 'rotate-[270deg]')" />
+            </button>
+
+            <div *ngIf="esAbierto('plan:' + p.id)" class="mt-1 space-y-3">
+              <dl class="space-y-1.5 rounded-xl bg-stone-50 p-3 text-xs">
+                <div class="flex items-center justify-between gap-2"><dt class="text-slate-500">Postulaciones en espera</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'postulaciones_max') }}</dd></div>
+                <div class="flex items-center justify-between gap-2"><dt class="text-slate-500">Anuncios activos</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'anuncios_activos_max') }}</dd></div>
+                <div class="flex items-center justify-between gap-2"><dt class="text-slate-500">Voladoras activas</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'voladoras_activas_max') }}</dd></div>
+                <div *ngIf="grupo() === 'empresa'" class="flex items-center justify-between gap-2"><dt class="text-slate-500">Operarios en equipo</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'max_operarios') }}</dd></div>
+                <div *ngIf="grupo() === 'empresa'" class="flex items-center justify-between gap-2"><dt class="text-slate-500">Anuncios VIP al mes</dt><dd class="font-bold text-slate-900">{{ valorLimite(p, 'anuncios_vip_mes') }}</dd></div>
+              </dl>
+
+              <ul *ngIf="p.beneficios.length > 3" class="space-y-1.5 text-sm text-slate-700">
+                <li *ngFor="let b of p.beneficios | slice:3" class="flex items-start gap-2">
+                  <app-icon nombre="check" clase="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <span class="min-w-0">{{ b.txt }}<span *ngIf="b.proximamente" class="ml-1.5 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">Próximamente</span></span>
                 </li>
               </ul>
-            </div>
 
-            <div class="mt-5 flex flex-col gap-2">
-              <button type="button" (click)="abrirCotizacion(p)" [ngClass]="p.popular ? ui.btnPrimario : ui.btnOscuro" class="w-full">
-                {{ planActual() === p.id ? 'Renovar ' + p.nombre : 'Elegir ' + p.nombre }}
-              </button>
+              <div *ngIf="p.apariencia && p.apariencia.length" class="rounded-xl bg-stone-50 p-3">
+                <p class="text-[11px] font-semibold text-slate-500">Apariencia del perfil</p>
+                <ul class="mt-1 space-y-1 text-xs text-slate-600">
+                  <li *ngFor="let a of p.apariencia" class="flex items-start gap-1.5">
+                    <app-icon nombre="check" clase="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" /> {{ a }}
+                  </li>
+                </ul>
+              </div>
             </div>
           </article>
         </div>
 
-        <!-- Funciones que tu plan actual no incluye -->
         <p *ngIf="!planActual() && bloqueadas().length" class="text-center text-xs text-slate-500">
-          Hoy no tienes: {{ bloqueadas().length }} funciones premium. Mejora para usarlas.
+          Hoy te faltan {{ bloqueadas().length }} funciones premium. Mejora para usarlas.
         </p>
       </section>
 
@@ -260,54 +283,62 @@
 
   <!-- MODAL DE COTIZACIÓN PREVIA -->
   <div *ngIf="planSeleccionado() as sel"
-       class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-4 sm:items-center"
+       class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
        role="dialog" aria-modal="true" aria-labelledby="titulo-cotizacion">
-    <div class="w-full max-w-md space-y-4 rounded-2xl bg-white p-6 shadow-xl">
+    <div class="max-h-[90dvh] w-full max-w-md space-y-3 overflow-y-auto rounded-t-3xl bg-white p-4 shadow-xl pb-[calc(1rem+env(safe-area-inset-bottom))] sm:rounded-3xl sm:p-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <p class="text-xs font-semibold uppercase tracking-wide text-teal-700">Cotización de suscripción</p>
+          <p class="text-[11px] font-semibold text-emerald-700">Cotización de suscripción</p>
           <h3 id="titulo-cotizacion" class="text-lg font-bold text-slate-900">{{ sel.nombre }}</h3>
         </div>
-        <button type="button" (click)="cerrarCotizacion()" aria-label="Cerrar" [ngClass]="ui.btnSecundario" class="!px-2 !py-1.5">
-          <app-icon nombre="x" clase="w-4 h-4" />
+        <button type="button" (click)="cerrarCotizacion()" aria-label="Cerrar" class="flex h-9 w-9 items-center justify-center rounded-full bg-stone-100 active:bg-stone-200">
+          <app-icon nombre="x" clase="h-4 w-4" />
         </button>
       </div>
 
-      <div class="grid grid-cols-3 gap-1.5 rounded-xl bg-stone-100 p-1">
+      <div class="grid grid-cols-3 gap-1 rounded-full bg-stone-100 p-1">
         <button *ngFor="let c of ciclos" type="button" (click)="cambiarCiclo(c)"
-                class="rounded-lg py-1.5 text-xs font-semibold transition"
-                [ngClass]="ciclo() === c ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'">
+                class="rounded-full py-1.5 text-xs font-semibold transition"
+                [ngClass]="ciclo() === c ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600'">
           {{ c === 'mensual' ? '1 mes' : (c === 'trimestral' ? '3 meses' : '12 meses') }}
         </button>
       </div>
 
-      <div *ngIf="cotizando()" class="h-28 animate-pulse rounded-xl bg-stone-100"></div>
+      <div *ngIf="cotizando()" class="h-24 animate-pulse rounded-2xl bg-stone-100"></div>
 
-      <div *ngIf="!cotizando() && cotizacionPrevia() as cot" class="space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
+      <div *ngIf="!cotizando() && cotizacionPrevia() as cot" class="space-y-2 rounded-2xl bg-emerald-50/60 p-3.5">
         <div class="flex items-baseline justify-between">
-          <span class="text-xs text-slate-500">Ciclo ({{ etiquetaCiclo[cot.ciclo] }})</span>
-          <span *ngIf="cot.descuento_pct > 0" class="text-xs font-semibold text-teal-700">{{ cot.descuento_pct }}% de descuento</span>
+          <span class="text-xs text-slate-500">Ciclo: {{ etiquetaCiclo[cot.ciclo] }}</span>
+          <span *ngIf="cot.descuento_pct > 0" class="rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">{{ cot.descuento_pct | number:'1.0-1' }}% OFF</span>
         </div>
-        <div class="flex items-baseline justify-between border-t border-stone-200 pt-2">
-          <span class="text-sm font-medium text-slate-700">Total a pagar (Binance Pay)</span>
-          <span class="text-xl font-extrabold text-teal-800">{{ cot.monto_usdt | number:'1.2-2' }} USDT / USDC</span>
+        <div class="flex items-baseline justify-between border-t border-emerald-100 pt-2">
+          <span class="text-sm font-medium text-slate-700">Total a pagar</span>
+          <span class="text-xl font-extrabold text-emerald-800">{{ cot.monto_usdt | number:'1.2-2' }} <span class="text-xs font-semibold">USDT / USDC</span></span>
         </div>
-        <p class="text-[11px] text-slate-500">Pago directo en stablecoin (USDT o USDC), sin conversión bancaria.</p>
+        <p class="text-[11px] text-slate-500">Pago directo en stablecoin con Binance Pay, sin conversión bancaria.</p>
       </div>
 
-      <div class="space-y-1 rounded-xl border border-stone-200 bg-white p-3 text-xs text-slate-600">
-        <p class="font-semibold text-slate-800">Lo que incluye {{ sel.nombre }}:</p>
-        <p>• Postulaciones en espera: <strong>{{ valorLimite(sel, 'postulaciones_max') }}</strong></p>
-        <p>• Anuncios activos: <strong>{{ planService.tope(sel.limites.anuncios_activos_max) }}</strong></p>
-        <p>• Voladoras activas: <strong>{{ valorLimite(sel, 'voladoras_activas_max') }}</strong></p>
-        <p>• Compañeros por corte manual (R$): <strong>{{ planService.tope(sel.limites.max_companeros_corte) }}</strong></p>
-        <p *ngIf="grupo() === 'empresa'">• Anuncios VIP al mes: <strong>{{ planService.tope(sel.limites.anuncios_vip_mes) }}</strong></p>
-        <p *ngIf="grupo() === 'empresa'">• Operarios en equipo: <strong>{{ planService.tope(sel.limites.max_operarios) }}</strong></p>
+      <!-- Lo que incluye (plegable) -->
+      <div class="rounded-2xl border border-stone-200">
+        <button type="button" (click)="alternar('cot')" [attr.aria-expanded]="esAbierto('cot')"
+                class="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-bold text-slate-800">
+          Lo que incluye {{ sel.nombre }}
+          <app-icon nombre="arrow-left" [clase]="'h-3.5 w-3.5 text-slate-400 transition-transform ' + (esAbierto('cot') ? 'rotate-90' : 'rotate-[270deg]')" />
+        </button>
+        <div *ngIf="esAbierto('cot')" class="space-y-1 border-t border-stone-100 px-3.5 py-2.5 text-xs text-slate-600">
+          <p>Postulaciones en espera: <strong>{{ valorLimite(sel, 'postulaciones_max') }}</strong></p>
+          <p>Anuncios activos: <strong>{{ planService.tope(sel.limites.anuncios_activos_max) }}</strong></p>
+          <p>Voladoras activas: <strong>{{ valorLimite(sel, 'voladoras_activas_max') }}</strong></p>
+          <p>Compañeros por corte manual: <strong>{{ planService.tope(sel.limites.max_companeros_corte) }}</strong></p>
+          <p *ngIf="grupo() === 'empresa'">Anuncios VIP al mes: <strong>{{ planService.tope(sel.limites.anuncios_vip_mes) }}</strong></p>
+          <p *ngIf="grupo() === 'empresa'">Operarios en equipo: <strong>{{ planService.tope(sel.limites.max_operarios) }}</strong></p>
+        </div>
       </div>
 
       <div class="flex gap-2 pt-1">
-        <button type="button" (click)="cerrarCotizacion()" [ngClass]="ui.btnSecundario" class="flex-1">Cancelar</button>
-        <button type="button" (click)="continuarAlCheckout(sel)" [disabled]="cotizando()" [ngClass]="ui.btnPrimario" class="flex-1">Ir a pagar</button>
+        <button type="button" (click)="cerrarCotizacion()" class="flex-1 rounded-full bg-stone-100 py-3 text-sm font-semibold text-slate-700 active:bg-stone-200">Cancelar</button>
+        <button type="button" (click)="continuarAlCheckout(sel)" [disabled]="cotizando()"
+                class="flex-[2] rounded-full bg-emerald-600 py-3 text-sm font-bold text-white active:bg-emerald-700 disabled:opacity-50">Ir a pagar</button>
       </div>
     </div>
   </div>

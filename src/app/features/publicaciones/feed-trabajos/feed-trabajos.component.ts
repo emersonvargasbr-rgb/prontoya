@@ -31,7 +31,9 @@ const GAP_SLIDES = 8; // = gap-2 del carrusel
 
 const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_piezas, pago_por_pieza,
   modalidad_pago, maquinas_requeridas, especialidad_taller, tipo_tejido, modalidad_alojamiento,
-  puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado,
+  modalidad_contratacion, ofrece_alojamiento, ofrece_comida, ofrece_wifi, ofrece_banio_privado,
+  cantidad_hijos_permitidos, modalidad_trabajo, capacidad_produccion, logistica_entrega,
+  puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado, destacado_en,
   vip_imagen:vip_imagenes(publicacion_id,ruta),
   creador:creador_id (id, nombre_completo, verificado, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
 
@@ -192,6 +194,9 @@ export class FeedTrabajosComponent implements OnDestroy {
     const c = uno(pub.creador) as any;
     const vipImagen = uno(pub.vip_imagen) as any;
     const esEmpleo = pub.tipo_publicacion === 'busco_funcionario' || pub.tipo_publicacion === 'busco_trabajo';
+    const inicioVip = pub.destacado_en ? new Date(pub.destacado_en).getTime() : 0;
+    const vipActivo = !!(pub.es_vip || pub.destacado) &&
+      (!!inicioVip && inicioVip >= Date.now() - 24 * 60 * 60 * 1000);
     return {
       ...pub,
       zona: pub.zona_ubicacion || c?.zona_ubicacion || 'Sin zona',
@@ -203,7 +208,7 @@ export class FeedTrabajosComponent implements OnDestroy {
       svgId: c?.avatar_svg_id ?? null,
       color: c?.avatar_color ?? null,
       marco: c?.avatar_marco ?? null,
-      vip: !!(pub.es_vip || pub.destacado),
+      vip: vipActivo,
       imagenUrl: vipImagen?.ruta
         ? this.db.storage.from('vip-anuncios').getPublicUrl(vipImagen.ruta).data.publicUrl
         : null,
@@ -215,10 +220,18 @@ export class FeedTrabajosComponent implements OnDestroy {
     this.error.set(false);
     try {
       const limiteVigencia = new Date(Date.now() - DIAS_VIGENCIA * 24 * 60 * 60 * 1000).toISOString();
+      const limiteVip = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+      const { data: vigencia } = await this.db.rpc('procesar_vigencias_anuncios');
+      const rutasVipExpiradas = (vigencia as any)?.rutas_vip ?? [];
+      if (Array.isArray(rutasVipExpiradas) && rutasVipExpiradas.length) {
+        await this.db.storage.from('vip-anuncios').remove(rutasVipExpiradas);
+      }
 
       const base = () => {
         let q: any = this.db.from('publicaciones').select(CAMPOS)
-          .eq('estado', 'Activo').gte('created_at', limiteVigencia);
+          .in('estado', ['Activo', 'Activa', 'activo', 'activa'])
+          .gte('created_at', limiteVigencia);
         if (this.logueado()) {
           const permitidos = TIPOS_POR_ROL[this.rol()];
           if (permitidos) q = q.in('tipo_publicacion', permitidos);
@@ -230,13 +243,37 @@ export class FeedTrabajosComponent implements OnDestroy {
       // Los VIP van en su propia consulta: aunque haya más de 200 anuncios, ninguno queda fuera del carrusel.
       const [general, destacados] = await Promise.all([
         base().order('created_at', { ascending: false }).limit(200),
-        base().or('es_vip.eq.true,destacado.eq.true').order('created_at', { ascending: false }).limit(24),
+        base()
+          .or('es_vip.eq.true,destacado.eq.true')
+          .gte('destacado_en', limiteVip)
+          .order('destacado_en', { ascending: false })
+          .limit(24),
       ]);
       if (general.error) throw general.error;
 
       const lista = (general.data ?? []).map((p: any) => this.mapear(p));
       this.lista.set(lista);
-      this.vips.set(destacados.error ? lista.filter((p: any) => p.vip) : (destacados.data ?? []).map((p: any) => this.mapear(p)));
+      let vipLista = destacados.error
+        ? lista.filter((p: any) => p.vip)
+        : (destacados.data ?? []).map((p: any) => this.mapear(p));
+
+      const vipSinImagen = vipLista.filter((p: any) => p.vip && !p.imagenUrl);
+      if (vipSinImagen.length) {
+        const ids = vipSinImagen.map((p: any) => p.id);
+        const { data: filasVip } = await this.db
+          .from('vip_imagenes')
+          .select('publicacion_id,ruta')
+          .in('publicacion_id', ids);
+        const rutas = new Map((filasVip ?? []).map((r: any) => [r.publicacion_id, r.ruta]));
+        vipLista = vipLista.map((p: any) => {
+          const ruta = rutas.get(p.id);
+          return ruta
+            ? { ...p, imagenUrl: this.db.storage.from('vip-anuncios').getPublicUrl(ruta).data.publicUrl }
+            : p;
+        });
+      }
+
+      this.vips.set(vipLista);
       this.aplicarFiltros(true);
     } catch (e) {
       console.error(e);

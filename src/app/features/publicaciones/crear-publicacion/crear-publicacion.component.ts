@@ -10,6 +10,7 @@ import {
   TIPOS_TEJIDO, esMaquinaDelCatalogo, nombreMaquina,
 } from '../../../core/utils/catalogos';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { comprimirImagen, validarImagen } from '../../../core/utils/imagenes';
 
 // Compatibilidad: otros archivos importaban estos nombres desde este componente.
 export { ESPECIALIDADES_TALLER, PUESTOS_Y_OFICIOS, TIPOS_TEJIDO } from '../../../core/utils/catalogos';
@@ -442,17 +443,28 @@ export class CrearPublicacionComponent implements OnInit {
       this.vipSlot.set(null);
       return;
     }
+    await this.db.rpc('procesar_vigencias_anuncios');
     const { data, error } = await this.db
       .from('vip_imagenes')
-      .select('slot')
+      .select('slot,publicacion:publicacion_id(destacado,es_vip,destacado_en,estado')
       .eq('perfil_id', this.usuarioId)
       .order('slot', { ascending: true });
     if (error) {
       console.error(error);
-      this.vipSlot.set(null);
+      // La reserva final se valida al guardar. Si RLS impide leer la tabla, usamos
+      // la primera casilla disponible y el upsert resolverá conflictos reales.
+      this.vipSlot.set(1);
       return;
     }
-    const usados = new Set((data ?? []).map((r: any) => Number(r.slot)));
+    const ahora = Date.now();
+    const usados = new Set((data ?? []).filter((r: any) => {
+      const pub = Array.isArray(r.publicacion) ? r.publicacion[0] : r.publicacion;
+      if (!pub) return false;
+      const vip = !!(pub.destacado || pub.es_vip);
+      const desde = pub.destacado_en ? new Date(pub.destacado_en).getTime() : 0;
+      return vip && desde >= ahora - 24 * 60 * 60 * 1000 &&
+        ['Activo', 'Activa', 'activo', 'activa'].includes(pub.estado);
+    }).map((r: any) => Number(r.slot)));
     for (let slot = 1; slot <= cupo; slot++) {
       if (!usados.has(slot)) {
         this.vipSlot.set(slot);
@@ -465,16 +477,18 @@ export class CrearPublicacionComponent implements OnInit {
   async elegirImagenVip(ev: Event) {
     const archivo = (ev.target as HTMLInputElement).files?.[0];
     if (!archivo) return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) {
-      this.mensajeError.set('La imagen VIP debe ser JPG, PNG o WebP.');
-      return;
-    }
-    if (archivo.size > 8 * 1024 * 1024) {
-      this.mensajeError.set('La imagen VIP supera 8 MB.');
+    const errorArchivo = validarImagen(archivo, 8 * 1024 * 1024);
+    if (errorArchivo) {
+      this.mensajeError.set(errorArchivo);
       return;
     }
     try {
-      const comprimida = await this.comprimirImagenVip(archivo);
+      const comprimida = await comprimirImagen(archivo, {
+        maxAncho: 1280,
+        maxAlto: 720,
+        pesoObjetivo: 1024 * 1024,
+        recortar: true,
+      });
       this.vipImagenArchivo.set(comprimida);
       if (this.vipImagenPreview()) URL.revokeObjectURL(this.vipImagenPreview());
       this.vipImagenPreview.set(URL.createObjectURL(comprimida));
@@ -488,46 +502,6 @@ export class CrearPublicacionComponent implements OnInit {
     if (this.vipImagenPreview()) URL.revokeObjectURL(this.vipImagenPreview());
     this.vipImagenArchivo.set(null);
     this.vipImagenPreview.set('');
-  }
-
-  private comprimirImagenVip(archivo: File): Promise<File> {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(archivo);
-      const imagen = new Image();
-      imagen.onload = () => {
-        const ancho = 960;
-        const alto = 540;
-        const canvas = document.createElement('canvas');
-        canvas.width = ancho;
-        canvas.height = alto;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          URL.revokeObjectURL(url);
-          reject(new Error('Canvas no disponible'));
-          return;
-        }
-        const escala = Math.max(ancho / imagen.width, alto / imagen.height);
-        const fuenteW = ancho / escala;
-        const fuenteH = alto / escala;
-        const fuenteX = (imagen.width - fuenteW) / 2;
-        const fuenteY = (imagen.height - fuenteH) / 2;
-        ctx.drawImage(imagen, fuenteX, fuenteY, fuenteW, fuenteH, 0, 0, ancho, alto);
-        canvas.toBlob(
-          blob => {
-            URL.revokeObjectURL(url);
-            if (!blob) { reject(new Error('No se pudo comprimir')); return; }
-            resolve(new File([blob], `vip-${Date.now()}.webp`, { type: 'image/webp' }));
-          },
-          'image/webp',
-          0.82,
-        );
-      };
-      imagen.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error('Imagen no válida'));
-      };
-      imagen.src = url;
-    });
   }
 
   cancelarYVolver() { this.router.navigate([ROL_PANEL[this.rolUsuario] ?? '/feed']); }
@@ -699,29 +673,35 @@ export class CrearPublicacionComponent implements OnInit {
 
       if (esVip && this.vipImagenArchivo()) {
         const slot = this.vipSlot();
-        if (!slot) throw new Error('Ya no hay casillas VIP disponibles.');
-        const ruta = `${this.usuarioId}/slot-${slot}.webp`;
-        const { error: uploadError } = await this.db.storage
-          .from('vip-anuncios')
-          .upload(ruta, this.vipImagenArchivo()!, {
-            contentType: 'image/webp',
-            upsert: true,
-            cacheControl: '3600',
-          });
-        if (uploadError) throw uploadError;
-        const { error: slotError } = await this.db
-          .from('vip_imagenes')
-          .upsert({
-            perfil_id: this.usuarioId,
-            publicacion_id: data.id,
-            slot,
-            ruta,
-          }, { onConflict: 'perfil_id,slot' });
-        if (slotError) throw slotError;
+        try {
+          if (!slot) throw new Error('Ya no hay casillas VIP disponibles.');
+          const ruta = `${this.usuarioId}/slot-${slot}.webp`;
+          const { error: uploadError } = await this.db.storage
+            .from('vip-anuncios')
+            .upload(ruta, this.vipImagenArchivo()!, {
+              contentType: 'image/webp',
+              upsert: true,
+              cacheControl: '3600',
+            });
+          if (uploadError) throw uploadError;
+          const { error: slotError } = await this.db
+            .from('vip_imagenes')
+            .upsert({
+              perfil_id: this.usuarioId,
+              publicacion_id: data.id,
+              slot,
+              ruta,
+            }, { onConflict: 'perfil_id,slot' });
+          if (slotError) throw slotError;
+        } catch (errorVip) {
+          await this.db.from('publicaciones').delete().eq('id', data.id).eq('creador_id', this.usuarioId);
+          throw errorVip;
+        }
       }
 
       this.idCreado = data.id;
       this.textoGenerado = this.generarTexto(data.id);
+      await Promise.all([this.plan.cargar(), this.plan.cargarUso(this.usuarioId)]);
     } catch (e: any) {
       console.error('Error al crear publicación:', e);
       this.mensajeError.set(mensajeAmigable(e, 'No pudimos publicar tu anuncio en este momento. Revisa los datos e intenta de nuevo.'));

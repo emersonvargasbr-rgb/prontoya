@@ -479,6 +479,18 @@ export class PanelFuncionarioComponent implements OnInit {
     );
   }
 
+  anuncioEsVip(p: any): boolean { return !!(p?.es_vip || p?.destacado); }
+  anuncioEnProduccion(p: any): boolean { return this.publicacionesConProceso()?.has(p?.id) ?? false; }
+  tipoAnuncio(p: any): string {
+    return p?.tipo_publicacion === 'busco_funcionario'
+      ? 'Vacante'
+      : p?.tipo_publicacion === 'busco_trabajo'
+        ? 'Disponibilidad'
+        : p?.tipo_publicacion === 'busco_corte'
+          ? 'Taller disponible'
+          : 'Lote';
+  }
+
   async cambiarEstadoLaboral() {
     const p = this.perfil();
     if (!p) return;
@@ -545,9 +557,16 @@ export class PanelFuncionarioComponent implements OnInit {
 
   async alternarAnuncio(p: any) {
     const nuevoEstado = p.estado === 'Activo' ? 'Pausado' : 'Activo';
+    if (nuevoEstado === 'Pausado') {
+      const { data: vip } = await this.db.from('vip_imagenes').select('ruta').eq('publicacion_id', p.id).maybeSingle();
+      if (vip?.ruta) await this.db.storage.from('vip-anuncios').remove([vip.ruta]);
+      await this.db.from('vip_imagenes').delete().eq('publicacion_id', p.id);
+    }
     const { error } = await this.db
       .from('publicaciones')
-      .update({ estado: nuevoEstado })
+      .update(nuevoEstado === 'Pausado'
+        ? { estado: nuevoEstado, es_vip: false, destacado: false, destacado_en: null }
+        : { estado: nuevoEstado })
       .eq('id', p.id);
 
     if (error) {
@@ -559,7 +578,11 @@ export class PanelFuncionarioComponent implements OnInit {
     }
 
     this.misPublicaciones.update(list =>
-      list.map(item => (item.id === p.id ? { ...item, estado: nuevoEstado } : item))
+      list.map(item => (item.id === p.id
+        ? (nuevoEstado === 'Pausado'
+          ? { ...item, estado: nuevoEstado, es_vip: false, destacado: false, destacado_en: null }
+          : { ...item, estado: nuevoEstado })
+        : item))
     );
     this.notificar(nuevoEstado === 'Activo' ? 'Anuncio activado.' : 'Anuncio pausado.');
   }
@@ -569,6 +592,11 @@ export class PanelFuncionarioComponent implements OnInit {
       return;
     }
 
+    const { data: imagenVip } = await this.db
+      .from('vip_imagenes')
+      .select('ruta')
+      .eq('publicacion_id', id)
+      .maybeSingle();
     const { error } = await this.db.from('publicaciones').delete().eq('id', id);
     if (error) {
       console.error('Error eliminando anuncio:', error);
@@ -581,11 +609,6 @@ export class PanelFuncionarioComponent implements OnInit {
       );
     }
 
-    const { data: imagenVip } = await this.db
-      .from('vip_imagenes')
-      .select('ruta')
-      .eq('publicacion_id', id)
-      .maybeSingle();
     if (imagenVip?.ruta) {
       await this.db.storage.from('vip-anuncios').remove([imagenVip.ruta]);
       await this.db.from('vip_imagenes').delete().eq('publicacion_id', id);

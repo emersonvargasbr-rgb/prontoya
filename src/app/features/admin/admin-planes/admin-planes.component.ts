@@ -180,13 +180,38 @@ export class AdminPlanesComponent implements OnInit {
   }
 
   // ---------------------------------------------------------------- precios
-  /** Sugiere los ciclos mayores sin aplicar descuentos automáticos. */
-  calcularCiclos() {
+  /** Aplica precios comerciales limpios desde el mensual: .99 o entero. */
+  redondearCiclos(estilo: 'noventa_nueve' | 'entero') {
     const f = this.editando();
-    if (!f || !f.mensual) return;
-    const m = aCentavos(f.mensual);
-    f.trimestral = Math.round(m * 3) / 100;
-    f.anual = Math.round(m * 12) / 100;
+    const mensual = Number(f?.mensual) || 0;
+    if (!f || mensual <= 0) return this.notificar('Primero escribe un precio mensual válido.', 'error');
+
+    const limpiar = (base: number) => {
+      if (estilo === 'noventa_nueve') {
+        return base <= 0 ? 0 : Math.max(0.99, Math.floor(base) + 0.99);
+      }
+      return Math.max(0, Math.round(base));
+    };
+
+    f.trimestral = limpiar(mensual * 3);
+    f.anual = limpiar(mensual * 12);
+  }
+
+  /** El admin escribe el descuento y el precio del ciclo se calcula a partir del mensual. */
+  fijarDescuento(ciclo: 'trimestral' | 'anual', pct: number) {
+    const f = this.editando();
+    if (!f || !(Number(f.mensual) > 0)) return;
+    const meses = ciclo === 'trimestral' ? 3 : 12;
+    const p = Math.min(90, Math.max(0, Number(pct) || 0));
+    f[ciclo] = Math.round(aCentavos(f.mensual) * meses * (1 - p / 100)) / 100;
+  }
+
+  /** Descuento real de un plan guardado (en centavos de USDT), para la lista. */
+  descuentoGuardado(p: any, ciclo: 'trimestral' | 'anual'): number {
+    const meses = ciclo === 'trimestral' ? 3 : 12;
+    const base = Number(p.mensual) * meses, c = Number(p[ciclo]);
+    if (!(base > 0) || !(c > 0) || c >= base) return 0;
+    return Math.round(((base - c) / base) * 1000) / 10;
   }
 
   descuentoDe(f: FormPlan, ciclo: 'trimestral' | 'anual'): number {
@@ -196,7 +221,7 @@ export class AdminPlanesComponent implements OnInit {
     if (m <= 0 || c <= 0) return 0;
     const base = m * meses;
     if (base <= 0 || c >= base) return 0;
-    return Math.round(((base - c) / base) * 10_000) / 100;
+    return Math.round(((base - c) / base) * 1000) / 10;
   }
 
   // ------------------------------------------------------------- beneficios
@@ -270,8 +295,9 @@ export class AdminPlanesComponent implements OnInit {
     if (f.es_gratis) { mensual = trimestral = anual = 0; }
     else {
       if (mensual <= 0) return this.notificar('El precio mensual en USDT debe ser mayor que 0.', 'error');
-      if (trimestral <= 0) trimestral = Math.round(mensual * 3);
-      if (anual <= 0) anual = Math.round(mensual * 12);
+      // Un ciclo sin precio se cobra como la suma de los meses (0 % de descuento): nunca se inventa un descuento.
+      if (trimestral <= 0) trimestral = mensual * 3;
+      if (anual <= 0) anual = mensual * 12;
     }
 
     const beneficiosBase = f.beneficios

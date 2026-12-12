@@ -52,13 +52,41 @@ async function historialPay(desde: number, hasta: number): Promise<any[] | null>
   } catch (e) { console.error(e); return null; }
 }
 
-/** true / false, o null si la transacción no trae datos del pagador. */
-function pagadorCoincide(tx: any, declarado: string | null): boolean | null {
-  if (!declarado) return null;
+function normalizarNombre(valor: unknown): string {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+/** true / false, o null si la transacción no trae datos suficientes del pagador. */
+function pagadorCoincide(tx: any, declarado: string | null, nombrePerfil: string | null): boolean | null {
   const info = tx.payerInfo ?? {};
-  const candidatos = [info.binanceId, info.accountId, info.email].filter(Boolean).map((v: unknown) => String(v).trim().toLowerCase());
-  if (candidatos.length === 0) return null;
-  return candidatos.includes(declarado.trim().toLowerCase());
+  const cuentaDeclarada = declarado ? declarado.trim().toLowerCase() : '';
+  const cuentas = [info.binanceId, info.accountId, info.email, info.payerId]
+    .filter(Boolean)
+    .map((v: unknown) => String(v).trim().toLowerCase());
+
+  let cuentaOk: boolean | null = null;
+  if (cuentaDeclarada) {
+    cuentaOk = cuentas.length === 0 ? null : cuentas.includes(cuentaDeclarada);
+  }
+
+  const nombres = [info.name, info.nickname, info.realName, info.payerName]
+    .filter(Boolean)
+    .map(normalizarNombre)
+    .filter(Boolean);
+  const nombreEsperado = normalizarNombre(nombrePerfil);
+  let nombreOk: boolean | null = null;
+  if (nombreEsperado) {
+    nombreOk = nombres.length === 0 ? null : nombres.includes(nombreEsperado);
+  }
+
+  if (cuentaOk === false || nombreOk === false) return false;
+  if (cuentaOk === true || nombreOk === true) return true;
+  return null;
 }
 
 Deno.serve(async (req) => {
@@ -88,6 +116,14 @@ Deno.serve(async (req) => {
 
     const { data: config } = await admin.from('config_cobro').select('*').eq('id', true).single();
     const tolerancia = Number(config?.tolerancia ?? 0.01);
+    const { data: perfil } = await admin.from('perfiles').select('nombre_completo').eq('id', s.perfil_id).maybeSingle();
+    const { data: usosReferencia } = await admin
+      .from('suscripciones')
+      .select('id')
+      .neq('id', s.id)
+      .eq('referencia_pago', s.referencia_pago)
+      .limit(1);
+    const codigoYaUsado = Array.isArray(usosReferencia) && usosReferencia.length > 0;
 
     // ---- consulta a Binance
     const ahora = Date.now();
@@ -99,14 +135,23 @@ Deno.serve(async (req) => {
       v = { estado: 'no_disponible', mensaje: 'No se pudo consultar Binance (sin claves, restricción de región o límite de uso). Revisa el pago a mano.' };
     } else {
       const tx = historial.find((t: any) => String(t.transactionId ?? '').toLowerCase() === String(s.referencia_pago).trim().toLowerCase());
-      if (!tx) {
+      if (codigoYaUsado) {
+        v = {
+          estado: 'no_coincide',
+          pagador_ok: null,
+          monto_recibido: null,
+          moneda: null,
+          monto_esperado: Number(s.monto_usdt),
+          mensaje: 'Este código de transacción ya fue usado en otra suscripción. Posible comprobante reutilizado; exige una captura original y rechaza si no puede verificarse.',
+        };
+      } else if (!tx) {
         v = { estado: 'no_encontrado', mensaje: 'Ese código no aparece en el historial de Binance Pay. Puede tardar unos minutos o ser incorrecto.' };
       } else {
         const monto = Number(tx.amount);
         const esperado = Number(s.monto_usdt);
         const monedaOk = MONEDAS.includes(String(tx.currency).toUpperCase());
         const montoOk = monto > 0 && monto >= esperado * (1 - tolerancia);
-        const pagador = pagadorCoincide(tx, s.binance_pagador);
+        const pagador = pagadorCoincide(tx, s.binance_pagador, perfil?.nombre_completo ?? null);
         const todoOk = monedaOk && montoOk && pagador !== false;
         v = {
           estado: todoOk ? 'coincide' : 'no_coincide',
@@ -115,7 +160,7 @@ Deno.serve(async (req) => {
           fecha_tx: tx.transactionTime ?? null,
           mensaje: todoOk
             ? (pagador === null ? 'Pago encontrado y monto correcto. No se pudo comprobar quién lo hizo.' : 'Pago encontrado: monto, moneda y pagador coinciden.')
-            : [!monedaOk && 'La moneda no es USDT/USDC.', !montoOk && `El monto recibido (${monto}) es menor al esperado (${esperado}).`, pagador === false && 'El pagador no coincide con el Binance ID declarado.'].filter(Boolean).join(' '),
+            : [!monedaOk && 'La moneda no es USDT/USDC.', !montoOk && `El monto recibido (${monto}) es menor al esperado (${esperado}).`, pagador === false && 'El Binance ID o el nombre del pagador no coincide con la cuenta de esta suscripción.'].filter(Boolean).join(' '),
         };
       }
     }

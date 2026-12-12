@@ -421,6 +421,18 @@ export class PanelOficinaComponent implements OnInit {
     );
   }
 
+  anuncioEsVip(p: any): boolean { return !!(p?.es_vip || p?.destacado); }
+  anuncioEnProduccion(p: any): boolean { return this.publicacionesConProceso()?.has(p?.id) ?? false; }
+  tipoAnuncio(p: any): string {
+    return p?.tipo_publicacion === 'busco_funcionario'
+      ? 'Vacante'
+      : p?.tipo_publicacion === 'busco_trabajo'
+        ? 'Disponibilidad'
+        : p?.tipo_publicacion === 'busco_corte'
+          ? 'Taller disponible'
+          : 'Lote';
+  }
+
   // ================================================================ SOLICITUDES
   async responderLote(l: any, aceptar: boolean) {
     if (!confirm(aceptar ? '¿Aceptar este lote y comenzar la producción?' : '¿Rechazar esta propuesta?')) return;
@@ -660,10 +672,17 @@ export class PanelOficinaComponent implements OnInit {
   // ================================================================== ANUNCIOS
   async alternarAnuncio(p: any) {
     const estado = p.estado === 'Activo' ? 'Pausado' : 'Activo';
+    if (estado === 'Pausado') {
+      const { data: vip } = await this.db.from('vip_imagenes').select('ruta').eq('publicacion_id', p.id).maybeSingle();
+      if (vip?.ruta) await this.db.storage.from('vip-anuncios').remove([vip.ruta]);
+      await this.db.from('vip_imagenes').delete().eq('publicacion_id', p.id);
+    }
     await this.actualizar(
       'publicaciones',
       p.id,
-      { estado },
+      estado === 'Pausado'
+        ? { estado, es_vip: false, destacado: false, destacado_en: null }
+        : { estado },
       estado === 'Activo' ? 'Anuncio activado.' : 'Anuncio pausado.',
       'No pudimos cambiar el estado del anuncio.'
     );
@@ -673,6 +692,11 @@ export class PanelOficinaComponent implements OnInit {
     if (!confirm('¿Eliminar este anuncio? Si ya tiene postulaciones o trabajos vinculados, no se podrá borrar.')) {
       return;
     }
+    const { data: imagenVip } = await this.db
+      .from('vip_imagenes')
+      .select('ruta')
+      .eq('publicacion_id', id)
+      .maybeSingle();
     const { error } = await this.db.from('publicaciones').delete().eq('id', id);
     if (error) {
       console.error('Error al eliminar anuncio:', error);
@@ -684,11 +708,6 @@ export class PanelOficinaComponent implements OnInit {
         'error'
       );
     }
-    const { data: imagenVip } = await this.db
-      .from('vip_imagenes')
-      .select('ruta')
-      .eq('publicacion_id', id)
-      .maybeSingle();
     if (imagenVip?.ruta) {
       await this.db.storage.from('vip-anuncios').remove([imagenVip.ruta]);
       await this.db.from('vip_imagenes').delete().eq('publicacion_id', id);
