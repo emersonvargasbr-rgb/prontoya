@@ -1,9 +1,10 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { EstadoVinculo, SocialService } from '../../../core/services/social.service';
+import { PlanService } from '../../../core/services/plan.service';
 import { ROL_PANEL, TIPO_PUBLICACION, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
@@ -48,7 +49,33 @@ export class DetalleTrabajoComponent implements OnInit {
   siguiendo = signal(false);
 
   mostrarModalOferta = signal(false);
+  visorVip = signal(false);
+  nivelZoomVip = signal(1);
   datosOferta = { descripcion_corte: '', cantidad_piezas: 500, pago_por_pieza: 2.5, tipo_tejido: '', logistica_entrega: 'acuerdo_mutuo' };
+
+  abrirVisorVip() {
+    if (!this.vipImagenUrl()) return;
+    this.nivelZoomVip.set(1);
+    this.visorVip.set(true);
+  }
+
+  cerrarVisorVip() {
+    this.visorVip.set(false);
+    this.nivelZoomVip.set(1);
+  }
+
+  alternarZoomVip() {
+    this.nivelZoomVip.update(nivel => nivel === 1 ? 2 : 1);
+  }
+
+  bloquearDescarga(ev: Event) {
+    ev.preventDefault();
+  }
+
+  @HostListener('document:keydown.escape')
+  cerrarModalConEscape() {
+    if (this.visorVip()) this.cerrarVisorVip();
+  }
 
   // ----------------------------------------------------------------- derivados
   tipo = computed(() => this.trabajo()?.tipo_publicacion as string | undefined);
@@ -61,6 +88,12 @@ export class DetalleTrabajoComponent implements OnInit {
     if (!t || !(t.es_vip || t.destacado) || !t.destacado_en) return false;
     return new Date(t.destacado_en).getTime() >= Date.now() - 24 * 60 * 60 * 1000;
   });
+  puedeCompartirWhatsapp = computed<boolean>(() => !!this.trabajo()?.compartir_whatsapp);
+  puedeUsarWhatsapp = computed<boolean>(() =>
+    this.esMio() || this.amistadAceptada() || this.vinculo().estado === 'conectado'
+  );
+
+  private amistadAceptada = signal(false);
 
   /** Qué botón de negocio corresponde a este usuario con este anuncio. */
   accion = computed<Accion>(() => {
@@ -122,6 +155,7 @@ export class DetalleTrabajoComponent implements OnInit {
   constructor(
     private route: ActivatedRoute, private router: Router,
     private supabaseService: SupabaseService, private social: SocialService,
+    private planService: PlanService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -174,20 +208,32 @@ export class DetalleTrabajoComponent implements OnInit {
   private async cargarRelacion() {
     const autorId = this.autor()?.id;
     if (!autorId) return;
-    const [v, s] = await Promise.all([this.social.estadoVinculo(autorId), this.social.estaSiguiendo(autorId)]);
+    const [v, s, a] = await Promise.all([
+      this.social.estadoVinculo(autorId),
+      this.social.estaSiguiendo(autorId),
+      this.social.estadoAmistad(autorId),
+    ]);
     this.vinculo.set(v);
     this.siguiendo.set(s);
+    this.amistadAceptada.set(a.estado === 'amigos');
   }
 
   /** El teléfono sólo se pide si la privacidad del anunciante lo permite. */
   private async cargarTelefono() {
     const a = this.autor();
     if (!a) return;
+    if (!this.puedeCompartirWhatsapp()) {
+      this.telefono.set(null);
+      return;
+    }
+    if (!this.puedeUsarWhatsapp()) {
+      this.telefono.set(null);
+      return;
+    }
     const vis = a.visibilidad_whatsapp ?? 'publico';
-    const conectado = this.vinculo().estado === 'conectado';
-    const aceptado = this.miPostulacion()?.estado === 'Aceptado';
-    if (vis === 'privado' && !aceptado) return;
-    if (vis === 'conectados' && !conectado && !aceptado) return;
+    if (vis === 'privado') return;
+    const relacionado = this.amistadAceptada() || this.vinculo().estado === 'conectado';
+    if (vis === 'conectados' && !relacionado) return;
     const { data } = await this.db.from('perfiles').select('telefono').eq('id', a.id).maybeSingle();
     this.telefono.set(data?.telefono ?? null);
   }
@@ -196,6 +242,7 @@ export class DetalleTrabajoComponent implements OnInit {
   async alternarSeguir() {
     const id = this.autor()?.id;
     if (!id) return;
+    if (this.siguiendo() && !confirm('¿Dejar de seguir a este usuario?')) return;
     try {
       if (this.siguiendo()) await this.social.dejarDeSeguir(id); else await this.social.seguir(id);
       this.siguiendo.update(v => !v);
@@ -205,11 +252,47 @@ export class DetalleTrabajoComponent implements OnInit {
   async conectar() {
     const id = this.autor()?.id;
     if (!id) return;
+    const actual = await this.social.estadoVinculo(id);
+    if (actual.estado !== 'ninguno') {
+      this.vinculo.set(actual);
+      this.notificar(actual.estado === 'enviado'
+        ? 'La solicitud ya fue enviada.'
+        : 'Ya tienen una conexión de trabajo.');
+      return;
+    }
     try {
       await this.social.solicitarVinculo(id);
-      this.vinculo.set({ estado: 'enviado' });
+      this.vinculo.set(await this.social.estadoVinculo(id));
       this.notificar('Solicitud de conexión enviada.');
     } catch (e: any) { this.notificar(mensajeAmigable(e, 'No se pudo enviar.'), 'error'); }
+  }
+
+  async cancelarConexion() {
+    const id = this.vinculo().id;
+    if (!id) return;
+    if (!confirm('¿Cancelar la solicitud de conexión laboral enviada?')) return;
+    try {
+      await this.social.eliminarVinculo(id);
+      this.vinculo.set({ estado: 'ninguno' });
+      await this.cargarTelefono();
+      this.notificar('Solicitud de conexión cancelada.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo cancelar la solicitud.'), 'error');
+    }
+  }
+
+  async desconectar() {
+    const id = this.vinculo().id;
+    if (!id) return;
+    if (!confirm('¿Desconectar la conexión laboral?')) return;
+    try {
+      await this.social.eliminarVinculo(id);
+      this.vinculo.set({ estado: 'ninguno' });
+      await this.cargarTelefono();
+      this.notificar('Conexión laboral eliminada.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo desconectar.'), 'error');
+    }
   }
 
   // ================================================================ NEGOCIO
@@ -261,6 +344,12 @@ export class DetalleTrabajoComponent implements OnInit {
   private async crearPostulacion(extra: object, mensajeOk: string): Promise<boolean> {
     this.enviando.set(true);
     try {
+      await this.planService.cargarUso(this.usuarioId);
+      const limite = this.planService.puedePostularse();
+      if (!limite.ok) {
+        this.notificar(limite.motivo || 'Alcanzaste el límite de postulaciones.', 'error');
+        return false;
+      }
       const { data, error } = await this.db.from('postulaciones_lotes')
         .insert([{ publicacion_id: this.trabajoId, taller_id: this.usuarioId, estado: 'Pendiente', ...extra }])
         .select('id, estado').single();

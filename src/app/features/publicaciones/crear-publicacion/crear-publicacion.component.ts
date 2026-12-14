@@ -202,6 +202,7 @@ export class CrearPublicacionComponent implements OnInit {
       ofrece_wifi: false,
       ofrece_banio_privado: false,
       cantidad_hijos_permitidos: 0,
+      compartir_whatsapp: false,
       destacado: false,
     };
   }
@@ -443,10 +444,9 @@ export class CrearPublicacionComponent implements OnInit {
       this.vipSlot.set(null);
       return;
     }
-    await this.db.rpc('procesar_vigencias_anuncios');
     const { data, error } = await this.db
       .from('vip_imagenes')
-      .select('slot,publicacion:publicacion_id(destacado,es_vip,destacado_en,estado')
+      .select('slot,publicacion_id')
       .eq('perfil_id', this.usuarioId)
       .order('slot', { ascending: true });
     if (error) {
@@ -456,9 +456,18 @@ export class CrearPublicacionComponent implements OnInit {
       this.vipSlot.set(1);
       return;
     }
+    const ids = (data ?? []).map((r: any) => r.publicacion_id).filter(Boolean);
+    const publicaciones = ids.length
+      ? await this.db.from('publicaciones')
+          .select('id,destacado,es_vip,destacado_en,estado')
+          .in('id', ids)
+      : { data: [], error: null };
+    const publicacionesActivas = new Map(
+      ((publicaciones.data ?? []) as any[]).map((p: any) => [p.id, p])
+    );
     const ahora = Date.now();
     const usados = new Set((data ?? []).filter((r: any) => {
-      const pub = Array.isArray(r.publicacion) ? r.publicacion[0] : r.publicacion;
+      const pub = publicacionesActivas.get(r.publicacion_id);
       if (!pub) return false;
       const vip = !!(pub.destacado || pub.es_vip);
       const desde = pub.destacado_en ? new Date(pub.destacado_en).getTime() : 0;
@@ -607,6 +616,7 @@ export class CrearPublicacionComponent implements OnInit {
       if (!this.puedeDestacar()) { p.destacado = false; return 'Solo las cuentas de tienda u oficina pueden publicar anuncios VIP.'; }
       const checkVip = this.plan.puedeDestacarVip();
       if (!checkVip.ok) { p.destacado = false; return checkVip.motivo || 'Tu plan actual no incluye más anuncios VIP este mes.'; }
+      if (!this.vipImagenArchivo()) return 'Los anuncios VIP requieren una imagen destacada.';
     }
     return null;
   }
@@ -636,6 +646,7 @@ export class CrearPublicacionComponent implements OnInit {
         zona_ubicacion: this.zonaFinal,
         logistica_entrega: p.logistica_entrega,
         estado: 'Activo',
+        compartir_whatsapp: !!p.compartir_whatsapp,
         destacado: esVip,
         es_vip: esVip,
         // Sólo guardamos lo que aplica: así un lote ya no hereda el tejido por defecto de la base de datos.
@@ -672,10 +683,21 @@ export class CrearPublicacionComponent implements OnInit {
       if (err) throw err;
 
       if (esVip && this.vipImagenArchivo()) {
-        const slot = this.vipSlot();
         try {
-          if (!slot) throw new Error('Ya no hay casillas VIP disponibles.');
-          const ruta = `${this.usuarioId}/slot-${slot}.webp`;
+          const { data: reserva, error: reservaError } = await this.db.rpc('reservar_slot_vip', {
+            p_publicacion_id: data.id,
+          });
+          if (reservaError) throw reservaError;
+
+          const slot = Number((reserva as any)?.slot);
+          const ruta = String((reserva as any)?.ruta ?? '');
+          const rutasLiberadas = (reserva as any)?.rutas_liberadas;
+          if (!slot || !ruta) throw new Error('No se pudo reservar una casilla VIP.');
+
+          if (Array.isArray(rutasLiberadas) && rutasLiberadas.length) {
+            await this.db.storage.from('vip-anuncios').remove(rutasLiberadas);
+          }
+
           const { error: uploadError } = await this.db.storage
             .from('vip-anuncios')
             .upload(ruta, this.vipImagenArchivo()!, {
@@ -684,18 +706,35 @@ export class CrearPublicacionComponent implements OnInit {
               cacheControl: '3600',
             });
           if (uploadError) throw uploadError;
+
           const { error: slotError } = await this.db
             .from('vip_imagenes')
-            .upsert({
-              perfil_id: this.usuarioId,
-              publicacion_id: data.id,
-              slot,
-              ruta,
-            }, { onConflict: 'perfil_id,slot' });
+            .update({ ruta })
+            .eq('perfil_id', this.usuarioId)
+            .eq('publicacion_id', data.id)
+            .eq('slot', slot);
           if (slotError) throw slotError;
         } catch (errorVip) {
+          const { data: vipFila } = await this.db
+            .from('vip_imagenes')
+            .select('ruta')
+            .eq('publicacion_id', data.id)
+            .maybeSingle();
+          if (vipFila?.ruta) {
+            await this.db.storage.from('vip-anuncios').remove([vipFila.ruta]);
+          }
+          await this.db.from('vip_imagenes').delete().eq('publicacion_id', data.id);
           await this.db.from('publicaciones').delete().eq('id', data.id).eq('creador_id', this.usuarioId);
-          throw errorVip;
+          const raw = String((errorVip as any)?.message ?? errorVip);
+          const permiso = /42501|permission denied|403|row-level security/i.test(raw);
+          this.mensajeError.set(
+            permiso
+              ? 'El anuncio se creó, pero no se pudo subir la foto VIP por permisos de Storage. Revisa tu sesión e intenta nuevamente.'
+              : `El anuncio se creó, pero falló la subida de la imagen VIP: ${raw}`
+          );
+          await Promise.all([this.plan.cargar(), this.plan.cargarUso(this.usuarioId)]);
+          this.idCreado = '';
+          return;
         }
       }
 

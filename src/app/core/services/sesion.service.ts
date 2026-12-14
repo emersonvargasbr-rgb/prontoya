@@ -5,6 +5,7 @@ import { filter } from 'rxjs/operators';
 import { SupabaseService } from './supabase.service';
 import { ROL_PANEL } from '../utils/helpers';
 import { calcularGamificacion } from '../utils/gamificacion';
+import { FeedCacheService } from './feed-cache.service';
 
 const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, bio_taller, lema, zona_ubicacion,
   especialidad_principal, maquinas_maneja, modalidad_trabajo, cantidad_maquinas, cantidad_operarios, tipo_tienda,
@@ -14,6 +15,7 @@ const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icon
 @Injectable({ providedIn: 'root' })
 export class SesionService {
   private supabaseService = inject(SupabaseService);
+  private feedCache = inject(FeedCacheService);
   private router = inject(Router);
   private navegador = isPlatformBrowser(inject(PLATFORM_ID));
 
@@ -71,14 +73,24 @@ export class SesionService {
   async recargar() {
     this.cargando.set(true);
     try {
-      const { data: { session } } = await this.db.auth.getSession();
+      const { data: { session }, error: sessionError } = await this.db.auth.getSession();
+      if (sessionError) {
+        await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
+        this.limpiar();
+        return;
+      }
       if (!session?.user) {
         this.limpiar();
         return;
       }
 
       this.userId = session.user.id;
-      const { data } = await this.db.from('perfiles').select(CAMPOS).eq('id', this.userId).maybeSingle();
+      const { data, error: perfilError } = await this.db.from('perfiles').select(CAMPOS).eq('id', this.userId).maybeSingle();
+      if (perfilError && (perfilError.code === 'PGRST301' || (perfilError as any).status === 401)) {
+        await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
+        this.limpiar();
+        return;
+      }
       if (data) {
         this.usuario.set(data);
         this.rolCache.set(data.rol);
@@ -88,7 +100,12 @@ export class SesionService {
       const { data: adm } = await this.db.rpc('es_admin');
       this.esAdmin.set(adm === true);
     } catch (e) {
-      console.error('Error cargando la sesión:', e);
+      const code = String((e as any)?.status ?? (e as any)?.code ?? '');
+      const mensaje = String((e as any)?.message ?? e ?? '');
+      if (code === '401' || /jwt|refresh_token|unauthorized|401/i.test(mensaje)) {
+        await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
+        this.limpiar();
+      }
     } finally {
       this.cargando.set(false);
     }
@@ -116,6 +133,7 @@ export class SesionService {
     this.rolCache.set('');
     this.pendientes.set(0);
     this.esAdmin.set(false);
+    this.feedCache.clear();
     if (this.navegador) localStorage.removeItem('rol_usuario');
   }
 }

@@ -1,7 +1,8 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Component, OnDestroy, PLATFORM_ID, computed, inject, input, signal } from '@angular/core';
 
-const PLAZO_LIMPIEZA_MS = 14 * 24 * 60 * 60 * 1000;
+const PLAZO_NORMAL_MS = 7 * 24 * 60 * 60 * 1000;
+const PLAZO_VIP_MS = 24 * 60 * 60 * 1000;
 const DIA_MS = 24 * 60 * 60 * 1000;
 const HORA_MS = 60 * 60 * 1000;
 const MINUTO_MS = 60 * 1000;
@@ -48,10 +49,24 @@ const MINUTO_MS = 60 * 1000;
 })
 export class AnuncioCuentaRegresivaComponent implements OnDestroy {
   readonly createdAt = input.required<string>();
+  readonly destacadoEn = input<string | null>(null);
+  readonly esVip = input(false);
   private readonly ahora = signal(Date.now());
-  private readonly finPlazo = computed(() => {
+  private readonly plazo = computed(() => {
+    const destacado = this.esVip();
+    return destacado ? PLAZO_VIP_MS : PLAZO_NORMAL_MS;
+  });
+  private readonly inicio = computed(() => {
+    if (this.esVip()) {
+      const vip = new Date(this.destacadoEn() ?? '').getTime();
+      if (Number.isFinite(vip)) return vip;
+    }
     const creado = new Date(this.createdAt()).getTime();
-    return Number.isFinite(creado) ? creado + PLAZO_LIMPIEZA_MS : null;
+    return Number.isFinite(creado) ? creado : null;
+  });
+  private readonly finPlazo = computed(() => {
+    const inicio = this.inicio();
+    return inicio === null ? null : inicio + this.plazo();
   });
   private readonly restante = computed(() => {
     const fin = this.finPlazo();
@@ -75,7 +90,7 @@ export class AnuncioCuentaRegresivaComponent implements OnDestroy {
     const restante = this.restante();
     return restante === null
       ? 0
-      : Math.min(100, Math.round((restante / PLAZO_LIMPIEZA_MS) * 100));
+      : Math.min(100, Math.round((restante / this.plazo()) * 100));
   });
 
   readonly claseBarra = computed(() => {

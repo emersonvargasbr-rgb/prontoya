@@ -318,6 +318,8 @@
             <app-anuncio-cuenta-regresiva
               *ngIf="puedeMostrarCuentaRegresiva(p)"
               [createdAt]="p.created_at"
+              [destacadoEn]="p.destacado_en"
+              [esVip]="anuncioEsVip(p)"
             />
           </div>
 

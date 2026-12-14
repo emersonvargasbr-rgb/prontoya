@@ -310,6 +310,7 @@ export class VoladorasComponent implements OnInit {
     if (!this.usuarioId || item.creador_id === this.usuarioId) return;
     if (this.idsPostulados().has(item.id)) return;
 
+    await this.plan.cargarUso(this.usuarioId);
     const limite = this.plan.puedePostularse();
     if (!limite.ok) return this.notificar(limite.motivo!, 'error');
 

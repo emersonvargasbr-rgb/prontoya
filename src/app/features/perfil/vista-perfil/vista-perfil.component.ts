@@ -5,6 +5,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { EstadoVinculo, SocialService } from '../../../core/services/social.service';
+import { RedService, TipoLista } from '../../../core/services/red.service';
 import { ROL_ETIQUETA, ROL_PANEL, TIPO_PUBLICACION, UI, abrirWhatsApp, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { calcularGamificacion, estiloPortada } from '../../../core/utils/gamificacion';
 import { maxCompanerosCorteDePlan, nombreDePlan, planVigente } from '../../../core/utils/planes';
@@ -14,6 +15,8 @@ import { Aviso, ToastComponent } from '../../../shared/components/toast.componen
 import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
+import { ModalConfirmacionComponent } from '../../../shared/components/modal-confirmacion/modal-confirmacion';
 
 type Seccion = 'resumen' | 'insignias' | 'anuncios' | 'resenas' | 'red';
 export type EstadoAmistad = 'ninguno' | 'enviada' | 'recibida' | 'amigos';
@@ -52,7 +55,7 @@ const INDICADORES_BASE: { clave: string; etiqueta: string }[] = [
 @Component({
   selector: 'app-vista-perfil',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TabsComponent, ToastComponent, GamificacionComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TabsComponent, ToastComponent, GamificacionComponent, ListaPersonasComponent, ModalConfirmacionComponent],
   templateUrl: './vista-perfil.component.html',
 })
 export class VistaPerfilComponent implements OnInit, OnDestroy {
@@ -76,6 +79,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   noEncontrado = signal(false);
   aviso = signal<Aviso | null>(null);
   seccion = signal<Seccion>('resumen');
+  listaTipo = signal<TipoLista | null>(null);
 
   perfil = signal<any>(null);
   stats = signal({ seguidores: 0, siguiendo: 0 });
@@ -93,6 +97,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   vinculo = signal<{ estado: EstadoVinculo; id?: string }>({ estado: 'ninguno' });
   amistad = signal<{ estado: EstadoAmistad; id?: string }>({ estado: 'ninguno' });
   procesando = signal(false);
+  confirmacion = signal<{ titulo: string; mensaje: string; texto: string; accion: () => void | Promise<void> } | null>(null);
 
   // Solicitudes de amistad recibidas (para el modal dentro de Conexiones)
   mostrarModalAmistades = signal(false);
@@ -118,12 +123,16 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     return this.esAmigo() || this.enEquipo() || this.esCasal();
   });
 
+  puedeVerRedSocial = computed<boolean>(() => {
+    if (this.esMio()) return true;
+    return this.esAmigo() || this.vinculo().estado === 'conectado';
+  });
+
   /** Muestra WhatsApp y datos sensibles de contacto/ubicación solo si hay relación válida. */
   puedeVerContactoSeguro = computed<boolean>(() => {
     if (this.esMio()) return true;
-    if (!this.relacionCercanaValida()) return false;
-    const vis = this.perfil()?.visibilidad_whatsapp ?? 'conectados';
-    return vis !== 'privado';
+    if (!this.esAmigo() && this.vinculo().estado !== 'conectado') return false;
+    return (this.perfil()?.visibilidad_whatsapp ?? 'conectados') !== 'privado';
   });
 
   codigoJugador = computed<string>(() => {
@@ -206,12 +215,14 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   });
 
   tabs = computed<TabItem[]>(() => [
-    { id: 'resumen',   txt: 'Resumen',     icono: 'user' },
-    { id: 'insignias', txt: 'Insignias',   icono: 'verified',  n: this.g()?.desbloqueados ?? 0 },
-    { id: 'anuncios',  txt: 'Anuncios',    icono: 'megaphone', n: this.anuncios().length },
-    { id: 'resenas',   txt: 'Reseñas',     icono: 'star',      n: this.resenas().length },
-    { id: 'red',       txt: 'Conexiones',  icono: 'users',     n: this.puedeVerConexionesPublicas() ? this.conexiones().length : 0 },
-  ]);
+    ...(this.esMio()
+      ? [{ id: 'resumen', txt: 'Resumen', icono: 'user' } as TabItem]
+      : []),
+    { id: 'insignias', txt: 'Insignias', icono: 'verified', n: this.g()?.desbloqueados ?? 0 },
+    { id: 'anuncios', txt: 'Anuncios', icono: 'megaphone', n: this.anuncios().length },
+    { id: 'resenas', txt: 'Reseñas', icono: 'star', n: this.resenas().length },
+    { id: 'red', txt: 'Conexiones', icono: 'users', n: this.puedeVerConexionesPublicas() ? this.conexiones().length : 0 },
+  ] as TabItem[]);
 
   /** Ficha técnica según el tipo de perfil. */
   ficha = computed(() => {
@@ -250,9 +261,25 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   constructor(
     private route: ActivatedRoute, private router: Router,
     private supabaseService: SupabaseService, private social: SocialService,
+    private red: RedService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
+
+  abrirLista(tipo: TipoLista): void {
+    if (!this.esMio() && (tipo === 'seguidores' || tipo === 'siguiendo' || tipo === 'conexiones')) {
+      if (!this.puedeVerRedSocial()) {
+        this.listaTipo.set(null);
+        this.notificar('Debes estar conectado o ser amigo de este usuario para ver su red social.', 'error');
+        return;
+      }
+    }
+    this.listaTipo.set(tipo);
+  }
+
+  cerrarLista(): void {
+    this.listaTipo.set(null);
+  }
 
   trackConexion(_index: number, item: any): string {
     return item?.perfil?.id ?? item?.usuario_id ?? item?.conectado_id ?? item?.id ?? String(_index);
@@ -303,8 +330,8 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   }
 
   async ngOnInit() {
-    const { data: { user } } = await this.db.auth.getUser();
-    this.yoId = user?.id ?? '';
+    const { data: { session } } = await this.db.auth.getSession();
+    this.yoId = session?.user?.id ?? '';
     this.sub = this.route.paramMap.subscribe(p => this.cargar(p.get('id') ?? ''));
   }
 
@@ -315,12 +342,21 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     this.perfilId = id;
     this.cargando.set(true);
     this.noEncontrado.set(false);
-    this.seccion.set('resumen');
+    this.perfil.set(null);
+    this.listaTipo.set(null);
+    this.anuncios.set([]);
+    this.resenas.set([]);
+    this.conexiones.set([]);
+    this.stats.set({ seguidores: 0, siguiendo: 0 });
+    this.seccion.set(this.esMio() ? 'resumen' : 'insignias');
     this.telefono.set(null);
     this.enEquipo.set(false);
     this.esCasal.set(false);
     this.amistad.set({ estado: 'ninguno' });
     this.puedoEvaluar.set(false);
+    this.vinculo.set({ estado: 'ninguno' });
+    this.siguiendo.set(false);
+    this.solicitudesAmistad.set([]);
 
     try {
       const [perf, anuncios, resenas, stats, conex] = await Promise.all([
@@ -335,6 +371,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
 
       if (!perf.data) { this.noEncontrado.set(true); return; }
       this.perfil.set(perf.data);
+      this.seccion.set(this.esMio() ? 'resumen' : 'insignias');
       this.anuncios.set(anuncios.data ?? []);
       this.resenas.set((resenas.data ?? []).map((r: any) => ({ ...r, evaluador: uno(r.evaluador) })));
       this.stats.set(stats);
@@ -490,6 +527,19 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
 
   async alternarSeguir() {
     if (!this.exigirSesion()) return;
+    if (this.siguiendo()) {
+      this.abrirConfirmacion(
+        '¿Dejar de seguir?',
+        `Dejarás de seguir a ${this.perfil()?.nombre_completo || 'este usuario'}. Podrás volver a hacerlo después.`,
+        'Dejar de seguir',
+        () => this.ejecutarAlternarSeguir(),
+      );
+      return;
+    }
+    await this.ejecutarAlternarSeguir();
+  }
+
+  private async ejecutarAlternarSeguir() {
     this.procesando.set(true);
     try {
       const antes = this.siguiendo();
@@ -498,12 +548,20 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
       this.siguiendo.set(!antes);
       this.stats.update(s => ({ ...s, seguidores: Math.max(0, s.seguidores + delta) }));
       this.perfil.update(p => ({ ...p, seguidores_count: Math.max(0, (p.seguidores_count || 0) + delta) }));
+      const stats = await this.social.contar(this.perfilId).catch(() => null);
+      if (stats) this.stats.set(stats);
     } catch (e: any) { this.notificar(mensajeAmigable(e, 'No se pudo actualizar.'), 'error'); }
     finally { this.procesando.set(false); }
   }
 
   async solicitarAmistad() {
     if (!this.exigirSesion() || this.esMio()) return;
+    const actual = await this.social.estadoAmistad(this.perfilId);
+    if (actual.estado !== 'ninguno') {
+      this.amistad.set(actual);
+      this.notificar(actual.estado === 'enviada' ? 'La solicitud de amistad ya fue enviada.' : 'Ya son amigos.');
+      return;
+    }
     this.procesando.set(true);
     try {
       const { data, error } = await this.db.from('amistades')
@@ -514,7 +572,13 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
       this.amistad.set({ estado: 'enviada', id: data?.id });
       this.notificar('Solicitud de amistad enviada.');
     } catch (e: any) {
-      this.notificar(mensajeAmigable(e, 'No se pudo enviar la solicitud de amistad.'), 'error');
+      const actualizada = await this.social.estadoAmistad(this.perfilId).catch(() => null);
+      if (actualizada && actualizada.estado !== 'ninguno') {
+        this.amistad.set(actualizada);
+        this.notificar(actualizada.estado === 'enviada' ? 'La solicitud ya fue enviada.' : 'Ya son amigos.');
+      } else {
+        this.notificar(mensajeAmigable(e, 'No se pudo enviar la solicitud de amistad.'), 'error');
+      }
     } finally {
       this.procesando.set(false);
     }
@@ -537,6 +601,8 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
         await this.cargarSolicitudesAmistad();
       } else {
         await this.cargarRelacionYContacto();
+        const actual = await this.social.estadoAmistad(this.perfilId).catch(() => null);
+        if (actual) this.amistad.set(actual);
       }
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo responder la solicitud.'), 'error');
@@ -548,7 +614,15 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   async quitarAmistad() {
     const id = this.amistad().id;
     if (!id) return;
-    if (this.amistad().estado === 'amigos' && !confirm('¿Eliminar esta amistad?')) return;
+    this.abrirConfirmacion(
+      '¿Eliminar esta amistad?',
+      `Esta acción quitará la conexión de amistad con ${this.perfil()?.nombre_completo || 'este usuario'}.`,
+      'Eliminar',
+      () => this.ejecutarQuitarAmistad(id),
+    );
+  }
+
+  private async ejecutarQuitarAmistad(id: string) {
     this.procesando.set(true);
     try {
       const { error } = await this.db.from('amistades').delete().eq('id', id);
@@ -565,12 +639,26 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
 
   async conectar() {
     if (!this.exigirSesion()) return;
+    const actual = await this.social.estadoVinculo(this.perfilId);
+    if (actual.estado !== 'ninguno') {
+      this.vinculo.set(actual);
+      this.notificar(actual.estado === 'enviado' ? 'La solicitud ya fue enviada.' : 'Ya existe una conexión con este usuario.');
+      return;
+    }
     this.procesando.set(true);
     try {
       await this.social.solicitarVinculo(this.perfilId);
-      this.vinculo.set({ estado: 'enviado' });
+      this.vinculo.set(await this.social.estadoVinculo(this.perfilId));
       this.notificar('Solicitud de conexión enviada.');
-    } catch (e: any) { this.notificar(mensajeAmigable(e, 'No se pudo enviar.'), 'error'); }
+    } catch (e: any) {
+      const actualizada = await this.social.estadoVinculo(this.perfilId).catch(() => null);
+      if (actualizada) this.vinculo.set(actualizada);
+      if (actualizada && actualizada.estado !== 'ninguno') {
+        this.notificar(actualizada.estado === 'enviado' ? 'La solicitud ya fue enviada.' : 'Ya existe una conexión con este usuario.');
+      } else {
+        this.notificar(mensajeAmigable(e, 'No se pudo enviar.'), 'error');
+      }
+    }
     finally { this.procesando.set(false); }
   }
 
@@ -579,6 +667,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     if (!id) return;
     try {
       await this.social.responderVinculo(id, aceptar);
+      this.vinculo.set(aceptar ? { estado: 'conectado', id } : { estado: 'ninguno' });
       await this.cargar(this.perfilId);
       this.notificar(aceptar ? 'Ahora están conectados.' : 'Solicitud rechazada.');
     } catch (e: any) { this.notificar(mensajeAmigable(e, 'No se pudo responder.'), 'error'); }
@@ -588,7 +677,18 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   async quitarVinculo() {
     const id = this.vinculo().id;
     if (!id) return;
-    if (this.vinculo().estado === 'conectado' && !confirm('Eliminar esta conexión?')) return;
+    const conectado = this.vinculo().estado === 'conectado';
+    this.abrirConfirmacion(
+      conectado ? '¿Desconectar trabajo?' : '¿Cancelar solicitud?',
+      conectado
+        ? `Se eliminará la conexión laboral con ${this.perfil()?.nombre_completo || 'este usuario'}`
+        : 'Se cancelará la solicitud de conexión laboral enviada.',
+      conectado ? 'Desconectar' : 'Cancelar solicitud',
+      () => this.ejecutarQuitarVinculo(id),
+    );
+  }
+
+  private async ejecutarQuitarVinculo(id: string) {
     try {
       await this.social.eliminarVinculo(id);
       await this.cargar(this.perfilId);
@@ -597,7 +697,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
 
   whatsapp() {
     if (!this.puedeVerContactoSeguro() || !this.telefono()) {
-      this.notificar('El contacto directo sólo se habilita entre amigos, equipo o casal.', 'error');
+      this.notificar('El contacto directo no está disponible según la privacidad configurada.', 'error');
       return;
     }
     const p = this.perfil();
@@ -611,6 +711,26 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   irAtras() {
     if (window.history.length > 1) window.history.back();
     else this.router.navigate(['/feed']);
+  }
+
+  abrirConfirmacion(
+    titulo: string,
+    mensaje: string,
+    texto: string,
+    accion: () => void | Promise<void>,
+  ) {
+    this.confirmacion.set({ titulo, mensaje, texto, accion });
+  }
+
+  cancelarConfirmacion() {
+    this.confirmacion.set(null);
+  }
+
+  async confirmarAccion() {
+    const accion = this.confirmacion();
+    if (!accion) return;
+    this.confirmacion.set(null);
+    await accion.accion();
   }
 
   notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {

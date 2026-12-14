@@ -187,6 +187,20 @@
         </a>
       </section>
 
+      <!-- Contacto directo -->
+      <section class="rounded-2xl border border-stone-200 bg-white p-3.5">
+        <label class="flex cursor-pointer items-start gap-3">
+          <input type="checkbox" [(ngModel)]="publicacion.compartir_whatsapp" name="compartir_whatsapp"
+                 class="mt-0.5 h-4 w-4 rounded border-stone-300 text-emerald-600 focus:ring-emerald-600">
+          <span class="min-w-0">
+            <span class="block text-sm font-bold text-slate-800">Compartir mi WhatsApp en este anuncio</span>
+            <span class="mt-0.5 block text-[11px] leading-snug text-slate-500">
+              El botón solo aparecerá si tu privacidad permite el contacto y existe una conexión o postulación aceptada.
+            </span>
+          </span>
+        </label>
+      </section>
+
       <!-- Confirmar: queda a la vista en móvil -->
       <div class="sticky bottom-[var(--app-bottom-nav-h,0px)] z-20 -mx-3 bg-white/90 px-3 pt-2 backdrop-blur pb-[calc(0.5rem+env(safe-area-inset-bottom))]">
         <p class="mb-1.5 text-center text-xs text-slate-500">Tu anuncio estará visible {{ diasVigencia }} días</p>

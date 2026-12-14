@@ -118,6 +118,8 @@ export class SocialService {
     const { data } = await this.db.from('vinculos')
       .select('id, estado, solicitante_id')
       .or(`and(solicitante_id.eq.${yo},destinatario_id.eq.${otroId}),and(solicitante_id.eq.${otroId},destinatario_id.eq.${yo})`)
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle();
 
     if (!data || data.estado === 'Rechazado') return { estado: 'ninguno' };
@@ -127,9 +129,16 @@ export class SocialService {
 
   async solicitarVinculo(otroId: string) {
     const yo = await this.uid();
+    const actual = await this.estadoVinculo(otroId);
+    if (actual.estado !== 'ninguno') return actual;
+
     const { error } = await this.db.from('vinculos')
-      .insert({ solicitante_id: yo, destinatario_id: otroId });
-    if (error) throw error;
+      .insert({ solicitante_id: yo, destinatario_id: otroId, estado: 'Pendiente' });
+    if (error) {
+      if (error.code === '23505' || error.code === '409') return this.estadoVinculo(otroId);
+      throw error;
+    }
+    return this.estadoVinculo(otroId);
   }
 
   async responderVinculo(vinculoId: string, aceptar: boolean) {

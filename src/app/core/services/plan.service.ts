@@ -48,6 +48,7 @@ export interface UsoPlan {
   postulacionesActivas: number;
   ofertasCorteActivas: number;
   voladorasActivas: number;
+  postulacionesResetEn?: string | null;
 }
 
 export type NivelMedidor = 'ok' | 'aviso' | 'agotado' | 'ilimitado';
@@ -133,6 +134,7 @@ export class PlanService {
   readonly planActivo = signal<PlanId | null>(null);
   readonly estado = signal<EstadoPlan | null>(null);
   readonly uso = signal<UsoPlan>(USO_VACIO);
+  readonly postulacionesResetEn = signal<string | null>(null);
   /** Catálogo que administras en la tabla `planes` (sin planes gratis). */
   readonly catalogo = signal<any[]>([]);
   readonly catalogoAviso = signal<string | null>(null);
@@ -295,8 +297,10 @@ export class PlanService {
         postulacionesActivas: Number(d.postulaciones_pendientes) || 0,
         ofertasCorteActivas: Number(d.ofertas_corte_activas) || 0,
         voladorasActivas: Number(d.voladoras_activas) || 0,
+        postulacionesResetEn: d.postulaciones_reset_en ?? null,
       };
       this.uso.set(r);
+      this.postulacionesResetEn.set(r.postulacionesResetEn ?? null);
       return r;
     }
     return this.cargarUsoRespaldo(userId);
@@ -321,13 +325,20 @@ export class PlanService {
     const [pubsRes, empRes, postRes, volPostRes, volRes] = await Promise.all([
       this.db.from('publicaciones').select('id, estado, tipo_publicacion, destacado, es_vip, destacado_en, created_at').eq('creador_id', uid),
       this.db.from('empleados').select('id', { count: 'exact', head: true }).eq('empleador_id', uid).eq('estado', 'Activo'),
-      this.db.from('postulaciones_lotes').select('id', { count: 'exact', head: true }).eq('taller_id', uid).eq('estado', 'Pendiente'),
-      this.db.from('voladora_postulaciones').select('id', { count: 'exact', head: true }).eq('postulante_id', uid).eq('estado', 'Pendiente'),
+      this.db.from('postulaciones_lotes').select('id,created_at').eq('taller_id', uid).gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+      this.db.from('voladora_postulaciones').select('id,created_at').eq('postulante_id', uid).gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
       this.db.from('voladoras').select('id', { count: 'exact', head: true }).eq('creador_id', uid).eq('estado', 'Activo').gt('vence_en', new Date().toISOString()),
     ]);
 
     const pubs = pubsRes.data ?? [];
     const activas = pubs.filter((p: any) => ['activo', 'activa'].includes(String(p.estado ?? '').trim().toLowerCase()));
+    const fechasRecientes = [
+      ...(postRes.data ?? []).map((p: any) => p.created_at),
+      ...(volPostRes.data ?? []).map((p: any) => p.created_at),
+    ].filter(Boolean).map(v => new Date(v).getTime()).filter(Number.isFinite);
+    const resetEn = fechasRecientes.length
+      ? new Date(Math.min(...fechasRecientes) + 24 * 60 * 60 * 1000).toISOString()
+      : null;
     const r: UsoPlan = {
       anunciosActivos: activas.length,
       ofertasCorteActivas: activas.filter((p: any) => p.tipo_publicacion === 'busco_corte').length,
@@ -337,10 +348,12 @@ export class PlanService {
         return ref ? new Date(ref).getTime() >= inicioMesMs : false;
       }).length,
       operariosActivos: empRes.count ?? 0,
-      postulacionesActivas: (postRes.count ?? 0) + (volPostRes.count ?? 0),
+      postulacionesActivas: (postRes.data ?? []).length + (volPostRes.data ?? []).length,
       voladorasActivas: volRes.count ?? 0,
+      postulacionesResetEn: resetEn,
     };
     this.uso.set(r);
+    this.postulacionesResetEn.set(resetEn);
     return r;
   }
 
@@ -427,9 +440,19 @@ export class PlanService {
   puedePostularse(): { ok: boolean; usados: number; tope: number | null; motivo?: string } {
     const tope = this.postulacionesMax();
     const usados = this.uso().postulacionesActivas;
+    const reset = this.postulacionesResetEn();
+    let restauracion = '';
+    if (reset) {
+      const fecha = new Date(reset);
+      if (Number.isFinite(fecha.getTime())) {
+        restauracion = ` Tus cupos vuelven a estar disponibles el ${fecha.toLocaleString('es-419', {
+          day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'
+        })}.`;
+      }
+    }
     return this.chequear(
       usados, tope,
-      `Ya tienes ${usados} postulaciones en espera, el máximo de tu plan (${usados}/${tope}). Espera una respuesta o mejora tu plan para postular a más.`
+      `Alcanzaste el máximo de ${tope} postulaciones de tu plan en las últimas 24 horas (${usados}/${tope}).${restauracion} También puedes mejorar tu plan.`
     );
   }
 

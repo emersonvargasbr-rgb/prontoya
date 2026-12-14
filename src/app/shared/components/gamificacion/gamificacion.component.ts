@@ -76,6 +76,22 @@ import { CatalogoService } from '../../../core/services/catalogo.service';
         </a>
       </section>
 
+      <!-- ======================================================== INSIGNIAS PUBLICAS -->
+      <section *ngIf="modo === 'insignias-publicas'" class="space-y-3">
+        <div *ngIf="logrosPublicos().length" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <article *ngFor="let l of logrosPublicos()"
+                   class="flex items-center gap-2.5 rounded-xl border border-teal-200 bg-white p-3">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-white">
+              <app-icon [nombre]="l.icono" clase="w-4 h-4" />
+            </span>
+            <p class="min-w-0 text-xs font-bold leading-snug text-slate-800">{{ l.nombre }}</p>
+          </article>
+        </div>
+        <div *ngIf="!logrosPublicos().length" class="rounded-xl border border-dashed border-stone-300 p-6 text-center text-sm text-slate-500">
+          Aún no muestra insignias logradas.
+        </div>
+      </section>
+
       <!-- ======================================================== INSIGNIAS -->
       <section *ngIf="modo === 'insignias'" class="space-y-6">
         <p class="text-sm text-slate-600"><strong>{{ x.desbloqueados }}</strong> de {{ x.logros.length }} insignias desbloqueadas.</p>
@@ -107,7 +123,7 @@ import { CatalogoService } from '../../../core/services/catalogo.service';
   `,
 })
 export class GamificacionComponent {
-  @Input() modo: 'resumen' | 'insignias' | 'chip' = 'resumen';
+  @Input() modo: 'resumen' | 'insignias' | 'insignias-publicas' | 'chip' = 'resumen';
   @Input() editable = false;
 
   private perfilSig = signal<any>(null);
@@ -119,6 +135,8 @@ export class GamificacionComponent {
 
   g = computed<Gamificacion | null>(() =>
     this.perfilSig() ? calcularGamificacion(this.perfilSig(), this.catalogo.logros()) : null);
+
+  logrosPublicos = computed(() => this.g()?.logros.filter(l => l.desbloqueada) ?? []);
 
   grupos = computed(() => {
     const x = this.g();

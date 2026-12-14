@@ -1,7 +1,7 @@
 import {
-  Component, ElementRef, HostListener, OnDestroy, ViewChild, afterNextRender, computed, signal,
+  Component, ElementRef, HostListener, OnDestroy, OnInit, PLATFORM_ID, ViewChild, afterNextRender, computed, inject, signal,
 } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -10,9 +10,11 @@ import {
   ESPECIALIDADES_TALLER, MAQUINARIA, OTRO, PUESTOS_Y_OFICIOS, ZONA_OTRAS,
   esMaquinaDelCatalogo, esZonaDelCatalogo,
 } from '../../../core/utils/catalogos';
-import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
+
 import { TarjetaTrabajoComponent } from '../../../shared/components/tarjeta-trabajo/tarjeta-trabajo.component';
+import { FeedCacheService } from '../../../core/services/feed-cache.service';
+import { VipSlideComponent } from './vip-slide.component';
 
 
 /** Qué anuncios le sirven a cada perfil. Un invitado ve todo en modo lectura. */
@@ -28,11 +30,39 @@ const MAX_VIP = 6;
 const AUTOPLAY_MS = 4500;
 const PAUSA_TRAS_TOQUE_MS = 8000;
 const GAP_SLIDES = 8; // = gap-2 del carrusel
+interface FeedItem {
+  id: string;
+  creador_id?: string;
+  tipo_publicacion?: string;
+  titulo?: string;
+  descripcion?: string;
+  zona?: string;
+  zona_ubicacion?: string;
+  rubro?: string;
+  puesto_trabajo?: string;
+  tipo_tejido?: string;
+  maquinas_requeridas?: string[];
+  created_at?: string;
+  destacado_en?: string;
+  es_vip?: boolean;
+  destacado?: boolean;
+  vip?: boolean;
+  imagenUrl?: string | null;
+  empresa?: string;
+  verificado?: boolean;
+  rating?: number;
+  icono?: string | null;
+  svgId?: string | null;
+  color?: string | null;
+  marco?: string | null;
+  es_promo?: boolean;
+  [clave: string]: unknown;
+}
 
 const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_piezas, pago_por_pieza,
   modalidad_pago, maquinas_requeridas, especialidad_taller, tipo_tejido, modalidad_alojamiento,
   modalidad_contratacion, ofrece_alojamiento, ofrece_comida, ofrece_wifi, ofrece_banio_privado,
-  cantidad_hijos_permitidos, modalidad_trabajo, capacidad_produccion, logistica_entrega,
+  cantidad_hijos_permitidos, modalidad_trabajo, capacidad_produccion, logistica_entrega, compartir_whatsapp,
   puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado, destacado_en,
   vip_imagen:vip_imagenes(publicacion_id,ruta),
   creador:creador_id (id, nombre_completo, verificado, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
@@ -40,10 +70,10 @@ const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_
 @Component({
   selector: 'app-feed-trabajos',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TarjetaTrabajoComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, TarjetaTrabajoComponent, VipSlideComponent],
   templateUrl: './feed-trabajos.component.html',
 })
-export class FeedTrabajosComponent implements OnDestroy {
+export class FeedTrabajosComponent implements OnInit, OnDestroy {
   readonly ui = UI;
   readonly zonas = ZONAS;
   readonly maquinas = MAQUINARIA;
@@ -57,11 +87,12 @@ export class FeedTrabajosComponent implements OnDestroy {
 
   mostrarFiltros = signal(false);
   cargando = signal(true);
+  cargandoSegunda = signal(false);
   error = signal(false);
-  lista = signal<any[]>([]);
-  vips = signal<any[]>([]);
-  visibles = signal<any[]>([]);
-  vipsVisibles = signal<any[]>([]);
+  lista = signal<FeedItem[]>([]);
+  vips = signal<FeedItem[]>([]);
+  visibles = signal<FeedItem[]>([]);
+  vipsVisibles = signal<FeedItem[]>([]);
   paginaActual = signal(1);
   mostrarModalInvitado = signal(false);
 
@@ -70,6 +101,7 @@ export class FeedTrabajosComponent implements OnDestroy {
   slideActual = signal(0);
   private intervaloCarrusel?: ReturnType<typeof setInterval>;
   private reanudarCarrusel?: ReturnType<typeof setTimeout>;
+  private debounceBusqueda?: ReturnType<typeof setTimeout>;
   private carruselPausado = false;
 
   /** Estado reactivo con signals para evitar NG0100 en modo zoneless. */
@@ -126,7 +158,7 @@ export class FeedTrabajosComponent implements OnDestroy {
   /** Sólo quien puede pagar un VIP (tienda/oficina) o un invitado ve el espacio promocional. */
   private puedeVerPromo = computed(() => !this.logueado() || ['tienda', 'oficina'].includes(this.rol()));
 
-  destacados = computed<any[]>(() => {
+  destacados = computed<FeedItem[]>(() => {
     const v = this.vipsVisibles();
     if (v.length > 0) return v;
     if (!this.puedeVerPromo()) return [];
@@ -138,13 +170,26 @@ export class FeedTrabajosComponent implements OnDestroy {
     }];
   });
 
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly feedCache = inject(FeedCacheService);
+
   constructor(private supabaseService: SupabaseService, public router: Router) {
-    // Sólo en el navegador: en el servidor no hay sesión.
-    afterNextRender(() => { this.inicializarDatos(); });
+    if (isPlatformBrowser(this.platformId)) {
+      afterNextRender(() => {
+        void this.inicializarDatos();
+        this.iniciarAutoPlay();
+      });
+    }
+  }
+
+  ngOnInit(): void {
+    // La carga inicial se inicia desde el constructor con afterNextRender
+    // para respetar el contexto de inyección de Angular y evitar NG0203.
   }
 
   ngOnDestroy(): void {
     this.detenerAutoPlay();
+    if (this.debounceBusqueda) clearTimeout(this.debounceBusqueda);
   }
 
   @HostListener('document:keydown.escape')
@@ -153,9 +198,30 @@ export class FeedTrabajosComponent implements OnDestroy {
   private get db() { return this.supabaseService.supabase; }
 
   private async inicializarDatos() {
-    this.iniciarAutoPlay();
-    await this.verificarUsuario();
-    await this.cargarFeed();
+    try {
+      const { data: { session }, error: sessionError } = await this.db.auth.getSession();
+      if (sessionError || !session?.user) {
+        this.limpiarSesionLocal();
+        await this.cargarDesdeCacheYRefrescar();
+        return;
+      }
+
+      this.usuarioId = session.user.id;
+      const rolCacheado = sessionStorage.getItem(`rol:${this.usuarioId}`) ?? '';
+      if (rolCacheado) this.rol.set(rolCacheado);
+      this.logueado.set(true);
+
+      await this.cargarDesdeCacheYRefrescar(!!rolCacheado);
+
+      if (!rolCacheado) {
+        await this.cargarContextoUsuario();
+      } else {
+        void this.cargarContextoUsuario();
+      }
+    } catch {
+      this.limpiarSesionLocal();
+      await this.cargarDesdeCacheYRefrescar();
+    }
   }
 
   private limpiarSesionLocal() {
@@ -165,32 +231,25 @@ export class FeedTrabajosComponent implements OnDestroy {
     this.logueado.set(false);
   }
 
-  private async verificarUsuario() {
-    try {
-      const { data: { session }, error: sessionError } = await this.db.auth.getSession();
-      if (sessionError || !session?.user) { this.limpiarSesionLocal(); return; }
+  private async cargarContextoUsuario(): Promise<void> {
+    const [perfil, seg] = await Promise.all([
+      this.db.from('perfiles').select('rol').eq('id', this.usuarioId).maybeSingle(),
+      this.db.from('seguidores').select('seguido_id').eq('seguidor_id', this.usuarioId),
+    ]);
+    this.seguidos = new Set((seg.data ?? []).map((s: { seguido_id: string }) => s.seguido_id));
 
-      const { data: { user }, error: userError } = await this.db.auth.getUser();
-      if (userError || !user) {
-        await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
-        this.limpiarSesionLocal();
-        return;
-      }
-      this.usuarioId = user.id;
+    const rolRecibido = perfil.data?.rol ?? '';
+    const rolAnterior = this.rol();
+    this.rol.set(rolRecibido);
+    if (rolRecibido) sessionStorage.setItem(`rol:${this.usuarioId}`, rolRecibido);
+    this.logueado.set(true);
 
-      const [perfil, seg] = await Promise.all([
-        this.db.from('perfiles').select('rol').eq('id', user.id).maybeSingle(),
-        this.db.from('seguidores').select('seguido_id').eq('seguidor_id', user.id),
-      ]);
-      this.seguidos = new Set((seg.data ?? []).map((s: any) => s.seguido_id));
-      this.rol.set(perfil.data?.rol ?? '');
-      this.logueado.set(true);
-    } catch {
-      this.limpiarSesionLocal();
+    if (rolRecibido && rolAnterior !== rolRecibido) {
+      await this.cargarFeed(true);
     }
   }
 
-  private mapear(pub: any) {
+  private mapear(pub: any): FeedItem {
     const c = uno(pub.creador) as any;
     const vipImagen = uno(pub.vip_imagen) as any;
     const esEmpleo = pub.tipo_publicacion === 'busco_funcionario' || pub.tipo_publicacion === 'busco_trabajo';
@@ -212,24 +271,61 @@ export class FeedTrabajosComponent implements OnDestroy {
       imagenUrl: vipImagen?.ruta
         ? this.db.storage.from('vip-anuncios').getPublicUrl(vipImagen.ruta).data.publicUrl
         : null,
-    };
+    } as FeedItem;
   }
 
-  async cargarFeed() {
-    this.cargando.set(true);
+  private claveCache(): string {
+    return `${this.usuarioId || 'guest'}:${this.rol()}`;
+  }
+
+  private async cargarDesdeCacheYRefrescar(tieneRolCacheado = false): Promise<void> {
+    const clave = this.claveCache();
+    const cache = this.feedCache.get<FeedItem>(clave);
+    if (cache) {
+      this.lista.set(cache.lista);
+      this.vips.set(cache.vips);
+      this.aplicarFiltros(true);
+      this.cargando.set(false);
+      if (Date.now() - cache.t > 30_000) await this.cargarFeed(true);
+      return;
+    }
+
+    if (this.logueado() && !tieneRolCacheado) {
+      this.cargando.set(false);
+      return;
+    }
+    await this.cargarFeed(false);
+  }
+
+  private firmaLista(lista: FeedItem[], vips: FeedItem[]): string {
+    const general = lista.map(t => `${t.id}:${t.created_at ?? ''}`).join('|');
+    const vip = vips.map(t => `${t.id}:${t.created_at ?? ''}:${t['destacado_en'] ?? ''}`).join('|');
+    return `${general}#${vip}`;
+  }
+
+  buscarConDebounce(): void {
+    if (this.debounceBusqueda) clearTimeout(this.debounceBusqueda);
+    this.debounceBusqueda = setTimeout(() => this.aplicarFiltros(true), 150);
+  }
+
+  trackTarjeta(_indice: number, item: FeedItem): string {
+    return item.id;
+  }
+
+  trackVip(_indice: number, item: FeedItem): string {
+    return item.id;
+  }
+
+  async cargarFeed(silencioso = false) {
+    if (!silencioso) this.cargando.set(true);
     this.error.set(false);
     try {
       const limiteVigencia = new Date(Date.now() - DIAS_VIGENCIA * 24 * 60 * 60 * 1000).toISOString();
       const limiteVip = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-      const { data: vigencia } = await this.db.rpc('procesar_vigencias_anuncios');
-      const rutasVipExpiradas = (vigencia as any)?.rutas_vip ?? [];
-      if (Array.isArray(rutasVipExpiradas) && rutasVipExpiradas.length) {
-        await this.db.storage.from('vip-anuncios').remove(rutasVipExpiradas);
-      }
-
       const base = () => {
         let q: any = this.db.from('publicaciones').select(CAMPOS)
+          // TODO: pasar a .eq('estado','activo') cuando todos los datos estén normalizados.
           .in('estado', ['Activo', 'Activa', 'activo', 'activa'])
           .gte('created_at', limiteVigencia);
         if (this.logueado()) {
@@ -240,41 +336,32 @@ export class FeedTrabajosComponent implements OnDestroy {
         return q;
       };
 
-      // Los VIP van en su propia consulta: aunque haya más de 200 anuncios, ninguno queda fuera del carrusel.
       const [general, destacados] = await Promise.all([
-        base().order('created_at', { ascending: false }).limit(200),
+        base().order('created_at', { ascending: false }).range(0, 23),
         base()
           .or('es_vip.eq.true,destacado.eq.true')
           .gte('destacado_en', limiteVip)
           .order('destacado_en', { ascending: false })
-          .limit(24),
+          .range(0, MAX_VIP * 2 - 1),
       ]);
       if (general.error) throw general.error;
 
-      const lista = (general.data ?? []).map((p: any) => this.mapear(p));
-      this.lista.set(lista);
-      let vipLista = destacados.error
-        ? lista.filter((p: any) => p.vip)
-        : (destacados.data ?? []).map((p: any) => this.mapear(p));
+      const lista = (general.data ?? []).map((p: FeedItem) => this.mapear(p));
+      const vipLista = destacados.error
+        ? lista.filter((p: FeedItem) => p.vip)
+        : (destacados.data ?? []).map((p: FeedItem) => this.mapear(p));
 
-      const vipSinImagen = vipLista.filter((p: any) => p.vip && !p.imagenUrl);
-      if (vipSinImagen.length) {
-        const ids = vipSinImagen.map((p: any) => p.id);
-        const { data: filasVip } = await this.db
-          .from('vip_imagenes')
-          .select('publicacion_id,ruta')
-          .in('publicacion_id', ids);
-        const rutas = new Map((filasVip ?? []).map((r: any) => [r.publicacion_id, r.ruta]));
-        vipLista = vipLista.map((p: any) => {
-          const ruta = rutas.get(p.id);
-          return ruta
-            ? { ...p, imagenUrl: this.db.storage.from('vip-anuncios').getPublicUrl(ruta).data.publicUrl }
-            : p;
-        });
+      if (silencioso && this.firmaLista(this.lista(), this.vips()) === this.firmaLista(lista, vipLista)) {
+        return;
       }
 
+      this.lista.set(lista);
       this.vips.set(vipLista);
       this.aplicarFiltros(true);
+      this.feedCache.set(this.claveCache(), lista, vipLista);
+
+      this.cargandoSegunda.set(true);
+      void this.cargarResto(lista, vipLista);
     } catch (e) {
       console.error(e);
       this.error.set(true);
@@ -283,26 +370,65 @@ export class FeedTrabajosComponent implements OnDestroy {
     }
   }
 
+  private async cargarResto(listaInicial: FeedItem[], vipInicial: FeedItem[]): Promise<void> {
+    try {
+      const limiteVigencia = new Date(Date.now() - DIAS_VIGENCIA * 24 * 60 * 60 * 1000).toISOString();
+      let q: any = this.db.from('publicaciones').select(CAMPOS)
+        // TODO: pasar a .eq('estado','activo') cuando todos los datos estén normalizados.
+        .in('estado', ['Activo', 'Activa', 'activo', 'activa'])
+        .gte('created_at', limiteVigencia);
+      if (this.logueado()) {
+        const permitidos = TIPOS_POR_ROL[this.rol()];
+        if (permitidos) q = q.in('tipo_publicacion', permitidos);
+        if (this.usuarioId) q = q.neq('creador_id', this.usuarioId);
+      }
+
+      const { data, error } = await q
+        .order('created_at', { ascending: false })
+        .range(24, 199);
+      if (error) throw error;
+
+      const resto = (data ?? []).map((p: FeedItem) => this.mapear(p));
+      const porId = new Map<string, FeedItem>();
+      [...listaInicial, ...resto].forEach(t => porId.set(t.id, t));
+      const listaCompleta = [...porId.values()].sort((a, b) =>
+        String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''))
+      );
+
+      if (this.firmaLista(listaCompleta, this.vips()) !== this.firmaLista(this.lista(), this.vips())) {
+        this.lista.set(listaCompleta);
+        this.aplicarFiltros(true);
+        this.feedCache.set(this.claveCache(), listaCompleta, vipInicial);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      this.cargandoSegunda.set(false);
+    }
+  }
+
   // ================================================================= FILTROS
-  private pasaFiltros(t: any): boolean {
+  private pasaFiltros(t: FeedItem): boolean {
     const q = this.busquedaTexto.toLowerCase().trim();
     if (q && ![t.titulo, t.empresa, t.descripcion, t.puesto_trabajo, t.zona, t.rubro, t.tipo_tejido]
       .some(v => (v ?? '').toLowerCase().includes(q))) return false;
 
     if (this.filtroZona) {
-      if (this.filtroZona === ZONA_OTRAS ? esZonaDelCatalogo(t.zona) : t.zona !== this.filtroZona) return false;
+      const zona = t.zona ?? '';
+      if (this.filtroZona === ZONA_OTRAS ? esZonaDelCatalogo(zona) : zona !== this.filtroZona) return false;
     }
     if (this.filtroTipo && t.tipo_publicacion !== this.filtroTipo) return false;
 
     if (this.filtroRubro) {
-      const enLista = ESPECIALIDADES_TALLER.includes(t.rubro) || PUESTOS_Y_OFICIOS.includes(t.rubro);
-      if (this.filtroRubro === OTRO ? !(t.rubro && !enLista) : t.rubro !== this.filtroRubro) return false;
+      const rubro = t.rubro ?? '';
+      const enLista = ESPECIALIDADES_TALLER.includes(rubro) || PUESTOS_Y_OFICIOS.includes(rubro);
+      if (this.filtroRubro === OTRO ? !(rubro && !enLista) : rubro !== this.filtroRubro) return false;
     }
     if (this.filtroMaquina) {
       const maq: string[] = t.maquinas_requeridas ?? [];
       if (this.filtroMaquina === OTRO ? !maq.some(m => !esMaquinaDelCatalogo(m)) : !maq.includes(this.filtroMaquina)) return false;
     }
-    if (this.soloSeguidos && !this.seguidos.has(t.creador_id)) return false;
+    if (this.soloSeguidos && (!t.creador_id || !this.seguidos.has(t.creador_id))) return false;
     return true;
   }
 

@@ -66,7 +66,7 @@
           <p *ngIf="p.bio_taller" class="mt-3 text-sm leading-relaxed text-slate-600">{{ p.bio_taller }}</p>
 
           <!-- ID clave tipo jugador para compartir y dividir cortes en R$ -->
-          <div class="mt-4 rounded-xl border border-teal-200/80 bg-gradient-to-r from-teal-50/80 via-white to-amber-50/60 p-3.5">
+          <div *ngIf="esMio()" class="mt-4 rounded-xl border border-teal-200/80 bg-gradient-to-r from-teal-50/80 via-white to-amber-50/60 p-3.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p class="text-[11px] font-semibold uppercase tracking-wide text-teal-800">ID de USUARIO</p>
@@ -92,11 +92,27 @@
           </ul>
 
           <dl class="mt-4 grid grid-cols-3 divide-x divide-stone-200 rounded-xl border border-stone-200 bg-stone-50/60 text-center">
-            <div class="px-1 py-2.5"><dt class="text-[11px] text-slate-500">Seguidores</dt><dd class="text-sm font-bold">{{ stats().seguidores }}</dd></div>
-            <div class="px-1 py-2.5"><dt class="text-[11px] text-slate-500">Siguiendo</dt><dd class="text-sm font-bold">{{ stats().siguiendo }}</dd></div>
-            <div class="px-1 py-2.5">
-              <dt class="text-[11px] text-slate-500">Conexiones</dt>
-              <dd class="text-sm font-bold">{{ puedeVerConexionesPublicas() ? conexiones().length : '—' }}</dd>
+            <div>
+              <button type="button"
+                      (click)="abrirLista('seguidores')"
+                      [disabled]="!esMio() && !puedeVerRedSocial()"
+                      class="w-full px-1 py-2.5 transition active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60">
+                <dt class="text-[11px] text-slate-500">Seguidores</dt><dd class="text-sm font-bold">{{ stats().seguidores }}</dd>
+              </button>
+            </div>
+            <div>
+              <button type="button"
+                      (click)="abrirLista('siguiendo')"
+                      [disabled]="!esMio() && !puedeVerRedSocial()"
+                      class="w-full px-1 py-2.5 transition active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60">
+                <dt class="text-[11px] text-slate-500">Siguiendo</dt><dd class="text-sm font-bold">{{ stats().siguiendo }}</dd>
+              </button>
+            </div>
+            <div>
+              <button type="button" (click)="abrirLista('conexiones')" [disabled]="!esMio() && !puedeVerConexionesPublicas()" class="w-full px-1 py-2.5 transition active:bg-stone-100 disabled:cursor-not-allowed">
+                <dt class="text-[11px] text-slate-500">Conexiones</dt>
+                <dd class="text-sm font-bold">{{ puedeVerConexionesPublicas() ? conexiones().length : '—' }}</dd>
+              </button>
             </div>
           </dl>
 
@@ -184,7 +200,7 @@
                         [ngClass]="ui.btnSecundario"
                         class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
                   <app-icon nombre="clock" clase="w-3.5 h-3.5" />
-                  Pendiente · cancelar
+                        Enviado · cancelar
                 </button>
 
                 <ng-container *ngSwitchCase="'recibido'">
@@ -302,60 +318,14 @@
       <app-tabs [items]="tabs()" [activo]="seccion()" (cambio)="seccion.set($any($event))" />
 
       <!-- ====================================================== RESUMEN -->
-      <section *ngIf="seccion() === 'resumen'" class="space-y-4">
+      <section *ngIf="esMio() && seccion() === 'resumen'" class="space-y-4">
         <app-gamificacion [perfil]="p" modo="resumen" [editable]="esMio()" />
-
-        <!-- Indicadores de desempeño tipo Google Maps / Shopee -->
-        <div class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-900">Indicadores de confianza y trabajo</h2>
-            <span class="text-[11px] text-slate-500">Escala 0–100%</span>
-          </div>
-          <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <div *ngFor="let ind of indicadores()" class="flex flex-col items-center rounded-xl border border-stone-100 bg-stone-50/70 p-2.5 text-center">
-              <div class="relative flex h-14 w-14 items-center justify-center rounded-full"
-                   [style.background]="'conic-gradient(#0f766e ' + (ind.pct * 3.6) + 'deg, #e7e5e4 0deg)'">
-                <div class="flex h-11 w-11 items-center justify-center rounded-full bg-white text-xs font-extrabold text-slate-900">
-                  {{ ind.pct }}%
-                </div>
-              </div>
-              <p class="mt-2 text-xs font-bold text-slate-800">{{ ind.etiqueta }}</p>
-              <p class="text-[10px] text-slate-500">
-                {{ ind.votos > 0 ? (ind.promedio + '/5 · ' + ind.votos + ' votos') : 'Sin votos aún' }}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div *ngFor="let t of trayectoria()" [ngClass]="ui.card" class="p-3">
-            <dt class="text-[11px] text-slate-500">{{ t.etq }}</dt>
-            <dd class="mt-0.5 text-sm font-bold">{{ t.val }}</dd>
-          </div>
-        </dl>
-
-        <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div *ngFor="let f of ficha()" [ngClass]="ui.card" class="p-3">
-            <dt class="text-[11px] text-slate-500">{{ f.etq }}</dt>
-            <dd class="mt-0.5 text-sm font-bold">{{ f.val }}</dd>
-          </div>
-        </dl>
-
-        <div *ngIf="p.maquinas_maneja?.length" [ngClass]="ui.card" class="p-4">
-          <h2 class="mb-2 text-sm font-bold">{{ p.rol === 'oficina' ? 'Maquinaria del taller' : 'Máquinas que maneja' }}</h2>
-          <div class="flex flex-wrap gap-1.5">
-            <span *ngFor="let m of p.maquinas_maneja" [ngClass]="ui.chip"><app-icon nombre="cog" clase="w-3 h-3" /> {{ m }}</span>
-          </div>
-        </div>
-
-        <p *ngIf="!esMio() && !telefono() && p.visibilidad_whatsapp === 'conectados' && !relacionCercanaValida()"
-           class="flex items-center gap-2 rounded-lg bg-stone-100 p-3 text-xs text-slate-600">
-          <app-icon nombre="lock" clase="w-4 h-4 shrink-0" /> El contacto directo se habilita al ser amigos, equipo o casal.
-        </p>
       </section>
 
       <!-- ===================================================== INSIGNIAS -->
-      <section *ngIf="seccion() === 'insignias'"><app-gamificacion [perfil]="p" modo="insignias" /></section>
+      <section *ngIf="seccion() === 'insignias'">
+        <app-gamificacion [perfil]="p" [modo]="esMio() ? 'insignias' : 'insignias-publicas'" />
+      </section>
 
       <!-- ====================================================== ANUNCIOS -->
       <section *ngIf="seccion() === 'anuncios'" class="space-y-2">
@@ -535,6 +505,65 @@
         </div>
       </section>
 
+      <!-- Datos públicos de confianza y capacidad: siempre al final del perfil -->
+      <section class="space-y-3">
+        <div class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold text-slate-900">Indicadores de confianza y trabajo</h2>
+            <span class="text-[11px] text-slate-500">Escala 0–100%</span>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div *ngFor="let ind of indicadores()" class="flex flex-col items-center rounded-xl border border-stone-100 bg-stone-50/70 p-2.5 text-center">
+              <div class="relative flex h-14 w-14 items-center justify-center rounded-full"
+                   [style.background]="'conic-gradient(#0f766e ' + (ind.pct * 3.6) + 'deg, #e7e5e4 0deg)'">
+                <div class="flex h-11 w-11 items-center justify-center rounded-full bg-white text-xs font-extrabold text-slate-900">
+                  {{ ind.pct }}%
+                </div>
+              </div>
+              <p class="mt-2 text-xs font-bold text-slate-800">{{ ind.etiqueta }}</p>
+              <p class="text-[10px] text-slate-500">
+                {{ ind.votos > 0 ? (ind.promedio + '/5 · ' + ind.votos + ' votos') : 'Sin votos aún' }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div *ngFor="let t of trayectoria()" [ngClass]="ui.card" class="p-3">
+            <dt class="text-[11px] text-slate-500">{{ t.etq }}</dt>
+            <dd class="mt-0.5 text-sm font-bold">{{ t.val }}</dd>
+          </div>
+        </dl>
+
+        <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div *ngFor="let f of ficha()" [ngClass]="ui.card" class="p-3">
+            <dt class="text-[11px] text-slate-500">{{ f.etq }}</dt>
+            <dd class="mt-0.5 text-sm font-bold">{{ f.val }}</dd>
+          </div>
+        </dl>
+
+        <div *ngIf="p.maquinas_maneja?.length" [ngClass]="ui.card" class="p-4">
+          <h2 class="mb-2 text-sm font-bold">{{ p.rol === 'oficina' ? 'Maquinaria del taller' : 'Máquinas que maneja' }}</h2>
+          <div class="flex flex-wrap gap-1.5">
+            <span *ngFor="let m of p.maquinas_maneja" [ngClass]="ui.chip"><app-icon nombre="cog" clase="w-3 h-3" /> {{ m }}</span>
+          </div>
+        </div>
+      </section>
+
     </ng-container>
+
+    <app-lista-personas
+      *ngIf="listaTipo() && (esMio() || puedeVerRedSocial())"
+      [perfilId]="perfilId"
+      [tipo]="listaTipo()"
+      (cerrar)="cerrarLista()" />
+
+    <app-modal-confirmacion
+      [isOpen]="confirmacion() !== null"
+      [titulo]="confirmacion()?.titulo || '¿Estás seguro?'"
+      [mensaje]="confirmacion()?.mensaje || 'Confirma esta acción.'"
+      [textoBotonConfirmar]="confirmacion()?.texto || 'Confirmar'"
+      (onConfirmar)="confirmarAccion()"
+      (onCancelar)="cancelarConfirmacion()" />
   </div>
 </div>
