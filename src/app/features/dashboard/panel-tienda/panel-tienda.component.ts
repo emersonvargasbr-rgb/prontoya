@@ -31,7 +31,7 @@ export interface SuscripcionActiva {
   estado: string | null;
 }
 
-const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verificado, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco';
+const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verificado, promedio_estrellas, es_aspirante, especialidad_principal, avatar_svg_id, avatar_icono, avatar_color, avatar_marco';
 
 @Component({
   selector: 'app-panel-tienda',
@@ -244,7 +244,7 @@ export class PanelTiendaComponent implements OnInit {
     const id = this.usuarioId;
     try {
       const [perf, subActiva, pubs, lotes, hist, emp, asig, stats, nConexiones, nAmigos] = await Promise.all([
-        this.db.from('perfiles').select('*').eq('id', id).single(),
+        this.db.from('perfiles_publicos').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db.from('publicaciones').select('*').eq('creador_id', id).order('created_at', { ascending: false }),
         this.db

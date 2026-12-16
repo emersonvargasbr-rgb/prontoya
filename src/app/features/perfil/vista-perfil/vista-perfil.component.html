@@ -1,563 +1,611 @@
-<div class="min-h-screen bg-stone-50 px-0.5 py-4 text-slate-900">
+<div class="min-h-[calc(100dvh-var(--header-h,4rem))] overflow-x-hidden bg-[#F6F7F3] pb-24 text-[#14171A]">
   <app-toast [aviso]="aviso()" />
 
-  <div class="mx-auto max-w-2xl space-y-4">
+  <div class="mx-auto w-full min-w-0 max-w-md space-y-3 px-2 pt-2 sm:max-w-2xl sm:px-4 sm:pt-4">
 
-    <button type="button" (click)="irAtras()" [ngClass]="ui.btnSecundario" class="!px-3 !py-1.5 !text-xs">
-      <app-icon nombre="arrow-left" clase="w-3.5 h-3.5" /> Volver
-    </button>
+    @if (cargando()) {
+      <!-- Esqueleto con la misma forma que el perfil: no hay saltos al cargar -->
+      <div class="overflow-hidden rounded-[28px] bg-white ring-1 ring-slate-200" aria-busy="true" aria-label="Cargando perfil">
+        <div class="h-28 animate-pulse bg-slate-200/70"></div>
+        <div class="-mt-12 flex flex-col items-center gap-2 px-4 pb-5">
+          <div class="h-24 w-24 animate-pulse rounded-full border-4 border-white bg-slate-200"></div>
+          <div class="h-5 w-40 animate-pulse rounded-full bg-slate-200"></div>
+          <div class="h-3.5 w-28 animate-pulse rounded-full bg-slate-100"></div>
+          <div class="mt-2 grid w-full grid-cols-4 gap-1.5">
+            @for (n of [1,2,3,4]; track n) { <div class="h-14 animate-pulse rounded-2xl bg-slate-100"></div> }
+          </div>
+          <div class="mt-1 h-11 w-full animate-pulse rounded-full bg-slate-100"></div>
+        </div>
+      </div>
+    } @else if (noEncontrado()) {
+      <button type="button" (click)="irAtras()" aria-label="Volver"
+              class="flex h-10 w-10 items-center justify-center rounded-full bg-white ring-1 ring-slate-200 active:bg-slate-100">
+        <app-icon nombre="arrow-left" clase="h-5 w-5" />
+      </button>
+      <div class="rounded-[28px] bg-white px-4 py-10 text-center ring-1 ring-slate-200">
+        <app-icon nombre="user" clase="mx-auto h-9 w-9 text-slate-300" />
+        <p class="mt-3 text-sm font-extrabold">Perfil no encontrado</p>
+        <p class="mt-1 text-xs text-slate-500">Puede haber sido eliminado o desactivado.</p>
+        <a routerLink="/feed" class="mt-4 inline-flex rounded-full bg-[#14171A] px-5 py-2.5 text-sm font-bold text-white">Ir al feed</a>
+      </div>
+    } @else if (perfil(); as p) {
 
-    <div *ngIf="cargando()" class="space-y-3" aria-busy="true">
-      <div class="h-64 animate-pulse rounded-2xl bg-stone-200/70"></div>
-      <div class="h-28 animate-pulse rounded-2xl bg-stone-200/70"></div>
-    </div>
-
-    <div *ngIf="!cargando() && noEncontrado()" [ngClass]="ui.vacio">
-      <app-icon nombre="user" clase="mx-auto h-8 w-8 text-stone-400" />
-      <p class="mt-3 text-sm font-semibold">Perfil no encontrado</p>
-      <a routerLink="/feed" [ngClass]="ui.btnOscuro" class="mt-4">Ir al feed</a>
-    </div>
-
-    <ng-container *ngIf="!cargando() && perfil() as p">
-
-      <!-- ===================================================== CABECERA MODERNA -->
-      <section class="overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-xs">
-        <div class="h-32 relative" [ngStyle]="estiloPortada(p.color_portada, p.patron_portada)">
-          <span class="absolute right-3 top-3 rounded-full bg-slate-900/70 px-3 py-1 text-[11px] font-semibold text-white backdrop-blur-xs">
-            {{ p.plan ? nombreDePlan(p.plan) : 'Plan Gratis' }}
+      <!-- ============================================================ HERO -->
+      <section class="overflow-hidden rounded-[28px] bg-white ring-1 ring-slate-200">
+        <div class="relative h-28 sm:h-32" [ngStyle]="portada()">
+          <button type="button" (click)="irAtras()" aria-label="Volver"
+                  class="absolute left-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/35 text-white backdrop-blur active:bg-black/50">
+            <app-icon nombre="arrow-left" clase="h-5 w-5" />
+          </button>
+          <span class="absolute right-3 top-3 rounded-full bg-black/35 px-3 py-1 text-[11px] font-bold text-white backdrop-blur">
+            {{ p.plan ? nombreDePlan(p.plan) : 'Plan gratis' }}
           </span>
         </div>
 
-        <div class="px-5 pb-5">
-          <div class="-mt-12 flex flex-wrap items-end justify-between gap-3">
+        <div class="-mt-12 flex flex-col items-center px-4 pb-4 text-center max-sm:pb-3">
+          <!-- Avatar centrado, con insignia de edición si es tu perfil -->
+          <div class="relative">
             <div class="rounded-full bg-white p-1 shadow-sm">
               <app-avatar [nombre]="p.nombre_completo" tamano="xl" [verificado]="!!p.verificado"
-                          [icono]="p.avatar_icono" [svgId]="p.avatar_svg_id" [color]="p.avatar_color" [marco]="p.avatar_marco" [anillo]="g()?.claseAnillo ?? ''" />
+                          [anillo]="g()?.claseAnillo ?? ''" />
             </div>
-            <div class="flex flex-wrap gap-2 pb-1">
-              <a *ngIf="esMio()" routerLink="/editar-perfil" [ngClass]="ui.btnSecundario" class="!px-3 !py-1.5 !text-xs">
-                <app-icon nombre="pencil" clase="w-3.5 h-3.5" /> Editar perfil
+            @if (esMio()) {
+              <a routerLink="/editar-perfil" aria-label="Editar perfil"
+                 class="absolute -bottom-0.5 -right-0.5 flex h-9 w-9 items-center justify-center rounded-full bg-white text-emerald-800 shadow ring-1 ring-slate-200 active:bg-slate-100">
+                <app-icon nombre="pencil" clase="h-4 w-4" />
               </a>
-              <button *ngIf="esMio()" type="button" (click)="irAMiPanel()" [ngClass]="ui.btnOscuro" class="!px-3 !py-1.5 !text-xs">
-                Mi panel
-              </button>
-            </div>
+            }
           </div>
 
-          <div class="mt-3 flex flex-wrap items-center gap-2">
-            <h1 class="text-xl font-bold leading-tight tracking-tight">{{ p.nombre_completo }}</h1>
-            <app-gamificacion [perfil]="p" modo="chip" />
-          </div>
-          <p *ngIf="p.lema" class="mt-1 text-sm italic text-slate-600">{{ p.lema }}</p>
+          <h1 class="mt-2.5 flex max-w-full items-center justify-center gap-1.5 text-2xl font-extrabold leading-tight tracking-tight">
+            <span class="truncate">{{ p.nombre_completo }}</span>
+            @if (p.verificado) { <app-icon nombre="verified" clase="h-5 w-5 shrink-0 text-emerald-700" /> }
+          </h1>
+          @if (p.rol === 'funcionario' && p.apodo) { <p class="text-sm font-semibold text-emerald-800">@{{ p.apodo }}</p> }
 
-          <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-            <span class="inline-flex items-center gap-1.5 font-medium text-slate-700">
-              <app-icon [nombre]="roles[p.rol]?.icono || 'user'" clase="w-3.5 h-3.5" /> {{ roles[p.rol]?.txt }}
+          <!-- Etiquetas -->
+          <div class="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+            <span class="inline-flex items-center gap-1 rounded-full bg-[#EEF9D3] px-3 py-1 text-xs font-bold">
+              <app-icon [nombre]="roles[p.rol]?.icono || 'user'" clase="h-3.5 w-3.5" /> {{ roles[p.rol]?.txt }}
             </span>
-            <span *ngIf="p.zona_ubicacion" class="inline-flex items-center gap-1.5">
-              <app-icon nombre="pin" clase="w-3.5 h-3.5" /> {{ p.zona_ubicacion }}
-            </span>
-            <span class="inline-flex items-center gap-0.5 font-semibold text-amber-700">
-              <app-icon nombre="star" [relleno]="true" clase="w-3.5 h-3.5" /> {{ p.promedio_estrellas || '0.0' }}
+            @if (insigniaDocumento(); as doc) {
+              <span class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white">
+                <app-icon nombre="check" clase="h-3.5 w-3.5" /> {{ doc }}
+              </span>
+            }
+            @if (p.rol === 'funcionario' && p.es_aspirante) {
+              <span class="rounded-full bg-yellow-100 px-3 py-1 text-xs font-bold text-yellow-900">Aspirante</span>
+            }
+            @defer (on idle) { <app-gamificacion [perfil]="p" modo="chip" /> }
+          </div>
+
+          <!-- Zona y calificación -->
+          <p class="mt-2 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-slate-500">
+            @if (p.zona_ubicacion) {
+              <span class="inline-flex items-center gap-1"><app-icon nombre="pin" clase="h-3.5 w-3.5" /> {{ p.zona_ubicacion }}</span>
+            }
+            <span class="inline-flex items-center gap-1 font-bold text-[#14171A]">
+              <app-icon nombre="star" [relleno]="true" clase="h-3.5 w-3.5 text-yellow-500" /> {{ p.promedio_estrellas || '0.0' }}
               <span class="font-normal text-slate-500">({{ p.total_evaluaciones || 0 }})</span>
             </span>
           </p>
 
-          <p *ngIf="p.bio_taller" class="mt-3 text-sm leading-relaxed text-slate-600">{{ p.bio_taller }}</p>
+          @if (p.lema) { <p class="mt-1.5 text-sm italic text-slate-600">{{ p.lema }}</p> }
+          @if (p.bio_taller) {
+            <p class="mt-1.5 max-w-prose text-sm leading-relaxed text-slate-600" [class.line-clamp-2]="!bioAbierta()">{{ p.bio_taller }}</p>
+            @if (p.bio_taller.length > 110) {
+              <button type="button" (click)="bioAbierta.set(!bioAbierta())" class="mt-0.5 text-xs font-bold text-emerald-800">
+                {{ bioAbierta() ? 'Ver menos' : 'Ver más' }}
+              </button>
+            }
+          }
 
-          <!-- ID clave tipo jugador para compartir y dividir cortes en R$ -->
-          <div *ngIf="esMio()" class="mt-4 rounded-xl border border-teal-200/80 bg-gradient-to-r from-teal-50/80 via-white to-amber-50/60 p-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p class="text-[11px] font-semibold uppercase tracking-wide text-teal-800">ID de USUARIO</p>
-                <p class="mt-0.5 font-mono text-base font-extrabold tracking-wider text-slate-900">{{ codigoJugador() }}</p>
+          <!-- Red social -->
+          <div class="mt-3 grid w-full grid-cols-3 divide-x divide-slate-200 rounded-2xl bg-[#F6F7F3] py-1.5">
+            <button type="button" (click)="abrirLista('seguidores')" [disabled]="!esMio() && !puedeVerRedSocial()"
+                    class="px-1 py-1 text-center transition active:bg-slate-200/60 disabled:opacity-60">
+              <span class="block text-base font-extrabold leading-tight">{{ stats().seguidores }}</span>
+              <span class="block text-[11px] font-medium text-slate-500">Seguidores</span>
+            </button>
+            <button type="button" (click)="abrirLista('siguiendo')" [disabled]="!esMio() && !puedeVerRedSocial()"
+                    class="px-1 py-1 text-center transition active:bg-slate-200/60 disabled:opacity-60">
+              <span class="block text-base font-extrabold leading-tight">{{ stats().siguiendo }}</span>
+              <span class="block text-[11px] font-medium text-slate-500">Siguiendo</span>
+            </button>
+            <button type="button" (click)="abrirLista('conexiones')" [disabled]="!esMio() && !puedeVerConexionesPublicas()"
+                    class="px-1 py-1 text-center transition active:bg-slate-200/60 disabled:opacity-60">
+              <span class="block text-base font-extrabold leading-tight">{{ puedeVerConexionesPublicas() ? (p.conexiones_count || 0) : '—' }}</span>
+              <span class="block text-[11px] font-medium text-slate-500">Conexiones</span>
+            </button>
+          </div>
+
+          <!-- Trayectoria en una fila -->
+          <dl class="mt-2 grid w-full grid-cols-4 gap-1.5">
+            @for (t of trayectoria(); track t.etq) {
+              <div class="rounded-2xl bg-[#EEF9D3]/70 px-1 py-2">
+                <dd class="truncate text-sm font-extrabold leading-tight">{{ t.val }}</dd>
+                <dt class="truncate text-[10px] font-semibold text-emerald-900/70">{{ t.etq }}</dt>
               </div>
-              <div class="flex flex-wrap gap-1.5">
-                <button type="button" (click)="copiarCodigo()" [ngClass]="ui.btnSecundario" class="!px-3 !py-1.5 !text-xs">
-                  <app-icon nombre="check" *ngIf="copiadoCodigo()" clase="w-3.5 h-3.5 text-teal-700" />
-                  {{ copiadoCodigo() ? 'Copiado' : 'Copiar ID' }}
+            }
+          </dl>
+
+          <!-- ======================= ACCIONES ======================= -->
+          <div class="mt-3 w-full space-y-2">
+            @if (esMio()) {
+              <div class="grid grid-cols-2 gap-2">
+                <a routerLink="/editar-perfil" class="flex h-11 items-center justify-center gap-1.5 rounded-full bg-slate-100 text-sm font-bold active:bg-slate-200">
+                  <app-icon nombre="pencil" clase="h-4 w-4" /> Editar perfil
+                </a>
+                <button type="button" (click)="irAMiPanel()" class="flex h-11 items-center justify-center rounded-full bg-[#14171A] text-sm font-extrabold text-white active:opacity-90">
+                  Mi panel
                 </button>
-                <button type="button" (click)="copiarInvitacion()" [ngClass]="ui.btnPrimario" class="!px-3 !py-1.5 !text-xs">
+              </div>
+            } @else if (!yoId) {
+              <a routerLink="/login" class="flex h-11 w-full items-center justify-center rounded-full bg-emerald-700 text-sm font-extrabold text-white active:bg-emerald-800">
+                Inicia sesión para conectar
+              </a>
+            } @else if (!contextoListo()) {
+              <div class="flex gap-2" aria-hidden="true">
+                <div class="h-11 flex-1 animate-pulse rounded-full bg-slate-100"></div>
+                <div class="h-11 w-24 animate-pulse rounded-full bg-slate-100"></div>
+                <div class="h-11 w-11 animate-pulse rounded-full bg-slate-100"></div>
+              </div>
+            } @else {
+              <!-- Solicitudes pendientes: aviso arriba, como una notificación -->
+              @if (amistad().estado === 'recibida') {
+                <div class="flex items-center justify-between gap-2 rounded-2xl bg-[#EEF9D3] px-3 py-2.5 text-left">
+                  <p class="min-w-0 truncate text-xs font-bold">Quiere ser tu amigo</p>
+                  <div class="flex shrink-0 gap-1.5">
+                    <button type="button" (click)="responderAmistad(true)" [disabled]="procesando()" class="rounded-full bg-[#14171A] px-3.5 py-1.5 text-xs font-extrabold text-white disabled:opacity-50">Aceptar</button>
+                    <button type="button" (click)="responderAmistad(false)" [disabled]="procesando()" class="rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 disabled:opacity-50">Rechazar</button>
+                  </div>
+                </div>
+              }
+              @if (vinculo().estado === 'recibido') {
+                <div class="flex items-center justify-between gap-2 rounded-2xl bg-[#EEF9D3] px-3 py-2.5 text-left">
+                  <p class="min-w-0 truncate text-xs font-bold">Quiere trabajar contigo</p>
+                  <div class="flex shrink-0 gap-1.5">
+                    <button type="button" (click)="responder(true)" class="rounded-full bg-[#14171A] px-3.5 py-1.5 text-xs font-extrabold text-white">Aceptar</button>
+                    <button type="button" (click)="responder(false)" class="rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700">Rechazar</button>
+                  </div>
+                </div>
+              }
+
+              <div class="flex items-center gap-2">
+                @switch (vinculo().estado) {
+                  @case ('ninguno') {
+                    <button type="button" (click)="conectar()" [disabled]="procesando()"
+                            class="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#14171A] text-sm font-extrabold text-white transition active:scale-[0.98] disabled:opacity-50">
+                      <app-icon nombre="briefcase" clase="h-4 w-4" /> Trabajar
+                    </button>
+                  }
+                  @case ('enviado') {
+                    <button type="button" (click)="quitarVinculo()"
+                            class="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-slate-100 text-sm font-bold active:bg-slate-200">
+                      <app-icon nombre="clock" clase="h-4 w-4" /> <span class="truncate">Enviado, cancelar</span>
+                    </button>
+                  }
+                  @case ('conectado') {
+                    <button type="button" (click)="quitarVinculo()"
+                            class="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-700 text-sm font-extrabold text-white active:bg-emerald-800">
+                      <app-icon nombre="check" clase="h-4 w-4" /> En red laboral
+                    </button>
+                  }
+                  @default {
+                    <span class="flex h-11 min-w-0 flex-1 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-500">Solicitud recibida</span>
+                  }
+                }
+
+                <button type="button" (click)="alternarSeguir()" [disabled]="procesando()"
+                        class="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] disabled:opacity-50"
+                        [ngClass]="siguiendo() ? 'bg-slate-100 text-[#14171A]' : 'bg-[#EEF9D3] text-[#14171A]'">
+                  <app-icon [nombre]="siguiendo() ? 'check' : 'plus'" clase="h-4 w-4" /> {{ siguiendo() ? 'Siguiendo' : 'Seguir' }}
+                </button>
+
+                @if (puedeVerContactoSeguro() && telefono()) {
+                  <button type="button" (click)="whatsapp()" aria-label="Abrir WhatsApp"
+                          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-white active:bg-emerald-800">
+                    <app-icon nombre="chat" clase="h-5 w-5" />
+                  </button>
+                }
+
+                <button type="button" (click)="menuAcciones.set(true)" aria-label="Más acciones" aria-haspopup="dialog"
+                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xl font-extrabold leading-none active:bg-slate-200">
+                  <span aria-hidden="true">⋯</span>
+                </button>
+              </div>
+            }
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ PESTAÑAS (pegadas arriba al desplazar) -->
+      <div class="sticky top-[var(--app-header-h,0px)] z-20 -mx-2 bg-[#F6F7F3]/90 px-2 py-1 backdrop-blur sm:-mx-4 sm:px-4">
+        <app-tabs [items]="tabs()" [activo]="seccion()" (cambio)="cambiarSeccion($any($event))" />
+      </div>
+
+      @switch (seccion()) {
+
+        <!-- ------------------------------------------------ RESUMEN (solo tu perfil) -->
+        @case ('resumen') {
+          <section class="space-y-3">
+            <div class="rounded-[28px] bg-emerald-700 p-4 text-white shadow-sm max-sm:p-3">
+              <p class="text-xs font-bold text-white/80">Tu ID de usuario</p>
+              <p class="mt-1 font-mono text-2xl font-extrabold tracking-wider">{{ codigoJugador() }}</p>
+              <p class="mt-1 text-xs text-white/75">Compártelo para que te sumen a la división de un corte.</p>
+              <div class="mt-3 grid grid-cols-2 gap-2">
+                <button type="button" (click)="copiarCodigo()" class="flex h-10 items-center justify-center gap-1.5 rounded-full bg-white/15 text-xs font-bold active:bg-white/25">
+                  @if (copiadoCodigo()) { <app-icon nombre="check" clase="h-3.5 w-3.5" /> } {{ copiadoCodigo() ? 'Copiado' : 'Copiar ID' }}
+                </button>
+                <button type="button" (click)="copiarInvitacion()" class="flex h-10 items-center justify-center rounded-full bg-[#14171A] text-xs font-extrabold active:opacity-90">
                   {{ copiadoInvitacion() ? 'Invitación copiada' : 'Copiar invitación' }}
                 </button>
               </div>
             </div>
-          </div>
+            @defer (on viewport; prefetch on idle) {
+              <app-gamificacion [perfil]="p" modo="resumen" [editable]="esMio()" />
+            } @placeholder {
+              <div class="h-40 animate-pulse rounded-[28px] bg-slate-200/60"></div>
+            }
+          </section>
+        }
 
-          <!-- Insignias a la vista -->
-          <ul *ngIf="destacadas().length" class="mt-4 flex flex-wrap gap-2" aria-label="Insignias destacadas">
-            <li *ngFor="let l of destacadas()" class="inline-flex items-center gap-1.5 rounded-lg bg-teal-50 px-2.5 py-1.5 text-xs font-semibold text-teal-900" [attr.title]="l.descripcion">
-              <app-icon [nombre]="l.icono" clase="w-4 h-4 text-teal-700" /> {{ l.nombre }}
-            </li>
-          </ul>
-
-          <dl class="mt-4 grid grid-cols-3 divide-x divide-stone-200 rounded-xl border border-stone-200 bg-stone-50/60 text-center">
-            <div>
-              <button type="button"
-                      (click)="abrirLista('seguidores')"
-                      [disabled]="!esMio() && !puedeVerRedSocial()"
-                      class="w-full px-1 py-2.5 transition active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60">
-                <dt class="text-[11px] text-slate-500">Seguidores</dt><dd class="text-sm font-bold">{{ stats().seguidores }}</dd>
-              </button>
-            </div>
-            <div>
-              <button type="button"
-                      (click)="abrirLista('siguiendo')"
-                      [disabled]="!esMio() && !puedeVerRedSocial()"
-                      class="w-full px-1 py-2.5 transition active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-60">
-                <dt class="text-[11px] text-slate-500">Siguiendo</dt><dd class="text-sm font-bold">{{ stats().siguiendo }}</dd>
-              </button>
-            </div>
-            <div>
-              <button type="button" (click)="abrirLista('conexiones')" [disabled]="!esMio() && !puedeVerConexionesPublicas()" class="w-full px-1 py-2.5 transition active:bg-stone-100 disabled:cursor-not-allowed">
-                <dt class="text-[11px] text-slate-500">Conexiones</dt>
-                <dd class="text-sm font-bold">{{ puedeVerConexionesPublicas() ? conexiones().length : '—' }}</dd>
-              </button>
-            </div>
-          </dl>
-
-         <!-- Acciones sociales centradas (2 filas limpias en móvil, sin scroll horizontal) -->
-          <div *ngIf="!esMio()" class="mt-3 flex flex-col items-center gap-1.5">
-            <!-- Fila 1: Amistad (primero) + Seguir -->
-            <div class="flex flex-wrap items-center justify-center gap-1.5">
-              <ng-container [ngSwitch]="amistad().estado">
-                <button *ngSwitchCase="'ninguno'"
-                        type="button"
-                        (click)="solicitarAmistad()"
-                        [disabled]="procesando()"
-                        [ngClass]="ui.btnSecundario"
-                        class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0 !border-teal-300 !bg-teal-50/70 !text-teal-900 hover:!bg-teal-100/80">
-                  <app-icon nombre="user-plus" clase="w-3.5 h-3.5 text-teal-700" />
-                  Agregar amigo
-                </button>
-
-                <button *ngSwitchCase="'enviada'"
-                        type="button"
-                        (click)="quitarAmistad()"
-                        [disabled]="procesando()"
-                        [ngClass]="ui.btnSecundario"
-                        class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                  <app-icon nombre="clock" clase="w-3.5 h-3.5" />
-                  Amigo pendiente · cancelar
-                </button>
-
-                <ng-container *ngSwitchCase="'recibida'">
-                  <button type="button"
-                          (click)="responderAmistad(true)"
-                          [disabled]="procesando()"
-                          [ngClass]="ui.btnPrimario"
-                          class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                    <app-icon nombre="check" clase="w-3.5 h-3.5" />
-                    Aceptar amigo
-                  </button>
-                  <button type="button"
-                          (click)="responderAmistad(false)"
-                          [disabled]="procesando()"
-                          [ngClass]="ui.btnPeligro"
-                          class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                    <app-icon nombre="x" clase="w-3.5 h-3.5" />
-                    Rechazar
-                  </button>
-                </ng-container>
-
-                <button *ngSwitchCase="'amigos'"
-                        type="button"
-                        (click)="quitarAmistad()"
-                        [disabled]="procesando()"
-                        [ngClass]="ui.btnSecundario"
-                        class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0 !border-teal-300 !bg-teal-50 !text-teal-900">
-                  <app-icon nombre="check" clase="w-3.5 h-3.5 text-teal-700" />
-                  Amigos
-                </button>
-              </ng-container>
-
-              <button type="button"
-                      (click)="alternarSeguir()"
-                      [disabled]="procesando()"
-                      [ngClass]="siguiendo() ? ui.btnSecundario : ui.btnOscuro"
-                      class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                <app-icon [nombre]="siguiendo() ? 'user-minus' : 'plus'" clase="w-3.5 h-3.5" />
-                {{ siguiendo() ? 'Siguiendo' : 'Seguir' }}
-              </button>
+        <!-- ------------------------------------------------ PERFIL (indicadores + ficha): se pinta sin consultas extra -->
+        @case ('info') {
+          <section class="space-y-3">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between px-1">
+                <h2 class="text-sm font-extrabold">Confianza y trabajo</h2>
+                <span class="text-[11px] font-medium text-slate-500">0 a 100%</span>
+              </div>
+              <ul class="-mx-2 flex gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden" aria-label="Indicadores">
+                @for (ind of indicadores(); track ind.clave) {
+                  <li class="flex w-[5.75rem] shrink-0 flex-col items-center rounded-3xl bg-white px-2 py-3 text-center ring-1 ring-slate-200">
+                    <div class="flex h-14 w-14 items-center justify-center rounded-full"
+                         [style.background]="'conic-gradient(#047857 ' + (ind.pct * 3.6) + 'deg, #e7e5e4 0deg)'">
+                      <div class="flex h-11 w-11 items-center justify-center rounded-full bg-white text-xs font-extrabold">{{ ind.pct }}%</div>
+                    </div>
+                    <p class="mt-2 text-[11px] font-extrabold leading-tight">{{ ind.etiqueta }}</p>
+                    <p class="text-[10px] text-slate-500">{{ ind.votos > 0 ? (ind.promedio + '/5, ' + ind.votos + (ind.votos === 1 ? ' voto' : ' votos')) : 'Sin votos' }}</p>
+                  </li>
+                }
+              </ul>
             </div>
 
-            <!-- Fila 2: Trabajar (vínculo laboral) + acciones secundarias + Denunciar (solo ícono) -->
-            <div class="flex flex-wrap items-center justify-center gap-1.5">
-              <ng-container [ngSwitch]="vinculo().estado">
-                <button *ngSwitchCase="'ninguno'"
-                        type="button"
-                        (click)="conectar()"
-                        [disabled]="procesando()"
-                        [ngClass]="ui.btnPrimario"
-                        class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                  <app-icon nombre="briefcase" clase="w-3.5 h-3.5" />
-                  Trabajar
+            <div class="rounded-[28px] bg-white p-3.5 ring-1 ring-slate-200 max-sm:p-3">
+              <h2 class="px-0.5 text-sm font-extrabold">Datos del perfil</h2>
+              <dl class="mt-2 grid grid-cols-2 gap-1.5">
+                @for (f of fichaVisible(); track $index) {
+                  <div class="rounded-2xl bg-[#F6F7F3] px-3 py-2" [class.col-span-2]="f.val.length > 26">
+                    <dt class="text-[10px] font-semibold text-slate-500">{{ f.etq }}</dt>
+                    <dd class="mt-0.5 text-sm font-extrabold leading-snug">{{ f.val }}</dd>
+                  </div>
+                }
+              </dl>
+              @if (ficha().length > 4) {
+                <button type="button" (click)="fichaAbierta.set(!fichaAbierta())" [attr.aria-expanded]="fichaAbierta()"
+                        class="mt-2 flex w-full items-center justify-center gap-1 py-1.5 text-xs font-bold text-emerald-800">
+                  {{ fichaAbierta() ? 'Ver menos' : 'Ver los ' + (ficha().length - 4) + ' datos restantes' }}
+                  <app-icon nombre="chevron-down" [clase]="'h-3.5 w-3.5 transition-transform ' + (fichaAbierta() ? 'rotate-180' : '')" />
                 </button>
-
-                <button *ngSwitchCase="'enviado'"
-                        type="button"
-                        (click)="quitarVinculo()"
-                        [ngClass]="ui.btnSecundario"
-                        class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                  <app-icon nombre="clock" clase="w-3.5 h-3.5" />
-                        Enviado · cancelar
-                </button>
-
-                <ng-container *ngSwitchCase="'recibido'">
-                  <button type="button"
-                          (click)="responder(true)"
-                          [ngClass]="ui.btnPrimario"
-                          class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                    <app-icon nombre="check" clase="w-3.5 h-3.5" />
-                    Aceptar
-                  </button>
-                  <button type="button"
-                          (click)="responder(false)"
-                          [ngClass]="ui.btnPeligro"
-                          class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                    <app-icon nombre="x" clase="w-3.5 h-3.5" />
-                    Rechazar
-                  </button>
-                </ng-container>
-
-                <button *ngSwitchCase="'conectado'"
-                        type="button"
-                        (click)="quitarVinculo()"
-                        [ngClass]="ui.btnSecundario"
-                        class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                  <app-icon nombre="check" clase="w-3.5 h-3.5 text-teal-700" />
-                  En red laboral
-                </button>
-              </ng-container>
-
-              <button *ngIf="puedeVerContactoSeguro() && telefono()"
-                      type="button"
-                      (click)="whatsapp()"
-                      [ngClass]="ui.btnSecundario"
-                      class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                <app-icon nombre="chat" clase="w-3.5 h-3.5" />
-                WhatsApp
-              </button>
-
-              <a *ngIf="puedoEvaluar()"
-                 [routerLink]="['/evaluar', p.id]"
-                 [ngClass]="ui.btnSecundario"
-                 class="!px-2.5 !py-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0">
-                <app-icon nombre="star" clase="w-3.5 h-3.5" />
-                Calificar
-              </a>
-
-              <button type="button"
-                      (click)="abrirDenuncia()"
-                      title="Denunciar cuenta"
-                      aria-label="Denunciar cuenta"
-                      [ngClass]="ui.btnSecundario"
-                      class="!p-1.5 !text-xs !rounded-lg whitespace-nowrap shrink-0 !border-rose-200 !text-rose-600 hover:!bg-rose-50">
-                <app-icon nombre="alert" clase="w-3.5 h-3.5" />
-              </button>
+              }
             </div>
-          </div>
 
-          <!-- Modal de Denuncia de Cuenta (compacto para móvil) -->
-          <div *ngIf="mostrarModalDenuncia()"
-               class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[1px]"
-               role="dialog"
-               aria-modal="true"
-               aria-labelledby="tituloDenunciaPerfil">
-            <div class="w-full max-w-sm space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xl">
-              <div class="flex items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <h3 id="tituloDenunciaPerfil" class="text-sm font-bold text-slate-900">Denunciar cuenta</h3>
-                  <p class="truncate text-xs text-slate-500">{{ perfil()?.nombre_completo }}</p>
+            @if (p.maquinas_maneja?.length) {
+              <div class="rounded-[28px] bg-white p-3.5 ring-1 ring-slate-200 max-sm:p-3">
+                <h2 class="px-0.5 text-sm font-extrabold">{{ p.rol === 'oficina' ? 'Maquinaria del taller' : 'Máquinas que maneja' }}</h2>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                  @for (m of maquinasVisibles(); track m) {
+                    <span class="inline-flex items-center gap-1 rounded-full bg-[#EEF9D3] px-3 py-1.5 text-xs font-bold">
+                      <app-icon nombre="cog" clase="h-3 w-3" /> {{ nombreMaquina(m) }}
+                    </span>
+                  }
+                  @if (!maquinasAbiertas() && p.maquinas_maneja.length > 6) {
+                    <button type="button" (click)="maquinasAbiertas.set(true)" class="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600">+{{ p.maquinas_maneja.length - 6 }} más</button>
+                  }
                 </div>
-                <button type="button" (click)="cerrarDenuncia()" [ngClass]="ui.btnSecundario" class="!p-1.5 !rounded-lg shrink-0">
-                  <app-icon nombre="x" clase="w-4 h-4" />
-                </button>
               </div>
+            }
+          </section>
+        }
 
-              <div class="space-y-2.5">
-                <label class="block text-xs font-medium text-slate-700">
-                  Motivo
-                  <select [ngModel]="motivoDenuncia()"
-                          (ngModelChange)="motivoDenuncia.set($event)"
-                          class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-teal-600">
-                    <option *ngFor="let m of motivosDenuncia" [value]="m">{{ m }}</option>
-                  </select>
-                </label>
+        <!-- ------------------------------------------------ INSIGNIAS -->
+        @case ('insignias') {
+          <section class="space-y-3">
+            @if (destacadas().length) {
+              <ul class="flex flex-wrap gap-1.5" aria-label="Insignias destacadas">
+                @for (l of destacadas(); track l.id) {
+                  <li class="inline-flex items-center gap-1.5 rounded-full bg-[#EEF9D3] px-3 py-1.5 text-xs font-bold" [attr.title]="l.descripcion">
+                    <app-icon [nombre]="l.icono" clase="h-4 w-4 text-emerald-800" /> {{ l.nombre }}
+                  </li>
+                }
+              </ul>
+            }
+            @defer (on viewport; prefetch on idle) {
+              <app-gamificacion [perfil]="p" [modo]="esMio() ? 'insignias' : 'insignias-publicas'" />
+            } @placeholder {
+              <div class="h-48 animate-pulse rounded-[28px] bg-slate-200/60"></div>
+            }
+          </section>
+        }
 
-                <label class="block text-xs font-medium text-slate-700">
-                  Detalle (opcional)
-                  <textarea rows="2"
-                            [ngModel]="detalleDenuncia()"
-                            (ngModelChange)="detalleDenuncia.set($event)"
-                            placeholder="Breve contexto..."
-                            class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs outline-none focus:border-teal-600"></textarea>
-                </label>
+        <!-- ------------------------------------------------ ANUNCIOS (carga al abrir) -->
+        @case ('anuncios') {
+          <section class="space-y-2">
+            @if (cargandoAnuncios() && !anunciosCargados()) {
+              @for (n of esqueleto; track n) { <div class="h-16 animate-pulse rounded-3xl bg-slate-200/60"></div> }
+            } @else if (anuncios().length === 0) {
+              <div class="rounded-[28px] bg-white px-4 py-9 text-center ring-1 ring-slate-200">
+                <app-icon nombre="megaphone" clase="mx-auto h-8 w-8 text-slate-300" />
+                <p class="mt-3 text-sm font-extrabold">Sin anuncios activos</p>
               </div>
-
-              <div class="flex gap-2 pt-0.5">
-                <button type="button"
-                        (click)="cerrarDenuncia()"
-                        [ngClass]="ui.btnSecundario"
-                        class="flex-1 !py-2 !text-xs !rounded-xl">
-                  Cancelar
-                </button>
-                <button type="button"
-                        (click)="enviarDenuncia()"
-                        [disabled]="enviandoDenuncia()"
-                        [ngClass]="ui.btnPeligro"
-                        class="flex-1 !py-2 !text-xs !rounded-xl">
-                  {{ enviandoDenuncia() ? 'Enviando...' : 'Enviar' }}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <app-tabs [items]="tabs()" [activo]="seccion()" (cambio)="seccion.set($any($event))" />
-
-      <!-- ====================================================== RESUMEN -->
-      <section *ngIf="esMio() && seccion() === 'resumen'" class="space-y-4">
-        <app-gamificacion [perfil]="p" modo="resumen" [editable]="esMio()" />
-      </section>
-
-      <!-- ===================================================== INSIGNIAS -->
-      <section *ngIf="seccion() === 'insignias'">
-        <app-gamificacion [perfil]="p" [modo]="esMio() ? 'insignias' : 'insignias-publicas'" />
-      </section>
-
-      <!-- ====================================================== ANUNCIOS -->
-      <section *ngIf="seccion() === 'anuncios'" class="space-y-2">
-        <div *ngIf="anuncios().length === 0" [ngClass]="ui.vacio">
-          <app-icon nombre="megaphone" clase="mx-auto h-8 w-8 text-stone-400" />
-          <p class="mt-3 text-sm font-semibold">Sin anuncios activos</p>
-        </div>
-        <a *ngFor="let a of anuncios()" [routerLink]="['/trabajo', a.id]" [ngClass]="ui.card" class="flex items-center gap-3 p-4 transition hover:border-stone-300">
-          <div class="min-w-0 flex-1">
-            <p class="truncate text-sm font-bold">{{ a.titulo }}</p>
-            <p class="mt-0.5 text-xs text-slate-500">{{ a.zona_ubicacion }}<span *ngIf="a.cantidad_piezas > 0"> · {{ a.cantidad_piezas | number }} pzas</span><span *ngIf="a.pago_por_pieza > 0"> · {{ moneda(a.pago_por_pieza) }}</span></p>
-          </div>
-          <span *ngIf="tipos[a.tipo_publicacion] as tp" class="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-semibold" [ngClass]="tp.clase">
-            <app-icon [nombre]="tp.icono" clase="w-3.5 h-3.5" /> {{ tp.txt }}
-          </span>
-        </a>
-      </section>
-
-      <!-- ======================================================= RESEÑAS -->
-      <section *ngIf="seccion() === 'resenas'" class="space-y-3">
-        <div *ngIf="resenas().length === 0" [ngClass]="ui.vacio">
-          <app-icon nombre="star" clase="mx-auto h-8 w-8 text-stone-400" />
-          <p class="mt-3 text-sm font-semibold">Aún no tiene reseñas</p>
-          <p class="mt-1 text-sm text-slate-500">Aparecen cuando alguien con quien trabajó la califica.</p>
-        </div>
-
-        <div *ngIf="resenas().length > 0" [ngClass]="ui.card" class="flex items-center gap-5 p-4">
-          <div class="text-center">
-            <p class="text-3xl font-bold">{{ p.promedio_estrellas || '0.0' }}</p>
-            <p class="text-xs text-slate-500">{{ p.total_evaluaciones }} reseñas</p>
-          </div>
-          <ul class="flex-1 space-y-1" aria-label="Distribución de estrellas">
-            <li *ngFor="let d of distribucion()" class="flex items-center gap-2 text-xs">
-              <span class="w-3 text-right text-slate-500">{{ d.n }}</span>
-              <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200"><div class="h-full rounded-full bg-amber-500" [style.width.%]="d.pct"></div></div>
-              <span class="w-6 text-slate-400">{{ d.count }}</span>
-            </li>
-          </ul>
-        </div>
-
-        <article *ngFor="let r of resenas()" [ngClass]="ui.card" class="p-4">
-          <div class="flex items-center justify-between">
-            <a *ngIf="r.evaluador?.id" [routerLink]="['/perfil-usuario', r.evaluador.id]" class="text-sm font-bold hover:underline">{{ r.evaluador?.nombre_completo }}</a>
-            <p class="inline-flex items-center gap-0.5 text-sm font-bold text-amber-600"><app-icon nombre="star" [relleno]="true" clase="w-4 h-4" /> {{ r.estrellas }}</p>
-          </div>
-
-          <!-- Notas por criterio (puntualidad, higiene, etc.) -->
-          <div *ngIf="indicadoresDeResena(r.etiquetas).length" class="mt-2 flex flex-wrap gap-1.5">
-            <span *ngFor="let item of indicadoresDeResena(r.etiquetas)"
-                  class="inline-flex items-center gap-1 rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-900">
-              {{ item.label }}: <strong>{{ item.nota }}</strong>
-            </span>
-          </div>
-
-          <div *ngIf="etiquetasVisibles(r.etiquetas).length" class="mt-2 flex flex-wrap gap-1.5">
-            <span *ngFor="let e of etiquetasVisibles(r.etiquetas)" [ngClass]="ui.chip">{{ e }}</span>
-          </div>
-          <p *ngIf="r.comentario" class="mt-2 text-sm text-slate-600">{{ r.comentario }}</p>
-          <p class="mt-1 text-xs text-slate-400">{{ r.created_at | date:'dd/MM/yyyy' }}</p>
-        </article>
-      </section>
-
-      <!-- ===================================================== CONEXIONES -->
-      <section *ngIf="seccion() === 'red'" class="space-y-3">
-        <!-- Botón de solicitudes de amistad recibidas en tu propio perfil -->
-        <div *ngIf="esMio()" class="flex items-center justify-between rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-xs">
-          <div class="min-w-0">
-            <p class="text-xs font-bold text-slate-900">Solicitudes de amistad</p>
-            <p class="text-[11px] text-slate-500">
-              {{ solicitudesAmistad().length ? (solicitudesAmistad().length + ' pendiente(s) por responder') : 'Revisa o responde solicitudes recibidas' }}
-            </p>
-          </div>
-          <button type="button"
-                  (click)="abrirModalAmistades()"
-                  [ngClass]="ui.btnPrimario"
-                  class="!px-3 !py-1.5 !text-xs !rounded-xl shrink-0">
-            <app-icon nombre="users" clase="w-3.5 h-3.5" />
-            Solicitudes ({{ solicitudesAmistad().length }})
-          </button>
-        </div>
-
-        <!-- Visible públicamente sólo si es tu perfil o si son amigos -->
-        <ng-container *ngIf="puedeVerConexionesPublicas(); else conexionesPrivadas">
-          <div class="grid gap-2 sm:grid-cols-2">
-            <div *ngIf="conexiones().length === 0" [ngClass]="ui.vacio" class="sm:col-span-2">
-              <app-icon nombre="users" clase="mx-auto h-8 w-8 text-stone-400" />
-              <p class="mt-3 text-sm font-semibold">Todavía sin conexiones</p>
-            </div>
-            <a *ngFor="let c of conexiones(); trackBy: trackConexion"
-               [routerLink]="['/perfil-usuario', c.perfil?.id]"
-               [ngClass]="ui.card"
-               class="flex items-center gap-3 p-3 transition hover:border-stone-300">
-              <app-avatar [nombre]="c.perfil?.nombre_completo" [verificado]="!!c.perfil?.verificado"
-                          [icono]="c.perfil?.avatar_icono" [svgId]="c.perfil?.avatar_svg_id" [color]="c.perfil?.avatar_color" [marco]="c.perfil?.avatar_marco" />
-              <div class="min-w-0">
-                <p class="truncate text-sm font-bold">{{ c.perfil?.nombre_completo }}</p>
-                <p class="text-xs text-slate-500">{{ roles[c.perfil?.rol]?.txt }}</p>
-              </div>
-            </a>
-          </div>
-        </ng-container>
-
-        <ng-template #conexionesPrivadas>
-          <div [ngClass]="ui.vacio">
-            <app-icon nombre="lock" clase="mx-auto h-8 w-8 text-stone-400" />
-            <p class="mt-3 text-sm font-semibold">Conexiones visibles sólo para amigos</p>
-            <p class="mt-1 text-xs text-slate-500">Agrega a este perfil como amigo y acepta la amistad para ver su red de conexiones.</p>
-          </div>
-        </ng-template>
-
-        <!-- Modal de Solicitudes de Amistad Recibidas -->
-        <div *ngIf="mostrarModalAmistades()"
-             class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[1px]"
-             role="dialog"
-             aria-modal="true"
-             aria-labelledby="tituloModalAmistades">
-          <div class="w-full max-w-md space-y-3 rounded-2xl border border-stone-200 bg-white p-4 shadow-xl">
-            <div class="flex items-center justify-between gap-2">
-              <div>
-                <h3 id="tituloModalAmistades" class="text-sm font-bold text-slate-900">Solicitudes de amistad</h3>
-                <p class="text-xs text-slate-500">Al aceptar no se activa "Seguir" automáticamente</p>
-              </div>
-              <button type="button" (click)="cerrarModalAmistades()" [ngClass]="ui.btnSecundario" class="!p-1.5 !rounded-lg shrink-0">
-                <app-icon nombre="x" clase="w-4 h-4" />
-              </button>
-            </div>
-
-            <div *ngIf="cargandoAmistades()" class="py-6 text-center text-xs text-slate-500">
-              Cargando solicitudes...
-            </div>
-
-            <div *ngIf="!cargandoAmistades() && solicitudesAmistad().length === 0" class="py-6 text-center">
-              <app-icon nombre="users" clase="mx-auto h-7 w-7 text-stone-400" />
-              <p class="mt-2 text-xs font-semibold text-slate-700">No tienes solicitudes de amistad pendientes</p>
-            </div>
-
-            <div *ngIf="!cargandoAmistades() && solicitudesAmistad().length > 0" class="max-h-72 space-y-2 overflow-y-auto pr-0.5">
-              <div *ngFor="let sol of solicitudesAmistad()"
-                   class="flex items-center justify-between gap-2 rounded-xl border border-stone-200/90 bg-stone-50/70 p-2.5">
-                <a [routerLink]="['/perfil-usuario', sol.solicitante?.id]"
-                   (click)="cerrarModalAmistades()"
-                   class="flex min-w-0 flex-1 items-center gap-2.5">
-                  <app-avatar [nombre]="sol.solicitante?.nombre_completo"
-                              [verificado]="!!sol.solicitante?.verificado"
-                              [icono]="sol.solicitante?.avatar_icono"
-                              [svgId]="sol.solicitante?.avatar_svg_id"
-                              [color]="sol.solicitante?.avatar_color"
-                              [marco]="sol.solicitante?.avatar_marco" />
-                  <div class="min-w-0">
-                    <p class="truncate text-xs font-bold text-slate-900">{{ sol.solicitante?.nombre_completo }}</p>
-                    <p class="truncate text-[11px] text-slate-500">
-                      {{ roles[sol.solicitante?.rol]?.txt }}
-                      <span *ngIf="sol.solicitante?.zona_ubicacion"> · {{ sol.solicitante?.zona_ubicacion }}</span>
+            } @else {
+              @for (a of anuncios(); track a.id) {
+                <a [routerLink]="['/trabajo', a.id]" class="flex items-center gap-3 rounded-3xl bg-white p-3.5 ring-1 ring-slate-200 transition active:bg-slate-50">
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-sm font-extrabold">{{ a.titulo }}</p>
+                    <p class="mt-0.5 truncate text-[11px] text-slate-500">
+                      {{ a.zona_ubicacion }}@if (a.cantidad_piezas > 0) {, {{ a.cantidad_piezas | number }} pzs}@if (a.pago_por_pieza > 0) {, {{ moneda(a.pago_por_pieza) }}}
                     </p>
                   </div>
+                  @if (tipos[a.tipo_publicacion]; as tp) {
+                    <span class="inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-extrabold" [ngClass]="tp.clase">
+                      <app-icon [nombre]="tp.icono" clase="h-3 w-3" /> {{ tp.txt }}
+                    </span>
+                  }
                 </a>
+              }
+            }
+          </section>
+        }
 
-                <div class="flex shrink-0 items-center gap-1.5">
-                  <button type="button"
-                          (click)="responderAmistad(true, sol.id)"
-                          [disabled]="procesando()"
-                          [ngClass]="ui.btnPrimario"
-                          class="!px-2.5 !py-1.5 !text-[11px] !rounded-lg">
-                    Aceptar
-                  </button>
-                  <button type="button"
-                          (click)="responderAmistad(false, sol.id)"
-                          [disabled]="procesando()"
-                          [ngClass]="ui.btnPeligro"
-                          class="!px-2.5 !py-1.5 !text-[11px] !rounded-lg">
-                    Rechazar
-                  </button>
+        <!-- ------------------------------------------------ RESEÑAS (carga al abrir, por páginas) -->
+        @case ('resenas') {
+          <section class="space-y-3">
+            @if (cargandoResenas() && !resenasCargadas()) {
+              <div class="h-28 animate-pulse rounded-[28px] bg-slate-200/60"></div>
+              @for (n of esqueleto; track n) { <div class="h-20 animate-pulse rounded-3xl bg-slate-200/60"></div> }
+            } @else if ((p.total_evaluaciones || 0) === 0 && resenas().length === 0) {
+              <div class="rounded-[28px] bg-white px-4 py-9 text-center ring-1 ring-slate-200">
+                <app-icon nombre="star" clase="mx-auto h-8 w-8 text-slate-300" />
+                <p class="mt-3 text-sm font-extrabold">Aún no tiene reseñas</p>
+                <p class="mt-1 text-xs text-slate-500">Aparecen cuando alguien con quien trabajó la califica.</p>
+              </div>
+            } @else {
+              <div class="flex items-center gap-4 rounded-[28px] bg-white p-4 ring-1 ring-slate-200 max-sm:p-3">
+                <div class="text-center">
+                  <p class="text-4xl font-extrabold leading-none">{{ p.promedio_estrellas || '0.0' }}</p>
+                  <p class="mt-1 text-[11px] text-slate-500">{{ p.total_evaluaciones }} reseñas</p>
+                </div>
+                <ul class="min-w-0 flex-1 space-y-1" aria-label="Distribución de estrellas">
+                  @for (d of distribucion(); track d.n) {
+                    <li class="flex items-center gap-2 text-[11px]">
+                      <span class="w-3 text-right font-semibold text-slate-500">{{ d.n }}</span>
+                      <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-emerald-600" [style.width.%]="d.pct"></div></div>
+                      <span class="w-6 text-slate-400">{{ d.count }}</span>
+                    </li>
+                  }
+                </ul>
+              </div>
+
+              @for (r of resenas(); track r.id) {
+                <article class="rounded-3xl bg-white p-3.5 ring-1 ring-slate-200">
+                  <div class="flex items-center justify-between gap-2">
+                    @if (r.evaluador?.id) {
+                      <a [routerLink]="['/perfil-usuario', r.evaluador!.id]" class="min-w-0 truncate text-sm font-extrabold">{{ r.evaluador!.nombre_completo }}</a>
+                    } @else { <span class="text-sm font-extrabold">Anónimo</span> }
+                    <p class="inline-flex shrink-0 items-center gap-0.5 text-sm font-extrabold">
+                      <app-icon nombre="star" [relleno]="true" clase="h-4 w-4 text-yellow-500" /> {{ r.estrellas }}
+                    </p>
+                  </div>
+                  @if (r.criterios.length) {
+                    <div class="mt-2 flex flex-wrap gap-1.5">
+                      @for (c of r.criterios; track c.clave) {
+                        <span class="rounded-full bg-[#EEF9D3] px-2.5 py-0.5 text-[11px] font-bold">{{ c.label }} <strong>{{ c.n }}/5</strong></span>
+                      }
+                    </div>
+                  }
+                  @if (r.etiquetas.length) {
+                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                      @for (e of r.etiquetas; track e) { <span class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">{{ e }}</span> }
+                    </div>
+                  }
+                  @if (r.comentario) { <p class="mt-2 text-sm text-slate-600">{{ r.comentario }}</p> }
+                  <p class="mt-1.5 text-[11px] text-slate-400">{{ r.created_at | date:'dd/MM/yyyy' }}</p>
+                </article>
+              }
+
+              @if (hayMasResenas()) {
+                <button type="button" (click)="cargarResenas(true)" [disabled]="cargandoResenas()"
+                        class="h-11 w-full rounded-full bg-white text-sm font-bold ring-1 ring-slate-200 active:bg-slate-50 disabled:opacity-60">
+                  {{ cargandoResenas() ? 'Cargando...' : 'Ver más reseñas' }}
+                </button>
+              }
+            }
+          </section>
+        }
+
+        <!-- ------------------------------------------------ CONEXIONES (carga al abrir) -->
+        @case ('red') {
+          <section class="space-y-3">
+            @if (esMio()) {
+              <button type="button" (click)="abrirModalAmistades()"
+                      class="flex w-full items-center justify-between gap-3 rounded-3xl bg-white px-4 py-3 text-left ring-1 ring-slate-200 active:bg-slate-50">
+                <span class="flex min-w-0 items-center gap-3">
+                  <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#EEF9D3]"><app-icon nombre="user-plus" clase="h-5 w-5" /></span>
+                  <span class="min-w-0">
+                    <span class="block truncate text-sm font-extrabold">Solicitudes de amistad</span>
+                    <span class="block truncate text-[11px] text-slate-500">
+                      {{ solicitudesPendientes() ? solicitudesPendientes() + ' por responder' : 'Nada pendiente' }}
+                    </span>
+                  </span>
+                </span>
+                @if (solicitudesPendientes() > 0) {
+                  <span class="flex h-6 min-w-[1.5rem] items-center justify-center rounded-full bg-emerald-700 px-1.5 text-xs font-extrabold text-white">{{ solicitudesPendientes() }}</span>
+                }
+              </button>
+            }
+
+            @if (puedeVerConexionesPublicas()) {
+              @if (cargandoConexiones() && !conexionesCargadas()) {
+                <div class="grid grid-cols-4 gap-2">
+                  @for (n of [1,2,3,4,5,6,7,8]; track n) { <div class="h-24 animate-pulse rounded-3xl bg-slate-200/60"></div> }
+                </div>
+              } @else if (conexiones().length === 0) {
+                <div class="rounded-[28px] bg-white px-4 py-9 text-center ring-1 ring-slate-200">
+                  <app-icon nombre="users" clase="mx-auto h-8 w-8 text-slate-300" />
+                  <p class="mt-3 text-sm font-extrabold">Todavía sin conexiones</p>
+                </div>
+              } @else {
+                <ul class="grid grid-cols-4 gap-2 sm:grid-cols-5">
+                  @for (c of conexiones(); track c.perfil?.id ?? $index) {
+                    <li>
+                      <a [routerLink]="['/perfil-usuario', c.perfil?.id]" class="flex flex-col items-center gap-1.5 rounded-3xl bg-white px-1 py-3 text-center ring-1 ring-slate-200 active:bg-slate-50">
+                        <app-avatar [nombre]="c.perfil?.nombre_completo" [verificado]="!!c.perfil?.verificado"
+                                    [icono]="c.perfil?.avatar_icono" [svgId]="c.perfil?.avatar_svg_id" [color]="c.perfil?.avatar_color" [marco]="c.perfil?.avatar_marco" />
+                        <span class="w-full truncate px-1 text-[11px] font-extrabold">{{ c.perfil?.nombre_completo }}</span>
+                        <span class="w-full truncate px-1 text-[10px] text-slate-500">{{ roles[c.perfil?.rol]?.txt }}</span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              }
+            } @else {
+              <div class="rounded-[28px] bg-white px-4 py-9 text-center ring-1 ring-slate-200">
+                <app-icon nombre="lock" clase="mx-auto h-8 w-8 text-slate-300" />
+                <p class="mt-3 text-sm font-extrabold">Conexiones visibles solo para amigos</p>
+                <p class="mt-1 text-xs text-slate-500">Agrega a este perfil como amigo y espera que acepte para ver su red.</p>
+              </div>
+            }
+          </section>
+        }
+      }
+    }
+  </div>
+
+  <!-- ============================================================ HOJA: MÁS ACCIONES -->
+  @if (menuAcciones() && perfil(); as p) {
+    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Más acciones">
+      <button type="button" class="absolute inset-0 bg-slate-900/50" aria-label="Cerrar" (click)="menuAcciones.set(false)"></button>
+      <div class="relative w-full max-w-md rounded-t-3xl bg-white p-2 shadow-xl pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
+        <div class="mx-auto my-1.5 h-1 w-10 rounded-full bg-slate-300 sm:hidden"></div>
+        <p class="truncate px-3 pb-1 pt-2 text-xs font-bold text-slate-500">{{ p.nombre_completo }}</p>
+
+        @switch (amistad().estado) {
+          @case ('ninguno') {
+            <button type="button" (click)="solicitarAmistad()" [disabled]="procesando()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold active:bg-slate-100">
+              <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF9D3]"><app-icon nombre="user-plus" clase="h-4 w-4" /></span> Agregar como amigo
+            </button>
+          }
+          @case ('enviada') {
+            <button type="button" (click)="quitarAmistad()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold active:bg-slate-100">
+              <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100"><app-icon nombre="clock" clase="h-4 w-4" /></span> Solicitud enviada, cancelar
+            </button>
+          }
+          @case ('amigos') {
+            <button type="button" (click)="quitarAmistad()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold active:bg-slate-100">
+              <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-white"><app-icon nombre="check" clase="h-4 w-4" /></span> Son amigos, eliminar
+            </button>
+          }
+        }
+
+        @if (puedoEvaluar()) {
+          <a [routerLink]="['/evaluar', p.id]" (click)="menuAcciones.set(false)" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold active:bg-slate-100">
+            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-yellow-100 text-yellow-700"><app-icon nombre="star" clase="h-4 w-4" /></span> Calificar
+          </a>
+        }
+
+        <button type="button" (click)="abrirDenuncia()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold text-rose-600 active:bg-rose-50">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50"><app-icon nombre="alert" clase="h-4 w-4" /></span> Denunciar cuenta
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ HOJA: DENUNCIA -->
+  @if (mostrarModalDenuncia()) {
+    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby="tituloDenunciaPerfil">
+      <button type="button" class="absolute inset-0 bg-slate-900/50" aria-label="Cerrar" (click)="cerrarDenuncia()"></button>
+      <div class="relative w-full max-w-md space-y-3 rounded-t-3xl bg-white p-4 shadow-xl pb-[calc(1rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h3 id="tituloDenunciaPerfil" class="text-base font-extrabold">Denunciar cuenta</h3>
+            <p class="truncate text-xs text-slate-500">{{ perfil()?.nombre_completo }}</p>
+          </div>
+          <button type="button" (click)="cerrarDenuncia()" aria-label="Cerrar" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 active:bg-slate-200"><app-icon nombre="x" clase="h-4 w-4" /></button>
+        </div>
+        <label class="block text-xs font-bold text-slate-600">Motivo
+          <select [ngModel]="motivoDenuncia()" (ngModelChange)="motivoDenuncia.set($event)"
+                  class="mt-1 h-11 w-full rounded-2xl border border-emerald-100 bg-white px-3 text-sm font-medium outline-none focus:border-emerald-500">
+            @for (m of motivosDenuncia; track m) { <option [value]="m">{{ m }}</option> }
+          </select>
+        </label>
+        <label class="block text-xs font-bold text-slate-600">Detalle (opcional)
+          <textarea rows="3" [ngModel]="detalleDenuncia()" (ngModelChange)="detalleDenuncia.set($event)" maxlength="500" placeholder="Breve contexto..."
+                    class="mt-1 w-full resize-none rounded-2xl border border-emerald-100 bg-white px-3 py-2.5 text-sm font-medium outline-none focus:border-emerald-500"></textarea>
+        </label>
+        <div class="flex gap-2">
+          <button type="button" (click)="cerrarDenuncia()" class="flex-1 rounded-full bg-slate-100 py-3 text-sm font-bold text-slate-700 active:bg-slate-200">Cancelar</button>
+          <button type="button" (click)="enviarDenuncia()" [disabled]="enviandoDenuncia()" class="flex-[2] rounded-full bg-rose-600 py-3 text-sm font-extrabold text-white active:bg-rose-700 disabled:opacity-50">
+            {{ enviandoDenuncia() ? 'Enviando...' : 'Enviar denuncia' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================ HOJA: SOLICITUDES DE AMISTAD -->
+  @if (mostrarModalAmistades()) {
+    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-labelledby="tituloModalAmistades">
+      <button type="button" class="absolute inset-0 bg-slate-900/50" aria-label="Cerrar" (click)="cerrarModalAmistades()"></button>
+      <div class="relative flex max-h-[85dvh] w-full max-w-md flex-col rounded-t-3xl bg-white shadow-xl sm:rounded-3xl">
+        <div class="flex items-center justify-between gap-2 px-4 pb-2 pt-4">
+          <div class="min-w-0">
+            <h3 id="tituloModalAmistades" class="text-base font-extrabold">Solicitudes de amistad</h3>
+            <p class="text-xs text-slate-500">Al aceptar no se activa "Seguir" automáticamente.</p>
+          </div>
+          <button type="button" (click)="cerrarModalAmistades()" aria-label="Cerrar" class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 active:bg-slate-200"><app-icon nombre="x" clase="h-4 w-4" /></button>
+        </div>
+
+        <div class="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          @if (cargandoAmistades() && solicitudesAmistad().length === 0) {
+            @for (n of [1,2]; track n) { <div class="h-16 animate-pulse rounded-2xl bg-slate-100"></div> }
+          } @else if (solicitudesAmistad().length === 0) {
+            <div class="py-8 text-center">
+              <app-icon nombre="users" clase="mx-auto h-7 w-7 text-slate-300" />
+              <p class="mt-2 text-xs font-bold text-slate-600">No tienes solicitudes pendientes</p>
+            </div>
+          } @else {
+            @for (sol of solicitudesAmistad(); track sol.id) {
+              <div class="flex items-center justify-between gap-2 rounded-2xl bg-[#F6F7F3] p-2.5">
+                <a [routerLink]="['/perfil-usuario', sol.solicitante?.id]" (click)="cerrarModalAmistades()" class="flex min-w-0 flex-1 items-center gap-2.5">
+                  <app-avatar [nombre]="sol.solicitante?.nombre_completo" [verificado]="!!sol.solicitante?.verificado"
+                              [icono]="sol.solicitante?.avatar_icono" [svgId]="sol.solicitante?.avatar_svg_id" [color]="sol.solicitante?.avatar_color" [marco]="sol.solicitante?.avatar_marco" />
+                  <span class="min-w-0">
+                    <span class="block truncate text-xs font-extrabold">{{ sol.solicitante?.nombre_completo }}</span>
+                    <span class="block truncate text-[11px] text-slate-500">{{ roles[sol.solicitante?.rol]?.txt }}@if (sol.solicitante?.zona_ubicacion) {, {{ sol.solicitante?.zona_ubicacion }}}</span>
+                  </span>
+                </a>
+                <div class="flex shrink-0 gap-1.5">
+                  <button type="button" (click)="responderAmistad(true, sol.id)" [disabled]="procesando()" class="rounded-full bg-[#14171A] px-3.5 py-2 text-xs font-extrabold text-white disabled:opacity-50">Aceptar</button>
+                  <button type="button" (click)="responderAmistad(false, sol.id)" [disabled]="procesando()" class="rounded-full bg-white px-3.5 py-2 text-xs font-bold text-slate-700 ring-1 ring-slate-200 disabled:opacity-50">Rechazar</button>
                 </div>
               </div>
-            </div>
-          </div>
+            }
+          }
         </div>
-      </section>
+      </div>
+    </div>
+  }
 
-      <!-- Datos públicos de confianza y capacidad: siempre al final del perfil -->
-      <section class="space-y-3">
-        <div class="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
-          <div class="flex items-center justify-between gap-2">
-            <h2 class="text-sm font-bold text-slate-900">Indicadores de confianza y trabajo</h2>
-            <span class="text-[11px] text-slate-500">Escala 0–100%</span>
-          </div>
-          <div class="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-5">
-            <div *ngFor="let ind of indicadores()" class="flex flex-col items-center rounded-xl border border-stone-100 bg-stone-50/70 p-2.5 text-center">
-              <div class="relative flex h-14 w-14 items-center justify-center rounded-full"
-                   [style.background]="'conic-gradient(#0f766e ' + (ind.pct * 3.6) + 'deg, #e7e5e4 0deg)'">
-                <div class="flex h-11 w-11 items-center justify-center rounded-full bg-white text-xs font-extrabold text-slate-900">
-                  {{ ind.pct }}%
-                </div>
-              </div>
-              <p class="mt-2 text-xs font-bold text-slate-800">{{ ind.etiqueta }}</p>
-              <p class="text-[10px] text-slate-500">
-                {{ ind.votos > 0 ? (ind.promedio + '/5 · ' + ind.votos + ' votos') : 'Sin votos aún' }}
-              </p>
-            </div>
-          </div>
-        </div>
+  <!-- Componentes pesados o poco usados: su código se descarga recién cuando hacen falta -->
+  @defer (when listaTipo() !== null) {
+    @if (listaTipo() && (esMio() || puedeVerRedSocial())) {
+      <app-lista-personas [perfilId]="perfilId" [tipo]="listaTipo()" (cerrar)="cerrarLista()" />
+    }
+  }
 
-        <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <div *ngFor="let t of trayectoria()" [ngClass]="ui.card" class="p-3">
-            <dt class="text-[11px] text-slate-500">{{ t.etq }}</dt>
-            <dd class="mt-0.5 text-sm font-bold">{{ t.val }}</dd>
-          </div>
-        </dl>
-
-        <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div *ngFor="let f of ficha()" [ngClass]="ui.card" class="p-3">
-            <dt class="text-[11px] text-slate-500">{{ f.etq }}</dt>
-            <dd class="mt-0.5 text-sm font-bold">{{ f.val }}</dd>
-          </div>
-        </dl>
-
-        <div *ngIf="p.maquinas_maneja?.length" [ngClass]="ui.card" class="p-4">
-          <h2 class="mb-2 text-sm font-bold">{{ p.rol === 'oficina' ? 'Maquinaria del taller' : 'Máquinas que maneja' }}</h2>
-          <div class="flex flex-wrap gap-1.5">
-            <span *ngFor="let m of p.maquinas_maneja" [ngClass]="ui.chip"><app-icon nombre="cog" clase="w-3 h-3" /> {{ m }}</span>
-          </div>
-        </div>
-      </section>
-
-    </ng-container>
-
-    <app-lista-personas
-      *ngIf="listaTipo() && (esMio() || puedeVerRedSocial())"
-      [perfilId]="perfilId"
-      [tipo]="listaTipo()"
-      (cerrar)="cerrarLista()" />
-
+  @defer (when confirmacion() !== null) {
     <app-modal-confirmacion
       [isOpen]="confirmacion() !== null"
       [titulo]="confirmacion()?.titulo || '¿Estás seguro?'"
@@ -565,5 +613,5 @@
       [textoBotonConfirmar]="confirmacion()?.texto || 'Confirmar'"
       (onConfirmar)="confirmarAccion()"
       (onCancelar)="cancelarConfirmacion()" />
-  </div>
+  }
 </div>

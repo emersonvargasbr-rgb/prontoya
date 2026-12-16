@@ -8,7 +8,8 @@ import { calcularGamificacion } from '../utils/gamificacion';
 import { FeedCacheService } from './feed-cache.service';
 
 const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, bio_taller, lema, zona_ubicacion,
-  especialidad_principal, maquinas_maneja, modalidad_trabajo, cantidad_maquinas, cantidad_operarios, tipo_tienda,
+  especialidad_principal, maquinas_maneja, modalidad_trabajo, modalidad_comercial, apodo, es_aspirante,
+  pais_origen, pais_residencia, cantidad_maquinas, cantidad_operarios, tipo_tienda,
   operaciones_cerradas, operaciones_sin_defectos, piezas_totales, promedio_estrellas, total_evaluaciones,
   seguidores_count, conexiones_count, equipo_count, created_at, plan, plan_vigente_hasta`;
 

@@ -5,6 +5,9 @@ import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { mensajeAmigable } from '../../../core/utils/helpers';
+import {
+  ESPECIALIDADES_POR_ROL, MODALIDADES_COMERCIALES, PAISES_ORIGEN, PUESTOS_Y_OFICIOS, ZONAS_CATALOGO,
+} from '../../../core/utils/catalogos';
 import { environment } from '../../../../enviroments/enviroment';
 
 
@@ -26,7 +29,7 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
 
   readonly versionTerminos = '1.0-2026';
 
-  readonly paises: PaisWhatsApp[] = [
+  readonly paisesWhatsapp: PaisWhatsApp[] = [
     { codigo: '55',  iso: 'BR', nombre: 'Brasil (+55)',    placeholder: '11 99999-9999' },
     { codigo: '591', iso: 'BO', nombre: 'Bolivia (+591)',  placeholder: '7123-4567' },
     { codigo: '58',  iso: 'VE', nombre: 'Venezuela (+58)', placeholder: '412-1234567' },
@@ -34,6 +37,14 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
     { codigo: '595', iso: 'PY', nombre: 'Paraguay (+595)', placeholder: '981 123456' },
     { codigo: '57',  iso: 'CO', nombre: 'Colombia (+57)',  placeholder: '300 1234567' },
   ];
+  readonly paisesOrigen = PAISES_ORIGEN;
+  readonly zonas = ZONAS_CATALOGO;
+  readonly modalidadesComerciales = MODALIDADES_COMERCIALES;
+  readonly fechaNacimientoMaxima = this.calcularFechaNacimientoMaxima();
+
+  get especialidadesDisponibles(): string[] {
+    return ESPECIALIDADES_POR_ROL[this.usuario.rol] ?? PUESTOS_Y_OFICIOS;
+  }
 
   paisSeleccionado = '55';
   numeroLocal = '';
@@ -47,7 +58,13 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
     nombre_completo: '',
     rol: 'funcionario',
     zona_ubicacion: '',
-    especialidad_principal: '',
+    especialidad_principal: PUESTOS_Y_OFICIOS[0],
+    apodo: '',
+    fecha_nacimiento: '',
+    pais_origen: 'Brasil',
+    pais_residencia: 'Brasil',
+    es_aspirante: false,
+    modalidad_comercial: 'Ambos',
     telefono: '',
     documento: '',
     verificado: false,
@@ -120,7 +137,28 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
   }
 
   get paisActual(): PaisWhatsApp {
-    return this.paises.find(p => p.codigo === this.paisSeleccionado) ?? this.paises[0];
+    return this.paisesWhatsapp.find(p => p.codigo === this.paisSeleccionado) ?? this.paisesWhatsapp[0];
+  }
+
+  private calcularFechaNacimientoMaxima(): string {
+    const max = new Date();
+    max.setFullYear(max.getFullYear() - 18);
+    return `${max.getFullYear()}-${String(max.getMonth() + 1).padStart(2, '0')}-${String(max.getDate()).padStart(2, '0')}`;
+  }
+
+  private esMayorDeEdad(fecha: string): boolean {
+    return !!fecha && fecha <= this.fechaNacimientoMaxima;
+  }
+
+  cambiarRol(rol: string): void {
+    this.usuario.rol = rol;
+    if (!this.especialidadesDisponibles.includes(this.usuario.especialidad_principal)) {
+      this.usuario.especialidad_principal = this.especialidadesDisponibles[0] ?? '';
+    }
+    if (rol !== 'funcionario') {
+      this.usuario.es_aspirante = false;
+      this.usuario.apodo = '';
+    }
   }
 
   get telefonoNormalizado(): string {
@@ -149,14 +187,9 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
   }
 
   private async whatsappYaExiste(telefono: string): Promise<boolean> {
-    const { data, error } = await this.db
-      .from('perfiles')
-      .select('id')
-      .eq('telefono', telefono)
-      .limit(1);
-
-    if (error) return false;
-    return (data?.length ?? 0) > 0;
+    const { data, error } = await this.db.rpc('telefono_ya_registrado', { p_telefono: telefono });
+    if (error) throw error;
+    return data === true;
   }
 
   async onSubmit() {
@@ -170,6 +203,11 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
 
     if (!this.captchaToken) {
       this.mensajeError = 'Completa la verificación de seguridad antes de crear tu cuenta.';
+      return;
+    }
+
+    if (!this.esMayorDeEdad(this.usuario.fecha_nacimiento)) {
+      this.mensajeError = 'Debes tener al menos 18 años para crear una cuenta.';
       return;
     }
 

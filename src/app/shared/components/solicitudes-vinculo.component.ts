@@ -38,6 +38,10 @@ import { ROL_ETIQUETA, UI, mensajeAmigable, uno } from '../../core/utils/helpers
                 {{ roles[s.solicitante?.rol]?.txt }} · {{ s.solicitante?.zona_ubicacion || 'São Paulo' }}
                 <span *ngIf="s.solicitante?.especialidad_principal"> · {{ s.solicitante.especialidad_principal }}</span>
               </p>
+              <p *ngIf="s.solicitante?.es_aspirante" class="mt-1 text-xs font-semibold text-teal-800">
+                Aspirante a {{ s.solicitante?.especialidad_principal || 'costura y confección' }}
+                <span class="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Aspirante / Aprendiz</span>
+              </p>
             </a>
             <button type="button" (click)="responder(s, false)" aria-label="Rechazar" [ngClass]="ui.btnPeligro" class="!px-2.5">
               <app-icon nombre="x" clase="w-4 h-4" />

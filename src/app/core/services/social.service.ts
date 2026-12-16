@@ -156,7 +156,7 @@ export class SocialService {
   async solicitudesRecibidas() {
     const yo = await this.uid();
     const { data, error } = await this.db.from('vinculos')
-      .select('id, created_at, solicitante:solicitante_id (id, nombre_completo, rol, zona_ubicacion, verificado, especialidad_principal, telefono, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)')
+      .select('id, created_at, solicitante:solicitante_id (id, nombre_completo, rol, zona_ubicacion, verificado, especialidad_principal, es_aspirante, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)')
       .eq('destinatario_id', yo).eq('estado', 'Pendiente')
       .order('created_at', { ascending: false });
     if (error) throw error;

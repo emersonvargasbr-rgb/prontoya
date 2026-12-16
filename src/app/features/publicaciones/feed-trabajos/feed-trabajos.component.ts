@@ -5,12 +5,14 @@ import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { TIPO_PUBLICACION, UI, ZONAS, uno } from '../../../core/utils/helpers';
+import { PlanService } from '../../../core/services/plan.service';
+import { TIPO_PUBLICACION, UI, uno } from '../../../core/utils/helpers';
 import {
-  ESPECIALIDADES_TALLER, MAQUINARIA, OTRO, PUESTOS_Y_OFICIOS, ZONA_OTRAS,
+  ESPECIALIDADES_TALLER, MAQUINARIA, OTRO, PUESTOS_Y_OFICIOS, ZONA_OTRAS, ZONAS_CATALOGO,
   esMaquinaDelCatalogo, esZonaDelCatalogo,
 } from '../../../core/utils/catalogos';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { AvatarComponent } from '../../../shared/components/avatar.component';
 
 import { TarjetaTrabajoComponent } from '../../../shared/components/tarjeta-trabajo/tarjeta-trabajo.component';
 import { FeedCacheService } from '../../../core/services/feed-cache.service';
@@ -49,6 +51,8 @@ interface FeedItem {
   vip?: boolean;
   imagenUrl?: string | null;
   empresa?: string;
+  es_aspirante?: boolean;
+  especialidad_creador?: string | null;
   verificado?: boolean;
   rating?: number;
   icono?: string | null;
@@ -59,23 +63,47 @@ interface FeedItem {
   [clave: string]: unknown;
 }
 
+interface PerfilNuevo {
+  id: string;
+  nombre_completo: string;
+  apodo?: string | null;
+  rol: 'oficina' | 'funcionario';
+  es_aspirante?: boolean;
+  especialidad_principal?: string | null;
+  pais_origen?: string | null;
+  pais_residencia?: string | null;
+  zona_ubicacion?: string | null;
+  modalidad_trabajo?: string | null;
+  trabaja_en_casal?: boolean;
+  tiene_vehiculo?: boolean;
+  busca_alojamiento?: boolean;
+  alojamiento_propio?: boolean;
+  maquinas_maneja?: string[] | null;
+  created_at: string;
+  verificado?: boolean;
+  avatar_svg_id?: string | null;
+  avatar_icono?: string | null;
+  avatar_color?: string | null;
+  avatar_marco?: string | null;
+}
+
 const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_piezas, pago_por_pieza,
   modalidad_pago, maquinas_requeridas, especialidad_taller, tipo_tejido, modalidad_alojamiento,
   modalidad_contratacion, ofrece_alojamiento, ofrece_comida, ofrece_wifi, ofrece_banio_privado,
   cantidad_hijos_permitidos, modalidad_trabajo, capacidad_produccion, logistica_entrega, compartir_whatsapp,
   puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado, destacado_en,
   vip_imagen:vip_imagenes(publicacion_id,ruta),
-  creador:creador_id (id, nombre_completo, verificado, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
+  creador:creador_id (id, nombre_completo, verificado, es_aspirante, especialidad_principal, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
 
 @Component({
   selector: 'app-feed-trabajos',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, TarjetaTrabajoComponent, VipSlideComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TarjetaTrabajoComponent, VipSlideComponent],
   templateUrl: './feed-trabajos.component.html',
 })
 export class FeedTrabajosComponent implements OnInit, OnDestroy {
   readonly ui = UI;
-  readonly zonas = ZONAS;
+  readonly zonas = ZONAS_CATALOGO;
   readonly maquinas = MAQUINARIA;
   readonly tipos = TIPO_PUBLICACION;
   readonly tamanoPagina = TAMANO_PAGINA;
@@ -95,6 +123,11 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
   vipsVisibles = signal<FeedItem[]>([]);
   paginaActual = signal(1);
   mostrarModalInvitado = signal(false);
+  mostrarNuevos = signal(false);
+  perfilesNuevos = signal<PerfilNuevo[]>([]);
+  cargandoNuevos = signal(false);
+  errorNuevos = signal('');
+  private filtroNuevosNoAutorizado = signal(false);
 
   @ViewChild('carruselVip') carruselVip?: ElementRef<HTMLElement>;
 
@@ -107,6 +140,15 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
   /** Estado reactivo con signals para evitar NG0100 en modo zoneless. */
   private logueado = signal(false);
   private rol = signal('');
+  readonly tieneSuscripcionPaga = computed(() => {
+    const estado = this.planService.estado();
+    const planId = String(estado?.plan_id ?? '').toLowerCase().replace(/á/g, 'a');
+    const esPlanGratuito = /^(free|gratis|gratuito|basico|basic)([_-]|$)/.test(planId);
+    const vence = estado?.vigente_hasta ? new Date(estado.vigente_hasta).getTime() : null;
+    return this.logueado() && !this.filtroNuevosNoAutorizado() &&
+      estado?.estado === 'activo' && !!planId &&
+      !esPlanGratuito && (vence === null || vence > Date.now());
+  });
   get usuarioLogueado(): boolean { return this.logueado(); }
   get rolUsuario(): string { return this.rol(); }
 
@@ -164,7 +206,7 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
     if (!this.puedeVerPromo()) return [];
     return [{
       id: 'promo-vip', es_promo: true,
-      titulo: 'Destaca tu taller o tu marca',
+      titulo: 'Destaca tu',
       empresa: 'Tu anuncio fijo arriba del feed',
       zona: 'Para tu negocio',
     }];
@@ -172,11 +214,19 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
 
   private readonly platformId = inject(PLATFORM_ID);
   private readonly feedCache = inject(FeedCacheService);
+  private authSubscription?: { unsubscribe: () => void };
 
-  constructor(private supabaseService: SupabaseService, public router: Router) {
+  constructor(
+    private supabaseService: SupabaseService,
+    private planService: PlanService,
+    public router: Router,
+  ) {
     if (isPlatformBrowser(this.platformId)) {
+      this.authSubscription = this.db.auth.onAuthStateChange(event => {
+        if (event === 'SIGNED_OUT') this.feedCache.clear();
+      }).data.subscription;
+      void this.inicializarDatos();
       afterNextRender(() => {
-        void this.inicializarDatos();
         this.iniciarAutoPlay();
       });
     }
@@ -189,6 +239,7 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.detenerAutoPlay();
+    this.authSubscription?.unsubscribe();
     if (this.debounceBusqueda) clearTimeout(this.debounceBusqueda);
   }
 
@@ -210,6 +261,9 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
       const rolCacheado = sessionStorage.getItem(`rol:${this.usuarioId}`) ?? '';
       if (rolCacheado) this.rol.set(rolCacheado);
       this.logueado.set(true);
+      void this.planService.cargar().catch(error => {
+        console.error('No se pudo verificar el plan para el filtro Nuevos:', error);
+      });
 
       await this.cargarDesdeCacheYRefrescar(!!rolCacheado);
 
@@ -225,10 +279,14 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
   }
 
   private limpiarSesionLocal() {
+    this.feedCache.clear();
     this.usuarioId = '';
     this.seguidos.clear();
     this.rol.set('');
     this.logueado.set(false);
+    this.mostrarNuevos.set(false);
+    this.perfilesNuevos.set([]);
+    this.filtroNuevosNoAutorizado.set(false);
   }
 
   private async cargarContextoUsuario(): Promise<void> {
@@ -236,6 +294,8 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
       this.db.from('perfiles').select('rol').eq('id', this.usuarioId).maybeSingle(),
       this.db.from('seguidores').select('seguido_id').eq('seguidor_id', this.usuarioId),
     ]);
+    if (perfil.error) console.error('No se pudo cargar el rol del perfil:', perfil.error);
+    if (seg.error) console.error('No se pudo cargar la lista de seguidos:', seg.error);
     this.seguidos = new Set((seg.data ?? []).map((s: { seguido_id: string }) => s.seguido_id));
 
     const rolRecibido = perfil.data?.rol ?? '';
@@ -246,6 +306,8 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
 
     if (rolRecibido && rolAnterior !== rolRecibido) {
       await this.cargarFeed(true);
+    } else if (!rolRecibido && this.lista().length === 0) {
+      await this.cargarFeed(false);
     }
   }
 
@@ -261,6 +323,8 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
       zona: pub.zona_ubicacion || c?.zona_ubicacion || 'Sin zona',
       rubro: esEmpleo ? pub.puesto_trabajo : (pub.tipo_publicacion === 'busco_corte' ? pub.especialidad_taller : null),
       empresa: c?.nombre_completo || 'Anunciante',
+      es_aspirante: !!c?.es_aspirante,
+      especialidad_creador: c?.especialidad_principal ?? null,
       verificado: !!c?.verificado,
       rating: c?.promedio_estrellas ?? 0,
       icono: c?.avatar_icono || c?.avatar_svg_id || null,
@@ -291,7 +355,6 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
     }
 
     if (this.logueado() && !tieneRolCacheado) {
-      this.cargando.set(false);
       return;
     }
     await this.cargarFeed(false);
@@ -314,6 +377,65 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
 
   trackVip(_indice: number, item: FeedItem): string {
     return item.id;
+  }
+
+  trackPerfilNuevo(_indice: number, perfil: PerfilNuevo): string {
+    return perfil.id;
+  }
+
+  async alternarNuevos(): Promise<void> {
+    if (this.mostrarNuevos()) {
+      this.mostrarNuevos.set(false);
+      return;
+    }
+    if (!this.tieneSuscripcionPaga()) return;
+
+    this.mostrarNuevos.set(true);
+    if (this.perfilesNuevos().length || this.cargandoNuevos()) return;
+    await this.cargarPerfilesNuevos();
+  }
+
+  async reintentarNuevos(): Promise<void> {
+    if (!this.tieneSuscripcionPaga()) return;
+    this.mostrarNuevos.set(true);
+    await this.cargarPerfilesNuevos();
+  }
+
+  private async cargarPerfilesNuevos(): Promise<void> {
+    this.cargandoNuevos.set(true);
+    this.errorNuevos.set('');
+    try {
+      const { data, error } = await this.db.rpc('perfiles_nuevos_feed');
+      if (error) {
+        if (error.code === '42501') {
+          this.errorNuevos.set('El filtro Nuevos requiere una suscripción de pago activa.');
+          this.filtroNuevosNoAutorizado.set(true);
+          await this.planService.cargar();
+          return;
+        }
+        throw error;
+      }
+      this.filtroNuevosNoAutorizado.set(false);
+      this.perfilesNuevos.set(Array.isArray(data) ? data as PerfilNuevo[] : []);
+    } catch (error) {
+      console.error('Error cargando perfiles nuevos:', error);
+      this.errorNuevos.set('No se pudieron cargar los perfiles nuevos. Intenta de nuevo.');
+    } finally {
+      this.cargandoNuevos.set(false);
+    }
+  }
+
+  perfilesNuevosFiltrados(): PerfilNuevo[] {
+    const texto = this.busquedaTexto.toLocaleLowerCase().trim();
+    return this.perfilesNuevos().filter(perfil => {
+      if (this.filtroZona && perfil.zona_ubicacion !== this.filtroZona) return false;
+      if (!texto) return true;
+      const campos = [
+        perfil.nombre_completo, perfil.apodo, perfil.especialidad_principal,
+        perfil.pais_origen, perfil.pais_residencia, perfil.zona_ubicacion,
+      ];
+      return campos.some(valor => String(valor ?? '').toLocaleLowerCase().includes(texto));
+    });
   }
 
   async cargarFeed(silencioso = false) {

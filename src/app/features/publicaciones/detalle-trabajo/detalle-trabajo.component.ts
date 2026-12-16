@@ -189,7 +189,8 @@ export class DetalleTrabajoComponent implements OnInit {
       }
 
       if (this.usuarioId && !this.esMio()) {
-        await Promise.all([this.cargarMiPostulacion(), this.cargarRelacion(), this.cargarTelefono()]);
+        await Promise.all([this.cargarMiPostulacion(), this.cargarRelacion()]);
+        await this.cargarTelefono();
       }
     } catch (e) {
       console.error(e);

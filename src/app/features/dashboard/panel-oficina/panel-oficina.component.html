@@ -355,6 +355,10 @@
                             [icono]="c.contraparte?.avatar_icono" [svgId]="c.contraparte?.avatar_svg_id" [color]="c.contraparte?.avatar_color" [marco]="c.contraparte?.avatar_marco" />
                 <div class="min-w-0 flex-1">
                   <p class="text-sm font-bold text-slate-900">{{ c.contraparte?.nombre_completo }}</p>
+                  <p *ngIf="c.contraparte?.es_aspirante" class="mt-1 text-xs font-semibold text-teal-800">
+                    Aspirante a {{ c.contraparte?.especialidad_principal || 'costura y confección' }}
+                    <span class="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">Aspirante / Aprendiz</span>
+                  </p>
                   <p class="text-xs text-stone-500">Vacante: {{ c.publicacion?.titulo }} · {{ c.contraparte?.zona_ubicacion || 'São Paulo' }}</p>
                 </div>
                 <span class="inline-flex items-center gap-1 rounded-xl border border-amber-200/60 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 max-sm:gap-0.5 max-sm:px-1.5 max-sm:py-0.5">

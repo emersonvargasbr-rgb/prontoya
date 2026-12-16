@@ -7,8 +7,10 @@ export interface PerfilActual {
   correo?: string | null;
   nombre_completo?: string | null;
   rol?: string | null;
-  telefono?: string | null;
-  documento?: string | null;
+  apodo?: string | null;
+  es_aspirante?: boolean;
+  especialidad_principal?: string | null;
+  zona_ubicacion?: string | null;
   verificado?: boolean | null;
   created_at?: string | null;
   plan?: string | null;
@@ -51,7 +53,7 @@ export class AuthService {
   async cargarPerfil(userId: string): Promise<PerfilActual | null> {
     const { data, error } = await this.sb
       .from('perfiles')
-      .select('id, correo, nombre_completo, rol, telefono, documento, verificado, created_at, plan')
+      .select('id, nombre_completo, rol, apodo, es_aspirante, especialidad_principal, zona_ubicacion, verificado, created_at, plan')
       .eq('id', userId)
       .maybeSingle();
 
@@ -74,6 +76,14 @@ export class AuthService {
       rol: datosPerfil.rol || 'funcionario',
       telefono: telefonoLimpio,
       documento: documentoLimpio,
+      fecha_nacimiento: datosPerfil.fecha_nacimiento || null,
+      pais_origen: datosPerfil.rol === 'funcionario' ? datosPerfil.pais_origen || 'Brasil' : null,
+      pais_residencia: datosPerfil.rol === 'funcionario' ? datosPerfil.pais_residencia || 'Brasil' : null,
+      es_aspirante: datosPerfil.rol === 'funcionario' && Boolean(datosPerfil.es_aspirante),
+      apodo: datosPerfil.rol === 'funcionario' ? String(datosPerfil.apodo ?? '').trim() || null : null,
+      modalidad_comercial: ['tienda', 'oficina'].includes(datosPerfil.rol)
+        ? datosPerfil.modalidad_comercial || 'Ambos'
+        : null,
       verificado: false,
       terminos_aceptados: Boolean(datosPerfil.terminos_aceptados),
       terminos_version: datosPerfil.terminos_version ?? '1.0-2026',

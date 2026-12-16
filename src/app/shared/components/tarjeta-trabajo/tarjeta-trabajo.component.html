@@ -26,7 +26,13 @@
 
   <!-- Contenido -->
   <div class="min-w-0 flex-1 space-y-1 px-0.5">
-    <h2 class="line-clamp-2 text-[13px] font-semibold leading-snug text-slate-900">{{ t.titulo }}</h2>
+    <h2 class="line-clamp-2 text-[13px] font-semibold leading-snug text-slate-900">
+      {{ t.tipo_publicacion === 'busco_trabajo' && t.es_aspirante ? ('Aspirante a ' + (t.especialidad_creador || rubro || 'costura y confección')) : t.titulo }}
+    </h2>
+    <span *ngIf="t.tipo_publicacion === 'busco_trabajo' && t.es_aspirante"
+          class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+      Aspirante / Aprendiz
+    </span>
     <p class="flex items-center gap-1 text-[11px] text-slate-500">
       <app-icon nombre="pin" clase="h-3 w-3 shrink-0 text-emerald-700" /><span class="truncate">{{ zona }}</span>
     </p>

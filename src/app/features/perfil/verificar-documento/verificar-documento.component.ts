@@ -9,6 +9,7 @@ import { ROL_PANEL, UI, mensajeAmigable } from '../../../core/utils/helpers';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { BrasilApi } from '../../../core/services/brasil-api';
+import { cacheContextos, cachePerfiles } from '../../../core/utils/cache-perfil';
 
 @Component({
   selector: 'app-verificar-documento',
@@ -115,14 +116,19 @@ export class VerificarDocumentoComponent implements OnInit {
     const { data: { user } } = await this.db.auth.getUser();
     if (!user) { this.router.navigate(['/login']); return; }
 
-    const { data } = await this.db
-      .from('perfiles')
-      .select('id, rol, documento, cnpj, verificado, documento_verificado, documento_tipo, estado_documento')
+    const { data, error: perfilError } = await this.db.from('perfiles')
+      .select('id, rol, verificado, documento_verificado, documento_tipo, estado_documento, documento, cnpj')
       .eq('id', user.id)
       .maybeSingle();
 
+    if (perfilError || !data) {
+      this.error.set('No se pudieron cargar los datos de verificación. Intenta de nuevo.');
+      this.cargando.set(false);
+      return;
+    }
+
     this.perfil.set(data);
-    const docInicial = data?.cnpj || data?.documento || '';
+    const docInicial = data.cnpj || data.documento || '';
     this.documento = docInicial ? this.brasilApi.formatearDocumento(docInicial) : '';
 
     const volver = this.route.snapshot.queryParamMap.get('volver');
@@ -167,18 +173,6 @@ export class VerificarDocumentoComponent implements OnInit {
 
     this.guardando.set(true);
     try {
-      const { data: dup } = await this.db
-        .from('perfiles')
-        .select('id')
-        .eq('documento', digitos)
-        .neq('id', p.id)
-        .limit(1);
-
-      if ((dup?.length ?? 0) > 0) {
-        this.error.set(`Este ${this.tipoDoc()} ya se encuentra registrado en otra cuenta.`);
-        return;
-      }
-
       let verificadoCnpj = false;
       let estadoDoc: 'verificado' | 'pendiente' = 'pendiente';
       let mensajeExito = `${this.tipoDoc()} registrado correctamente para verificación.`;
@@ -219,6 +213,8 @@ export class VerificarDocumentoComponent implements OnInit {
 
       this.documento = this.brasilApi.formatearDocumento(digitos);
       this.perfil.update(curr => ({ ...curr, ...cambios }));
+      cachePerfiles.delete(p.id);
+      cacheContextos.clear();
       await this.sesion.recargar();
       this.notificar(mensajeExito);
       setTimeout(() => this.router.navigate([this.rutaVolver()]), 1000);

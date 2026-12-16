@@ -68,6 +68,13 @@
           <span class="mt-1 flex justify-between text-[11px] text-slate-400"><span class="text-rose-600">{{ errores['bio_taller'] }}</span><span>{{ form.bio_taller?.length || 0 }}/280</span></span>
         </label>
 
+        <label [ngClass]="ui.etiqueta">Fecha de nacimiento
+          <input type="date" [(ngModel)]="form.fecha_nacimiento" name="fecha_nacimiento"
+                 [max]="fechaNacimientoMaxima()" required [ngClass]="ui.inputGrande">
+          <span *ngIf="errores['fecha_nacimiento']" class="mt-1 block text-xs text-rose-600">{{ errores['fecha_nacimiento'] }}</span>
+          <span class="text-xs font-normal text-slate-500">Debes tener al menos 18 años.</span>
+        </label>
+
         <div class="grid gap-3 sm:grid-cols-2">
           <label [ngClass]="ui.etiqueta">{{ rol() === 'tienda' ? 'Rubro' : 'Especialidad' }}
             <select [(ngModel)]="form.especialidad_principal" name="esp" [ngClass]="ui.inputGrande">
@@ -233,6 +240,15 @@
       <!-- =================================================== DATOS: OFICINA -->
       <section *ngIf="rol() === 'oficina'" [ngClass]="ui.card" class="space-y-4 p-4">
         <h2 class="text-sm font-bold">Tu taller</h2>
+        <fieldset>
+          <legend class="mb-2 text-xs font-semibold text-slate-700">Modalidad comercial</legend>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" *ngFor="let modalidad of modalidadesComerciales"
+                    (click)="form.modalidad_comercial = modalidad"
+                    [ngClass]="opcion(form.modalidad_comercial === modalidad)"
+                    [attr.aria-pressed]="form.modalidad_comercial === modalidad">{{ modalidad }}</button>
+          </div>
+        </fieldset>
         <div class="grid gap-3 sm:grid-cols-2">
           <label [ngClass]="ui.etiqueta">Cantidad de máquinas
             <input type="number" min="0" [(ngModel)]="form.cantidad_maquinas" name="cmaq" [ngClass]="ui.inputGrande"></label>
@@ -244,15 +260,40 @@
       <!-- ==================================================== DATOS: TIENDA -->
       <section *ngIf="rol() === 'tienda'" [ngClass]="ui.card" class="space-y-3 p-4">
         <h2 class="text-sm font-bold">Tu tienda</h2>
-        <div class="flex gap-2">
-          <button type="button" (click)="form.tipo_tienda = 'firma'" [ngClass]="opcion(form.tipo_tienda === 'firma')" [attr.aria-pressed]="form.tipo_tienda === 'firma'">Firma</button>
-          <button type="button" (click)="form.tipo_tienda = 'ferinha'" [ngClass]="opcion(form.tipo_tienda === 'ferinha')" [attr.aria-pressed]="form.tipo_tienda === 'ferinha'">Feirinha</button>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" *ngFor="let modalidad of modalidadesComerciales"
+                  (click)="form.modalidad_comercial = modalidad"
+                  [ngClass]="opcion(form.modalidad_comercial === modalidad)"
+                  [attr.aria-pressed]="form.modalidad_comercial === modalidad">{{ modalidad }}</button>
         </div>
       </section>
 
       <!-- ================================================= DATOS: FUNCIONARIO -->
       <section *ngIf="rol() === 'funcionario'" [ngClass]="ui.card" class="space-y-4 p-4">
         <h2 class="text-sm font-bold">Cómo trabajas</h2>
+        <label [ngClass]="ui.etiqueta">Nombre de usuario o apodo
+          <input type="text" [(ngModel)]="form.apodo" name="apodo" maxlength="30" placeholder="Ej. ana.costura" [ngClass]="ui.inputGrande">
+          <span class="text-xs font-normal text-slate-500">Se muestra en tu perfil público y no necesita ser único.</span>
+        </label>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label [ngClass]="ui.etiqueta">País de origen
+            <select [(ngModel)]="form.pais_origen" name="pais_origen" [ngClass]="ui.inputGrande">
+              <option *ngFor="let pais of paises" [value]="pais">{{ pais }}</option>
+            </select>
+          </label>
+          <label [ngClass]="ui.etiqueta">País de residencia
+            <select [(ngModel)]="form.pais_residencia" name="pais_residencia" [ngClass]="ui.inputGrande">
+              <option *ngFor="let pais of paises" [value]="pais">{{ pais }}</option>
+            </select>
+          </label>
+        </div>
+        <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-stone-200 px-3 py-2.5 text-sm">
+          <input type="checkbox" [(ngModel)]="form.es_aspirante" name="es_aspirante" class="mt-0.5 h-4 w-4 accent-teal-700">
+          <span>
+            <strong class="block text-sm">Soy aspirante / aprendiz</strong>
+            <span class="text-xs text-slate-500">Quiero aprender este oficio.</span>
+          </span>
+        </label>
         <label [ngClass]="ui.etiqueta">Modalidad
           <select [(ngModel)]="form.modalidad_trabajo" name="modalidad" [ngClass]="ui.inputGrande">
             <option>Individual</option><option>Casal</option><option>Equipo</option>
@@ -295,24 +336,6 @@
             <input type="text" inputmode="numeric" [(ngModel)]="form.cep" name="cep" maxlength="9" placeholder="00000-000" [ngClass]="ui.inputGrande">
             <span *ngIf="errores['cep']" class="mt-1 block text-xs text-rose-600">{{ errores['cep'] }}</span>
           </label>
-        </div>
-      </section>
-
-      <!-- ==================================================== PRIVACIDAD -->
-      <section [ngClass]="ui.card" class="space-y-3 p-4">
-        <div>
-          <h2 class="text-sm font-bold">Privacidad</h2>
-          <p class="mt-0.5 text-xs text-slate-500">"Conectados" significa personas con quienes tienes una conexión aceptada.</p>
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <label [ngClass]="ui.etiqueta">Quién ve tu WhatsApp
-            <select [(ngModel)]="form.visibilidad_whatsapp" name="vwa" [ngClass]="ui.inputGrande">
-              <option value="publico">Todos</option><option value="conectados">Sólo conectados</option><option value="privado">Nadie</option>
-            </select></label>
-          <label [ngClass]="ui.etiqueta">Quién ve tu dirección
-            <select [(ngModel)]="form.visibilidad_direccion" name="vdir" [ngClass]="ui.inputGrande">
-              <option value="publico">Todos</option><option value="conectados">Sólo conectados</option><option value="privado">Nadie</option>
-            </select></label>
         </div>
       </section>
 

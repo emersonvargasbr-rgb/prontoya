@@ -4,9 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { PlanService } from '../../../core/services/plan.service';
-import { ROL_PANEL, ZONAS, mensajeAmigable } from '../../../core/utils/helpers';
+import { ROL_PANEL, mensajeAmigable } from '../../../core/utils/helpers';
 import {
   ESPECIALIDADES_TALLER, MAQUINARIA, OTRO, POLOS_TEXTILES, PUESTOS_SIN_MAQUINA, PUESTOS_Y_OFICIOS,
+  ZONAS_CATALOGO,
   TIPOS_TEJIDO, esMaquinaDelCatalogo, nombreMaquina,
 } from '../../../core/utils/catalogos';
 import { IconComponent } from '../../../shared/components/icon.component';
@@ -49,7 +50,7 @@ const DIAS_VIGENCIA = 7;
   templateUrl: './crear-publicacion.component.html',
 })
 export class CrearPublicacionComponent implements OnInit {
-  readonly zonas = ZONAS;
+  readonly zonas = ZONAS_CATALOGO;
   readonly polos = POLOS_TEXTILES;
   readonly especialidadesTaller = ESPECIALIDADES_TALLER;
   readonly tiposTejido = TIPOS_TEJIDO;

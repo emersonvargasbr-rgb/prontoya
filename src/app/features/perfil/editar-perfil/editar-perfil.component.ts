@@ -4,10 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
-import { MAQUINAS, ROL_ETIQUETA, ROL_PANEL, UI, ZONAS, mensajeAmigable } from '../../../core/utils/helpers';
+import { ROL_ETIQUETA, ROL_PANEL, UI, mensajeAmigable } from '../../../core/utils/helpers';
 import {
   AVATAR_ICONOS,
-  ESPECIALIDADES,
   ItemCosmetico,
   NOMBRE_TIER,
   Rol,
@@ -16,23 +15,28 @@ import {
   cosmeticoDesbloqueado,
   estiloPortada,
 } from '../../../core/utils/gamificacion';
+import {
+  ESPECIALIDADES_POR_ROL, MAQUINARIA, MODALIDADES_COMERCIALES, PAISES_ORIGEN, ZONAS_CATALOGO,
+} from '../../../core/utils/catalogos';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { AVATAR_PALETAS, AvatarComponent } from '../../../shared/components/avatar.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { PlanService } from '../../../core/services/plan.service';
 import { CatalogoService } from '../../../core/services/catalogo.service';
+import { CAMPOS_PERFIL_PROPIO, cacheContextos, cachePerfiles } from '../../../core/utils/cache-perfil';
 
 
 /** Lo que cada tipo de cuenta puede editar. Todo lo demás es del servidor. */
 const CAMPOS_COMUNES = [
-  'nombre_completo', 'lema', 'bio_taller', 'especialidad_principal', 'zona_ubicacion',
+  'nombre_completo', 'lema', 'bio_taller', 'especialidad_principal', 'zona_ubicacion', 'fecha_nacimiento',
   'color_portada', 'color_texto_portada', 'patron_portada', 'avatar_icono', 'avatar_color', 'avatar_marco',
-  'insignias_destacadas', 'maquinas_maneja', 'visibilidad_whatsapp', 'visibilidad_direccion', 'visibilidad_cnpj',
+  'insignias_destacadas', 'maquinas_maneja',
 ];
 const CAMPOS_POR_ROL: Record<Rol, string[]> = {
-  oficina:     ['cantidad_maquinas', 'cantidad_operarios', 'cep', 'cnpj'],
-  tienda:      ['tipo_tienda', 'cep', 'cnpj'],
-  funcionario: ['tiene_vehiculo', 'trabaja_en_casal', 'busca_alojamiento', 'alojamiento_propio', 'modalidad_trabajo'],
+  oficina:     ['cantidad_maquinas', 'cantidad_operarios', 'cep', 'cnpj', 'modalidad_comercial'],
+  tienda:      ['cep', 'cnpj', 'modalidad_comercial'],
+  funcionario: ['apodo', 'es_aspirante', 'pais_origen', 'pais_residencia', 'tiene_vehiculo',
+    'trabaja_en_casal', 'busca_alojamiento', 'alojamiento_propio', 'modalidad_trabajo'],
 };
 
 @Component({
@@ -43,8 +47,10 @@ const CAMPOS_POR_ROL: Record<Rol, string[]> = {
 })
 export class EditarPerfilComponent implements OnInit {
   readonly ui = UI;
-  readonly zonas = ZONAS;
-  readonly maquinas = MAQUINAS;
+  readonly zonas = ZONAS_CATALOGO;
+  readonly maquinas = MAQUINARIA;
+  readonly paises = PAISES_ORIGEN;
+  readonly modalidadesComerciales = MODALIDADES_COMERCIALES;
   /** Lo que se ofrece sale del catálogo (código + tabla `cosmeticos` administrada desde el admin). */
   get colores() { return this.catalogo.colores(); }
   get patrones() { return this.catalogo.patrones(); }
@@ -84,7 +90,7 @@ export class EditarPerfilComponent implements OnInit {
   ganadas = computed(() => (this.g()?.logros ?? []).filter(l => l.desbloqueada));
 
   especialidades = computed(() => {
-    const lista = ESPECIALIDADES[this.rol()] ?? [];
+    const lista = ESPECIALIDADES_POR_ROL[this.rol()] ?? [];
     const actual = this.base()?.especialidad_principal;
     return actual && !lista.includes(actual) ? [actual, ...lista] : lista;
   });
@@ -106,14 +112,18 @@ export class EditarPerfilComponent implements OnInit {
   }
 
   private async cargar() {
-    const { data, error } = await this.db.from('perfiles').select('*').eq('id', this.usuarioId).single();
+    const { data, error } = await this.db.from('perfiles')
+      .select(CAMPOS_PERFIL_PROPIO)
+      .eq('id', this.usuarioId)
+      .single();
     if (error || !data) {
       this.notificar('No se pudo cargar tu perfil.', 'error');
       this.cargando.set(false);
       return;
     }
-    this.base.set(data);
-    this.form = this.extraer(data);
+    const perfil = { ...data, fecha_nacimiento: data.fecha_nacimiento ?? '' };
+    this.base.set(perfil);
+    this.form = this.extraer(perfil);
     this.original = JSON.stringify(this.form);
     this.cargando.set(false);
   }
@@ -142,13 +152,20 @@ export class EditarPerfilComponent implements OnInit {
     out.avatar_marco = out.avatar_marco || 'nivel';
     out.insignias_destacadas = [...(out.insignias_destacadas ?? [])];
     out.maquinas_maneja = [...(out.maquinas_maneja ?? [])];
-    out.visibilidad_whatsapp = out.visibilidad_whatsapp || 'publico';
-    out.visibilidad_direccion = out.visibilidad_direccion || 'conectados';
-    out.visibilidad_cnpj = out.visibilidad_cnpj || 'conectados';
     if ('cantidad_maquinas' in out) out.cantidad_maquinas = Number(out.cantidad_maquinas) || 0;
     if ('cantidad_operarios' in out) out.cantidad_operarios = Number(out.cantidad_operarios) || 0;
     if ('cep' in out) out.cep = out.cep ?? '';
     if ('cnpj' in out) out.cnpj = out.cnpj ?? '';
+    if ('modalidad_comercial' in out) {
+      const tipoTienda = String(src.tipo_tienda ?? '').toLowerCase();
+      out.modalidad_comercial = out.modalidad_comercial ||
+        (['ferinha', 'feirinha'].includes(tipoTienda) ? 'Feirinha' : tipoTienda === 'firma' ? 'Firma' : 'Ambos');
+    }
+    if ('apodo' in out) out.apodo = out.apodo ?? '';
+    if ('fecha_nacimiento' in out) out.fecha_nacimiento = out.fecha_nacimiento ?? '';
+    if ('es_aspirante' in out) out.es_aspirante = !!out.es_aspirante;
+    if ('pais_origen' in out) out.pais_origen = out.pais_origen || 'Brasil';
+    if ('pais_residencia' in out) out.pais_residencia = out.pais_residencia || 'Brasil';
     if ('modalidad_trabajo' in out) out.modalidad_trabajo = out.modalidad_trabajo || 'Individual';
     for (const k of ['tiene_vehiculo', 'trabaja_en_casal', 'busca_alojamiento', 'alojamiento_propio']) {
       if (k in out) out[k] = !!out[k];
@@ -265,9 +282,11 @@ export class EditarPerfilComponent implements OnInit {
     if ((f.nombre_completo ?? '').trim().length < 3) e['nombre_completo'] = 'Escribe al menos 3 caracteres.';
     if ((f.lema ?? '').length > 80) e['lema'] = 'Máximo 80 caracteres.';
     if ((f.bio_taller ?? '').length > 280) e['bio_taller'] = 'Máximo 280 caracteres.';
+    if ('apodo' in f && (f.apodo ?? '').trim().length > 30) e['apodo'] = 'Máximo 30 caracteres.';
     if ('cep' in f && f.cep && f.cep.replace(/\D/g, '').length !== 8) e['cep'] = 'El CEP tiene 8 dígitos.';
     if ('cantidad_maquinas' in f && f.cantidad_maquinas < 0) e['cantidad_maquinas'] = 'No puede ser negativo.';
     if ('cantidad_operarios' in f && f.cantidad_operarios < 0) e['cantidad_operarios'] = 'No puede ser negativo.';
+    if (!this.esMayorDeEdad(f.fecha_nacimiento)) e['fecha_nacimiento'] = 'Debes tener al menos 18 años.';
     this.errores = e;
     return Object.keys(e).length === 0;
   }
@@ -283,6 +302,8 @@ export class EditarPerfilComponent implements OnInit {
       payload.nombre_completo = payload.nombre_completo.trim();
       payload.lema = (payload.lema ?? '').trim() || null;
       payload.bio_taller = (payload.bio_taller ?? '').trim() || null;
+      if ('apodo' in payload) payload.apodo = (payload.apodo ?? '').trim() || null;
+      if ('es_aspirante' in payload) payload.es_aspirante = !!payload.es_aspirante;
       if ('cep' in payload) payload.cep = payload.cep ? payload.cep.replace(/\D/g, '') : null;
       if ('cnpj' in payload) payload.cnpj = payload.cnpj ? payload.cnpj.replace(/\D/g, '') : null;
 
@@ -302,6 +323,8 @@ export class EditarPerfilComponent implements OnInit {
       const { error } = await this.db.from('perfiles').update(payload).eq('id', this.usuarioId);
       if (error) throw error;
 
+      cachePerfiles.delete(this.usuarioId);
+      cacheContextos.clear();
       this.base.update(b => ({ ...b, ...payload }));
       this.form = this.extraer(this.base());
       this.original = JSON.stringify(this.form);
@@ -318,6 +341,17 @@ export class EditarPerfilComponent implements OnInit {
   cancelar() {
     if (this.sucio && !confirm('Tienes cambios sin guardar. Salir de todos modos?')) return;
     this.router.navigate([ROL_PANEL[this.rol()] ?? '/feed']);
+  }
+
+  fechaNacimientoMaxima(): string {
+    const max = new Date();
+    max.setFullYear(max.getFullYear() - 18);
+    return `${max.getFullYear()}-${String(max.getMonth() + 1).padStart(2, '0')}-${String(max.getDate()).padStart(2, '0')}`;
+  }
+
+  private esMayorDeEdad(fecha: string | null | undefined): boolean {
+    if (!fecha) return false;
+    return fecha <= this.fechaNacimientoMaxima();
   }
 
   notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {

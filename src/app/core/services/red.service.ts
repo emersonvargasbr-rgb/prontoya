@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { SupabaseService } from './supabase.service';
 import { uno } from '../utils/helpers';
+import { CAMPOS_PERFIL_PUBLICO } from '../utils/cache-perfil';
 
 /** Una persona en una lista (seguidor, seguido, conexión o integrante del equipo). */
 export interface PersonaRed {
@@ -65,7 +66,7 @@ export class RedService {
     if (!limpio) return null;
 
     const esUuid = UUID_RE.test(limpio);
-    const query = this.db.from('perfiles').select(CAMPOS);
+    const query = this.db.from('perfiles_publicos').select(CAMPOS_PERFIL_PUBLICO);
 
     const { data, error } = esUuid
       ? await query.eq('id', limpio.match(UUID_RE)![0].toLowerCase()).maybeSingle()

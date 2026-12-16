@@ -7,6 +7,14 @@ export const OTRO = '__otro__';
 /** Valor del filtro del feed: "ciudades fuera de la lista". */
 export const ZONA_OTRAS = '__otras_zonas__';
 
+/** Países disponibles para nacionalidad y residencia laboral en Brasil. */
+export const PAISES_ORIGEN = [
+  'Brasil', 'Bolivia', 'Venezuela', 'Haití', 'Perú', 'Paraguay',
+  'Colombia', 'Cuba', 'Argentina', 'Angola', 'China', 'Otro',
+];
+
+export const MODALIDADES_COMERCIALES = ['Feirinha', 'Firma', 'Ambos'] as const;
+
 export interface ItemCatalogo {
   id: string;
   nombre: string;
@@ -113,7 +121,7 @@ const MAQUINAS_COMPLEMENTARIAS: ItemCatalogo[] = [
 /** Catálogo completo: máquinas de helpers.ts + complementarias, sin duplicados. */
 export const MAQUINARIA: ItemCatalogo[] = (() => {
   const base: ItemCatalogo[] = Array.isArray(MAQUINAS)
-    ? MAQUINAS.map((m: any) => ({ id: String(m.id ?? m.nombre), nombre: String(m.nombre ?? m.id) }))
+    ? MAQUINAS.map(m => ({ id: String(m.id ?? m.nombre), nombre: String(m.nombre ?? m.id) }))
     : [];
   const vistos = new Set(base.flatMap(i => [i.id.toLowerCase(), i.nombre.toLowerCase()]));
   const extras = MAQUINAS_COMPLEMENTARIAS.filter(
@@ -142,7 +150,16 @@ export const POLOS_TEXTILES: string[] = [
   'Fortaleza - CE', 'Salvador - BA', 'Recife - PE', 'Manaus - AM',
 ].filter(p => !(ZONAS as readonly string[]).includes(p));
 
-export const esZonaDelCatalogo = (z: string): boolean => (ZONAS as readonly string[]).includes(z);
+/** Zonas de São Paulo y polos textiles, compartidos por registro, perfiles y publicaciones. */
+export const ZONAS_CATALOGO: string[] = [...new Set([...ZONAS, ...POLOS_TEXTILES])];
+
+export const ESPECIALIDADES_POR_ROL: Record<string, string[]> = {
+  oficina: ESPECIALIDADES_TALLER,
+  tienda: ESPECIALIDADES_TALLER,
+  funcionario: PUESTOS_Y_OFICIOS,
+};
+
+export const esZonaDelCatalogo = (z: string): boolean => ZONAS_CATALOGO.includes(z);
 
 /** "hace 5 min", "hace 3 h", "hace 2 d". */
 export function tiempoRelativo(iso: string): string {

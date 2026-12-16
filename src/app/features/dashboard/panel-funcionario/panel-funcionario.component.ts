@@ -402,7 +402,7 @@ export class PanelFuncionarioComponent implements OnInit {
     const id = this.usuarioId;
     try {
       const [perf, subActiva, asig, post, pubs, emp, evals, stats, nConexiones, nAmigos] = await Promise.all([
-        this.db.from('perfiles').select('*').eq('id', id).single(),
+        this.db.from('perfiles_publicos').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db
           .from('asignaciones_funcionarios')
