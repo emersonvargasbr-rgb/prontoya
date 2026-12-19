@@ -116,10 +116,13 @@ export class VerificarDocumentoComponent implements OnInit {
     const { data: { user } } = await this.db.auth.getUser();
     if (!user) { this.router.navigate(['/login']); return; }
 
-    const { data, error: perfilError } = await this.db.from('perfiles')
-      .select('id, rol, verificado, documento_verificado, documento_tipo, estado_documento, documento, cnpj')
-      .eq('id', user.id)
-      .maybeSingle();
+    const [{ data, error: perfilError }, docsRes] = await Promise.all([
+      this.db.from('perfiles')
+        .select('id, rol, verificado, documento_verificado, documento_tipo, estado_documento')
+        .eq('id', user.id)
+        .maybeSingle(),
+      this.db.rpc('obtener_documentos_perfil'),
+    ]);
 
     if (perfilError || !data) {
       this.error.set('No se pudieron cargar los datos de verificación. Intenta de nuevo.');
@@ -127,8 +130,14 @@ export class VerificarDocumentoComponent implements OnInit {
       return;
     }
 
-    this.perfil.set(data);
-    const docInicial = data.cnpj || data.documento || '';
+    const docs = Array.isArray(docsRes.data) ? docsRes.data[0] : docsRes.data;
+    const perfilCompleto = {
+      ...data,
+      documento: docs?.documento ?? null,
+      cnpj: docs?.cnpj ?? null,
+    };
+    this.perfil.set(perfilCompleto);
+    const docInicial = perfilCompleto.cnpj || perfilCompleto.documento || '';
     this.documento = docInicial ? this.brasilApi.formatearDocumento(docInicial) : '';
 
     const volver = this.route.snapshot.queryParamMap.get('volver');

@@ -1,7 +1,7 @@
 <div class="min-h-[calc(100dvh-var(--header-h,4rem))] overflow-x-hidden bg-[#F6F7F3] pb-24 text-[#14171A]">
   <app-toast [aviso]="aviso()" />
 
-  <div class="mx-auto w-full min-w-0 max-w-md space-y-3 px-2 pt-2 sm:max-w-2xl sm:px-4 sm:pt-4">
+  <div class="mx-auto w-full min-w-0 max-w-md space-y-3 px-2 pt-2 sm:max-w-2xl sm:px-1 sm:pt-4">
 
     @if (cargando()) {
       <!-- Esqueleto con la misma forma que el perfil: no hay saltos al cargar -->
@@ -43,10 +43,14 @@
         </div>
 
         <div class="-mt-12 flex flex-col items-center px-4 pb-4 text-center max-sm:pb-3">
-          <!-- Avatar centrado, con insignia de edición si es tu perfil -->
+          <!-- Avatar centrado: en perfil propio editar, en perfil ajeno ícono de WhatsApp (opaco si restringido) -->
           <div class="relative">
             <div class="rounded-full bg-white p-1 shadow-sm">
-              <app-avatar [nombre]="p.nombre_completo" tamano="xl" [verificado]="!!p.verificado"
+              <app-avatar [perfil]="p"
+                          [nombre]="p.nombre_completo"
+                          tamano="xl"
+                          [verificado]="false"
+                          insignia="ninguna"
                           [anillo]="g()?.claseAnillo ?? ''" />
             </div>
             @if (esMio()) {
@@ -54,12 +58,28 @@
                  class="absolute -bottom-0.5 -right-0.5 flex h-9 w-9 items-center justify-center rounded-full bg-white text-emerald-800 shadow ring-1 ring-slate-200 active:bg-slate-100">
                 <app-icon nombre="pencil" clase="h-4 w-4" />
               </a>
+            } @else {
+              <button type="button"
+                      (click)="whatsapp()"
+                      [disabled]="!whatsappEstado().habilitado"
+                      [attr.aria-label]="whatsappEstado().habilitado ? 'Abrir WhatsApp' : (whatsappEstado().motivo || 'WhatsApp no disponible')"
+                      [attr.title]="whatsappEstado().motivo || 'Contactar por WhatsApp'"
+                      class="absolute -bottom-0.5 -right-0.5 flex h-9 w-9 items-center justify-center rounded-full shadow ring-2 ring-white transition"
+                      [ngClass]="whatsappEstado().habilitado
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700 active:scale-95'
+                        : 'bg-slate-200 text-slate-500 opacity-50 cursor-not-allowed'">
+                <app-icon nombre="whatsapp" clase="h-4 w-4" />
+              </button>
             }
           </div>
 
           <h1 class="mt-2.5 flex max-w-full items-center justify-center gap-1.5 text-2xl font-extrabold leading-tight tracking-tight">
             <span class="truncate">{{ p.nombre_completo }}</span>
-            @if (p.verificado) { <app-icon nombre="verified" clase="h-5 w-5 shrink-0 text-emerald-700" /> }
+            @if (p.verificado || p.documento_verificado) {
+              <app-icon nombre="verified"
+                        clase="h-5 w-5 shrink-0 text-emerald-700"
+                        [attr.title]="insigniaDocumento() || 'Cuenta verificada'" />
+            }
           </h1>
           @if (p.rol === 'funcionario' && p.apodo) { <p class="text-sm font-semibold text-emerald-800">@{{ p.apodo }}</p> }
 
@@ -70,7 +90,7 @@
             </span>
             @if (insigniaDocumento(); as doc) {
               <span class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white">
-                <app-icon nombre="check" clase="h-3.5 w-3.5" /> {{ doc }}
+                <app-icon nombre="shield" clase="h-3.5 w-3.5" /> {{ doc }}
               </span>
             }
             @if (p.rol === 'funcionario' && p.es_aspirante) {
@@ -171,49 +191,67 @@
                 </div>
               }
 
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5 sm:gap-2">
                 @switch (vinculo().estado) {
                   @case ('ninguno') {
                     <button type="button" (click)="conectar()" [disabled]="procesando()"
-                            class="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#14171A] text-sm font-extrabold text-white transition active:scale-[0.98] disabled:opacity-50">
-                      <app-icon nombre="briefcase" clase="h-4 w-4" /> Trabajar
+                            class="flex h-10 sm:h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#14171A] px-3 text-xs sm:text-sm font-extrabold text-white transition active:scale-[0.98] disabled:opacity-50 whitespace-nowrap">
+                      <app-icon nombre="briefcase" clase="h-4 w-4 shrink-0" />
+                      <span>Trabajar</span>
                     </button>
                   }
                   @case ('enviado') {
-                    <button type="button" (click)="quitarVinculo()"
-                            class="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-slate-100 text-sm font-bold active:bg-slate-200">
-                      <app-icon nombre="clock" clase="h-4 w-4" /> <span class="truncate">Enviado, cancelar</span>
+                    <button type="button" (click)="abrirMenuAcciones()" [disabled]="procesando()"
+                            class="flex h-10 sm:h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs sm:text-sm font-bold text-amber-800 ring-1 ring-amber-200 transition active:bg-amber-100 whitespace-nowrap">
+                      <app-icon nombre="clock" clase="h-4 w-4 shrink-0 text-amber-700" />
+                      <span>Enviado</span>
+                      <app-icon nombre="chevron-down" clase="h-3.5 w-3.5 shrink-0 opacity-70" />
                     </button>
                   }
                   @case ('conectado') {
-                    <button type="button" (click)="quitarVinculo()"
-                            class="flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-700 text-sm font-extrabold text-white active:bg-emerald-800">
-                      <app-icon nombre="check" clase="h-4 w-4" /> En red laboral
+                    <button type="button" (click)="abrirMenuAcciones()" [disabled]="procesando()"
+                            class="flex h-10 sm:h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-700 px-3 text-xs sm:text-sm font-extrabold text-white transition active:bg-emerald-800 whitespace-nowrap">
+                      <app-icon nombre="check" clase="h-4 w-4 shrink-0" />
+                      <span>Conectado</span>
+                      <app-icon nombre="chevron-down" clase="h-3.5 w-3.5 shrink-0 opacity-80" />
                     </button>
                   }
                   @default {
-                    <span class="flex h-11 min-w-0 flex-1 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-500">Solicitud recibida</span>
+                    <button type="button" (click)="abrirMenuAcciones()"
+                            class="flex h-10 sm:h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[#EEF9D3] px-3 text-xs sm:text-sm font-extrabold text-[#14171A] ring-1 ring-emerald-200 active:opacity-90 whitespace-nowrap">
+                      <app-icon nombre="inbox" clase="h-4 w-4 shrink-0 text-emerald-800" />
+                      <span>Responder</span>
+                    </button>
                   }
                 }
 
                 <button type="button" (click)="alternarSeguir()" [disabled]="procesando()"
-                        class="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-4 text-sm font-bold transition active:scale-[0.98] disabled:opacity-50"
+                        class="flex h-10 sm:h-11 shrink-0 items-center justify-center gap-1 rounded-full px-3 sm:px-4 text-xs sm:text-sm font-bold transition active:scale-[0.98] disabled:opacity-50 whitespace-nowrap"
                         [ngClass]="siguiendo() ? 'bg-slate-100 text-[#14171A]' : 'bg-[#EEF9D3] text-[#14171A]'">
-                  <app-icon [nombre]="siguiendo() ? 'check' : 'plus'" clase="h-4 w-4" /> {{ siguiendo() ? 'Siguiendo' : 'Seguir' }}
+                  <app-icon [nombre]="siguiendo() ? 'check' : 'plus'" clase="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                  <span>{{ siguiendo() ? 'Siguiendo' : 'Seguir' }}</span>
                 </button>
 
-                @if (puedeVerContactoSeguro() && telefono()) {
-                  <button type="button" (click)="whatsapp()" aria-label="Abrir WhatsApp"
-                          class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-white active:bg-emerald-800">
-                    <app-icon nombre="chat" clase="h-5 w-5" />
-                  </button>
-                }
+                <button type="button"
+                        (click)="whatsapp()"
+                        [disabled]="!whatsappEstado().habilitado"
+                        [attr.aria-label]="whatsappEstado().habilitado ? 'Abrir WhatsApp' : (whatsappEstado().motivo || 'WhatsApp no disponible')"
+                        [attr.title]="whatsappEstado().motivo || 'Contactar por WhatsApp'"
+                        class="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full transition"
+                        [ngClass]="whatsappEstado().habilitado
+                          ? 'bg-emerald-700 text-white active:bg-emerald-800'
+                          : 'bg-slate-100 text-slate-400 opacity-50 cursor-not-allowed'">
+                  <app-icon nombre="whatsapp" clase="h-4 w-4 sm:h-5 sm:w-5" />
+                </button>
 
-                <button type="button" (click)="menuAcciones.set(true)" aria-label="Más acciones" aria-haspopup="dialog"
-                        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xl font-extrabold leading-none active:bg-slate-200">
-                  <span aria-hidden="true">⋯</span>
+                <button type="button" (click)="abrirMenuAcciones()" aria-label="Más acciones" aria-haspopup="dialog"
+                        class="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700 active:bg-slate-200">
+                  <app-icon nombre="dots" clase="h-5 w-5" />
                 </button>
               </div>
+              @if (!whatsappEstado().habilitado && whatsappEstado().motivo) {
+                <p class="text-[11px] font-medium text-slate-500">{{ whatsappEstado().motivo }}</p>
+              }
             }
           </div>
         </div>
@@ -227,27 +265,47 @@
       @switch (seccion()) {
 
         <!-- ------------------------------------------------ RESUMEN (solo tu perfil) -->
-        @case ('resumen') {
-          <section class="space-y-3">
-            <div class="rounded-[28px] bg-emerald-700 p-4 text-white shadow-sm max-sm:p-3">
-              <p class="text-xs font-bold text-white/80">Tu ID de usuario</p>
-              <p class="mt-1 font-mono text-2xl font-extrabold tracking-wider">{{ codigoJugador() }}</p>
-              <p class="mt-1 text-xs text-white/75">Compártelo para que te sumen a la división de un corte.</p>
-              <div class="mt-3 grid grid-cols-2 gap-2">
-                <button type="button" (click)="copiarCodigo()" class="flex h-10 items-center justify-center gap-1.5 rounded-full bg-white/15 text-xs font-bold active:bg-white/25">
-                  @if (copiadoCodigo()) { <app-icon nombre="check" clase="h-3.5 w-3.5" /> } {{ copiadoCodigo() ? 'Copiado' : 'Copiar ID' }}
-                </button>
-                <button type="button" (click)="copiarInvitacion()" class="flex h-10 items-center justify-center rounded-full bg-[#14171A] text-xs font-extrabold active:opacity-90">
-                  {{ copiadoInvitacion() ? 'Invitación copiada' : 'Copiar invitación' }}
-                </button>
-              </div>
-            </div>
-            @defer (on viewport; prefetch on idle) {
-              <app-gamificacion [perfil]="p" modo="resumen" [editable]="esMio()" />
-            } @placeholder {
-              <div class="h-40 animate-pulse rounded-[28px] bg-slate-200/60"></div>
-            }
-          </section>
+      @case ('resumen') {
+  <section class="min-w-0 w-full max-w-full space-y-3 overflow-x-clip">
+    <div class="min-w-0 overflow-hidden bg-emerald-700 p-3.5 text-white shadow-sm sm:rounded-[28px] sm:p-4">
+      <p class="text-xs font-bold text-white/80">Tu ID de usuario</p>
+      <p class="mt-1 min-w-0 break-all font-mono text-xl font-extrabold tracking-wide sm:text-2xl sm:tracking-wider">
+        {{ codigoJugador() }}
+      </p>
+      <p class="mt-1 text-xs leading-snug text-white/75">
+        Compártelo para que te sumen a la división de un corte.
+      </p>
+
+      <div class="mt-3 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          (click)="copiarCodigo()"
+          class="flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-full bg-white/15 px-3 text-xs font-bold active:bg-white/25"
+        >
+          @if (copiadoCodigo()) {
+            <app-icon nombre="check" clase="h-3.5 w-3.5 shrink-0" />
+          }
+          <span class="truncate">{{ copiadoCodigo() ? 'Copiado' : 'Copiar ID' }}</span>
+        </button>
+
+        <button
+          type="button"
+          (click)="copiarInvitacion()"
+          class="flex h-10 min-w-0 items-center justify-center rounded-full bg-[#14171A] px-3 text-xs font-extrabold active:opacity-90"
+        >
+          <span class="truncate">{{ copiadoInvitacion() ? 'Invitación copiada' : 'Copiar invitación' }}</span>
+        </button>
+      </div>
+    </div>
+
+    @defer (on viewport; prefetch on idle) {
+      <div class="min-w-0 overflow-hidden">
+        <app-gamificacion [perfil]="p" modo="resumen" [editable]="esMio()" />
+      </div>
+    } @placeholder {
+      <div class="h-40 w-full animate-pulse rounded-3xl bg-slate-200/60 sm:rounded-[28px]"></div>
+    }
+  </section>
         }
 
         <!-- ------------------------------------------------ PERFIL (indicadores + ficha): se pinta sin consultas extra -->
@@ -461,8 +519,9 @@
                   @for (c of conexiones(); track c.perfil?.id ?? $index) {
                     <li>
                       <a [routerLink]="['/perfil-usuario', c.perfil?.id]" class="flex flex-col items-center gap-1.5 rounded-3xl bg-white px-1 py-3 text-center ring-1 ring-slate-200 active:bg-slate-50">
-                        <app-avatar [nombre]="c.perfil?.nombre_completo" [verificado]="!!c.perfil?.verificado"
-                                    [icono]="c.perfil?.avatar_icono" [svgId]="c.perfil?.avatar_svg_id" [color]="c.perfil?.avatar_color" [marco]="c.perfil?.avatar_marco" />
+                        <app-avatar [perfil]="c.perfil"
+                                    [nombre]="c.perfil?.nombre_completo"
+                                    [verificado]="!!c.perfil?.verificado" />
                         <span class="w-full truncate px-1 text-[11px] font-extrabold">{{ c.perfil?.nombre_completo }}</span>
                         <span class="w-full truncate px-1 text-[10px] text-slate-500">{{ roles[c.perfil?.rol]?.txt }}</span>
                       </a>
@@ -483,41 +542,181 @@
     }
   </div>
 
-  <!-- ============================================================ HOJA: MÁS ACCIONES -->
+  <!-- ============================================================ HOJA: MÁS ACCIONES (estilo Facebook) -->
   @if (menuAcciones() && perfil(); as p) {
-    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Más acciones">
-      <button type="button" class="absolute inset-0 bg-slate-900/50" aria-label="Cerrar" (click)="menuAcciones.set(false)"></button>
-      <div class="relative w-full max-w-md rounded-t-3xl bg-white p-2 shadow-xl pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
-        <div class="mx-auto my-1.5 h-1 w-10 rounded-full bg-slate-300 sm:hidden"></div>
-        <p class="truncate px-3 pb-1 pt-2 text-xs font-bold text-slate-500">{{ p.nombre_completo }}</p>
+    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Acciones de perfil">
+      <button type="button" class="absolute inset-0 bg-slate-900/50 backdrop-blur-[1px]" aria-label="Cerrar" (click)="menuAcciones.set(false)"></button>
+      <div class="relative w-full max-w-md rounded-t-3xl bg-white shadow-2xl pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:rounded-3xl">
+        <div class="mx-auto mt-2 h-1 w-10 rounded-full bg-slate-300 sm:hidden"></div>
 
-        @switch (amistad().estado) {
-          @case ('ninguno') {
-            <button type="button" (click)="solicitarAmistad()" [disabled]="procesando()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold active:bg-slate-100">
-              <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EEF9D3]"><app-icon nombre="user-plus" clase="h-4 w-4" /></span> Agregar como amigo
+        <!-- Cabecera compacta estilo bottom-sheet -->
+        <div class="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+          <div class="flex min-w-0 items-center gap-2.5">
+            <app-avatar [perfil]="p" [nombre]="p.nombre_completo" tamano="sm" [verificado]="false" insignia="ninguna" />
+            <div class="min-w-0">
+              <p class="truncate text-sm font-extrabold text-slate-900">{{ p.nombre_completo }}</p>
+              <p class="truncate text-[11px] text-slate-500">{{ roles[p.rol]?.txt || 'Perfil' }}@if (p.zona_ubicacion) { · {{ p.zona_ubicacion }} }</p>
+            </div>
+          </div>
+          <button type="button" (click)="menuAcciones.set(false)" aria-label="Cerrar"
+                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 active:bg-slate-200">
+            <app-icon nombre="x" clase="h-4 w-4" />
+          </button>
+        </div>
+
+        <div class="max-h-[70dvh] space-y-1 overflow-y-auto p-2">
+          <!-- 1. Vínculo / conexión laboral -->
+          @switch (vinculo().estado) {
+            @case ('ninguno') {
+              <button type="button" (click)="menuAcciones.set(false); conectar()" [disabled]="procesando()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-white"><app-icon nombre="briefcase" clase="h-4 w-4" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block">Enviar solicitud laboral</span>
+                  <span class="block text-[11px] font-normal text-slate-500">Conectar para trabajar y ver historial</span>
+                </span>
+              </button>
+            }
+            @case ('enviado') {
+              <button type="button" (click)="quitarVinculo()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold text-amber-800 hover:bg-amber-50/70 active:bg-amber-50">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700"><app-icon nombre="clock" clase="h-4 w-4" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block">Cancelar solicitud enviada</span>
+                  <span class="block text-[11px] font-normal text-slate-500">Tu solicitud de conexión sigue en espera</span>
+                </span>
+              </button>
+            }
+            @case ('recibido') {
+              <button type="button" (click)="menuAcciones.set(false); responder(true)" [disabled]="procesando()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold text-emerald-800 hover:bg-emerald-50/70 active:bg-emerald-50">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><app-icon nombre="check" clase="h-4 w-4" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block">Aceptar conexión laboral</span>
+                  <span class="block text-[11px] font-normal text-slate-500">Confirmar que quieren trabajar juntos</span>
+                </span>
+              </button>
+              <button type="button" (click)="menuAcciones.set(false); responder(false)" [disabled]="procesando()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600"><app-icon nombre="x" clase="h-4 w-4" /></span>
+                <span>Rechazar solicitud laboral</span>
+              </button>
+            }
+            @case ('conectado') {
+              <button type="button" (click)="quitarVinculo()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><app-icon nombre="check" clase="h-4 w-4" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block">Desconectar vínculo laboral</span>
+                  <span class="block text-[11px] font-normal text-slate-500">Están conectados en ProntoYA</span>
+                </span>
+              </button>
+            }
+          }
+
+          <!-- 2. Equipo (cuando un empleador visita a un operario) -->
+          @if (puedeGestionarEquipo()) {
+            @if (enEquipo()) {
+              <button type="button" (click)="quitarDeEquipo()" [disabled]="procesando()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-800"><app-icon nombre="users" clase="h-4 w-4" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block">En tu equipo · retirar</span>
+                  <span class="block text-[11px] font-normal text-slate-500">Desactivar de tu lista de operarios</span>
+                </span>
+              </button>
+            } @else {
+              <button type="button" (click)="sumarAEquipo()" [disabled]="procesando()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-800"><app-icon nombre="user-plus" clase="h-4 w-4" /></span>
+                <span class="min-w-0 flex-1">
+                  <span class="block">Sumar a mi equipo</span>
+                  <span class="block text-[11px] font-normal text-slate-500">Asignar cortes y liquidaciones desde tu panel</span>
+                </span>
+              </button>
+            }
+          } @else if (enEquipo()) {
+            <button type="button" (click)="irAGestionEquipo()"
+                    class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-100 text-teal-800"><app-icon nombre="users" clase="h-4 w-4" /></span>
+              <span class="min-w-0 flex-1">
+                <span class="block">Equipo de trabajo activo</span>
+                <span class="block text-[11px] font-normal text-slate-500">Ir a gestionar en mi panel</span>
+              </span>
             </button>
           }
-          @case ('enviada') {
-            <button type="button" (click)="quitarAmistad()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold active:bg-slate-100">
-              <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100"><app-icon nombre="clock" clase="h-4 w-4" /></span> Solicitud enviada, cancelar
-            </button>
-          }
-          @case ('amigos') {
-            <button type="button" (click)="quitarAmistad()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold active:bg-slate-100">
-              <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-white"><app-icon nombre="check" clase="h-4 w-4" /></span> Son amigos, eliminar
-            </button>
-          }
-        }
 
-        @if (puedoEvaluar()) {
-          <a [routerLink]="['/evaluar', p.id]" (click)="menuAcciones.set(false)" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-sm font-bold active:bg-slate-100">
-            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-yellow-100 text-yellow-700"><app-icon nombre="star" clase="h-4 w-4" /></span> Calificar
-          </a>
-        }
+          <!-- 3. Amistad -->
+          @switch (amistad().estado) {
+            @case ('ninguno') {
+              <button type="button" (click)="solicitarAmistad()" [disabled]="procesando()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EEF9D3] text-emerald-900"><app-icon nombre="user-plus" clase="h-4 w-4" /></span>
+                <span>Agregar como amigo</span>
+              </button>
+            }
+            @case ('enviada') {
+              <button type="button" (click)="quitarAmistad()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700"><app-icon nombre="clock" clase="h-4 w-4" /></span>
+                <span>Cancelar solicitud de amistad</span>
+              </button>
+            }
+            @case ('recibida') {
+              <button type="button" (click)="menuAcciones.set(false); responderAmistad(true)" [disabled]="procesando()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800"><app-icon nombre="check" clase="h-4 w-4" /></span>
+                <span>Aceptar solicitud de amistad</span>
+              </button>
+            }
+            @case ('amigos') {
+              <button type="button" (click)="quitarAmistad()"
+                      class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-white"><app-icon nombre="check" clase="h-4 w-4" /></span>
+                <span>Son amigos · eliminar</span>
+              </button>
+            }
+          }
 
-        <button type="button" (click)="abrirDenuncia()" class="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold text-rose-600 active:bg-rose-50">
-          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-rose-50"><app-icon nombre="alert" clase="h-4 w-4" /></span> Denunciar cuenta
-        </button>
+          <!-- 4. WhatsApp directo -->
+          <button type="button" (click)="menuAcciones.set(false); whatsapp()" [disabled]="!whatsappEstado().habilitado"
+                  class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold transition"
+                  [ngClass]="whatsappEstado().habilitado ? 'hover:bg-slate-50 active:bg-slate-100' : 'opacity-50 cursor-not-allowed'">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full"
+                  [ngClass]="whatsappEstado().habilitado ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-400'">
+              <app-icon nombre="whatsapp" clase="h-4 w-4" />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block">Contactar por WhatsApp</span>
+              @if (!whatsappEstado().habilitado && whatsappEstado().motivo) {
+                <span class="block text-[11px] font-normal text-slate-500">{{ whatsappEstado().motivo }}</span>
+              }
+            </span>
+          </button>
+
+          <!-- 5. Evaluar -->
+          @if (puedoEvaluar()) {
+            <a [routerLink]="['/evaluar', p.id]" (click)="menuAcciones.set(false)"
+               class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-yellow-100 text-yellow-700"><app-icon nombre="star" clase="h-4 w-4" /></span>
+              <span>Calificar experiencia</span>
+            </a>
+          }
+
+          <!-- 6. Copiar enlace del perfil -->
+          <button type="button" (click)="copiarEnlacePerfil()"
+                  class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold hover:bg-slate-50 active:bg-slate-100">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-700"><app-icon nombre="link" clase="h-4 w-4" /></span>
+            <span>Copiar enlace del perfil</span>
+          </button>
+
+          <!-- 7. Reportar -->
+          <button type="button" (click)="abrirDenuncia()"
+                  class="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left text-sm font-bold text-rose-600 hover:bg-rose-50/70 active:bg-rose-50">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-50 text-rose-600"><app-icon nombre="alert" clase="h-4 w-4" /></span>
+            <span>Reportar / denunciar cuenta</span>
+          </button>
+        </div>
       </div>
     </div>
   }
@@ -579,8 +778,9 @@
             @for (sol of solicitudesAmistad(); track sol.id) {
               <div class="flex items-center justify-between gap-2 rounded-2xl bg-[#F6F7F3] p-2.5">
                 <a [routerLink]="['/perfil-usuario', sol.solicitante?.id]" (click)="cerrarModalAmistades()" class="flex min-w-0 flex-1 items-center gap-2.5">
-                  <app-avatar [nombre]="sol.solicitante?.nombre_completo" [verificado]="!!sol.solicitante?.verificado"
-                              [icono]="sol.solicitante?.avatar_icono" [svgId]="sol.solicitante?.avatar_svg_id" [color]="sol.solicitante?.avatar_color" [marco]="sol.solicitante?.avatar_marco" />
+                  <app-avatar [perfil]="sol.solicitante"
+                              [nombre]="sol.solicitante?.nombre_completo"
+                              [verificado]="!!sol.solicitante?.verificado" />
                   <span class="min-w-0">
                     <span class="block truncate text-xs font-extrabold">{{ sol.solicitante?.nombre_completo }}</span>
                     <span class="block truncate text-[11px] text-slate-500">{{ roles[sol.solicitante?.rol]?.txt }}@if (sol.solicitante?.zona_ubicacion) {, {{ sol.solicitante?.zona_ubicacion }}}</span>

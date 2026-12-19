@@ -115,6 +115,45 @@
         </app-panel-inicio>
       </section>
 
+      <!-- ============================================== PROPUESTAS (Bandeja unificada) -->
+      <section *ngIf="seccion() === 'propuestas'" class="space-y-4 max-sm:space-y-2">
+        <app-bandeja-propuestas
+          [usuarioId]="usuarioId"
+          [perfil]="perfil()"
+          [extraEnviadasCount]="postulaciones().length"
+          (pendientesCambio)="propuestasPendientes.set($event)"
+          (cambio)="cargar()">
+
+          <div extra-enviadas class="space-y-3 max-sm:space-y-1.5" *ngIf="postulaciones().length > 0">
+            <h2 class="text-sm font-bold text-slate-900">Postulaciones a vacantes</h2>
+            <article *ngFor="let p of postulaciones()" class="space-y-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-5 max-sm:space-y-1.5 max-sm:p-2">
+              <div class="flex items-start gap-3.5 max-sm:gap-2">
+                <app-avatar [nombre]="p.publicacion?.creador?.nombre_completo" [verificado]="!!p.publicacion?.creador?.verificado"
+                            [icono]="p.publicacion?.creador?.avatar_icono" [svgId]="p.publicacion?.creador?.avatar_svg_id" [color]="p.publicacion?.creador?.avatar_color" [marco]="p.publicacion?.creador?.avatar_marco" />
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2 max-sm:gap-1">
+                    <a [routerLink]="['/trabajo', p.publicacion?.id]" class="truncate text-sm font-bold text-slate-900 hover:underline">{{ p.publicacion?.titulo }}</a>
+                    <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold max-sm:px-1" [ngClass]="claseEstado(p.estado)">{{ p.estado }}</span>
+                  </div>
+                  <p class="mt-0.5 text-xs text-stone-500">
+                    {{ p.publicacion?.creador?.nombre_completo }} · {{ p.publicacion?.creador?.zona_ubicacion }} · enviada {{ p.created_at | date:'dd/MM/yyyy' }}
+                  </p>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-3 max-sm:gap-1 max-sm:pt-1.5">
+                <button *ngIf="p.estado === 'Aceptado'" type="button"
+                        (click)="whatsapp(p.publicacion?.creador?.telefono, p.publicacion?.creador?.nombre_completo, p.publicacion?.titulo)" [ngClass]="ui.btnPrimario" class="!py-2 shadow-sm">
+                  <app-icon nombre="chat" clase="w-4 h-4" /> Escribir por WhatsApp
+                </button>
+                <button *ngIf="p.estado === 'Pendiente'" type="button" (click)="retirarPostulacion(p)" [ngClass]="ui.btnPeligro" class="!py-2">
+                  <app-icon nombre="x" clase="w-4 h-4" /> Retirar postulación
+                </button>
+              </div>
+            </article>
+          </div>
+        </app-bandeja-propuestas>
+      </section>
+
       <!-- ============================================== MIS TRABAJOS -->
       <section *ngIf="seccion() === 'trabajos'" class="space-y-5 max-sm:space-y-2.5">
 
@@ -184,97 +223,61 @@
         </div>
       </section>
 
-      <!-- ============================================ POSTULACIONES -->
-      <section *ngIf="seccion() === 'postulaciones'" class="space-y-3 max-sm:space-y-1.5">
-        <div *ngIf="postulaciones().length === 0" class="rounded-3xl border border-dashed border-stone-300 bg-white p-10 text-center shadow-sm max-sm:p-5">
-          <app-icon nombre="briefcase" clase="mx-auto h-10 w-10 text-stone-400" />
-          <p class="mt-3 text-base font-bold text-slate-800 max-sm:mt-1.5">No te has postulado a ninguna vacante</p>
-          <a routerLink="/feed" [ngClass]="ui.btnOscuro" class="mt-4 inline-flex items-center gap-2 max-sm:mt-2 max-sm:gap-1"><app-icon nombre="search" clase="w-4 h-4" /> Buscar empleos</a>
-        </div>
-
-        <article *ngFor="let p of postulaciones()" class="space-y-3 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm sm:p-5 max-sm:space-y-1.5 max-sm:p-2">
-          <div class="flex items-start gap-3.5 max-sm:gap-2">
-            <app-avatar [nombre]="p.publicacion?.creador?.nombre_completo" [verificado]="!!p.publicacion?.creador?.verificado"
-                        [icono]="p.publicacion?.creador?.avatar_icono" [svgId]="p.publicacion?.creador?.avatar_svg_id" [color]="p.publicacion?.creador?.avatar_color" [marco]="p.publicacion?.creador?.avatar_marco" />
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-2 max-sm:gap-1">
-                <a [routerLink]="['/trabajo', p.publicacion?.id]" class="truncate text-sm font-bold text-slate-900 hover:underline">{{ p.publicacion?.titulo }}</a>
-                <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold max-sm:px-1" [ngClass]="claseEstado(p.estado)">{{ p.estado }}</span>
-              </div>
-              <p class="mt-0.5 text-xs text-stone-500">
-                {{ p.publicacion?.creador?.nombre_completo }} · {{ p.publicacion?.creador?.zona_ubicacion }} · enviada {{ p.created_at | date:'dd/MM/yyyy' }}
-              </p>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-3 max-sm:gap-1 max-sm:pt-1.5">
-            <button *ngIf="p.estado === 'Aceptado'" type="button"
-                    (click)="whatsapp(p.publicacion?.creador?.telefono, p.publicacion?.creador?.nombre_completo, p.publicacion?.titulo)" [ngClass]="ui.btnPrimario" class="!py-2 shadow-sm">
-              <app-icon nombre="chat" clase="w-4 h-4" /> Escribir por WhatsApp
-            </button>
-            <button *ngIf="p.estado === 'Pendiente'" type="button" (click)="retirarPostulacion(p)" [ngClass]="ui.btnPeligro" class="!py-2">
-              <app-icon nombre="x" clase="w-4 h-4" /> Retirar postulación
-            </button>
-          </div>
-        </article>
-      </section>
-
       <!-- ===================================================== RED -->
       <section *ngIf="seccion() === 'red'" class="space-y-4 max-sm:space-y-2">
+        <app-red-personas [perfilId]="usuarioId" rol="funcionario" (cambio)="cargar()">
+          <div *ngIf="solicitudesAmistad().length"
+               class="rounded-2xl border border-teal-200 bg-teal-50/50 p-4 shadow-sm sm:p-5 max-sm:p-2">
+            <div class="flex items-center justify-between gap-2 max-sm:gap-1">
+              <h2 class="text-sm font-bold text-slate-900">
+                Solicitudes de conexión ({{ solicitudesAmistad().length }})
+              </h2>
+              <span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800 max-sm:px-1.5">
+                Pendientes
+              </span>
+            </div>
 
-        <!-- Solicitudes de amistad recibidas -->
-        <div *ngIf="solicitudesAmistad().length"
-             class="rounded-2xl border border-teal-200 bg-teal-50/50 p-4 shadow-sm sm:p-5 max-sm:p-2">
-          <div class="flex items-center justify-between gap-2 max-sm:gap-1">
-            <h2 class="text-sm font-bold text-slate-900">
-              Solicitudes de amistad ({{ solicitudesAmistad().length }})
-            </h2>
-            <span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800 max-sm:px-1.5">
-              Pendientes
-            </span>
-          </div>
-
-          <ul class="mt-3 divide-y divide-teal-100 overflow-hidden rounded-xl border border-teal-200/70 bg-white max-sm:mt-1.5">
-            <li *ngFor="let sol of solicitudesAmistad()"
-                class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 max-sm:gap-1.5 max-sm:px-2 max-sm:py-1.5">
-              <div class="flex min-w-0 items-center gap-2.5 max-sm:gap-1.5">
-                <app-avatar [nombre]="sol.solicitante?.nombre_completo"
-                            [verificado]="!!sol.solicitante?.verificado"
-                            [icono]="sol.solicitante?.avatar_icono"
-                            [svgId]="sol.solicitante?.avatar_svg_id"
-                            [color]="sol.solicitante?.avatar_color"
-                            [marco]="sol.solicitante?.avatar_marco" />
-                <div class="min-w-0">
-                  <p class="truncate text-sm font-semibold text-slate-900">
-                    {{ sol.solicitante?.nombre_completo }}
-                  </p>
-                  <p class="truncate text-xs text-slate-500">
-                    {{ sol.solicitante?.rol }}
-                    <span *ngIf="sol.solicitante?.zona_ubicacion"> · {{ sol.solicitante.zona_ubicacion }}</span>
-                  </p>
+            <ul class="mt-3 divide-y divide-teal-100 overflow-hidden rounded-xl border border-teal-200/70 bg-white max-sm:mt-1.5">
+              <li *ngFor="let sol of solicitudesAmistad()"
+                  class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 max-sm:gap-1.5 max-sm:px-2 max-sm:py-1.5">
+                <div class="flex min-w-0 items-center gap-2.5 max-sm:gap-1.5">
+                  <app-avatar [nombre]="sol.solicitante?.nombre_completo"
+                              [verificado]="!!sol.solicitante?.verificado"
+                              [icono]="sol.solicitante?.avatar_icono"
+                              [svgId]="sol.solicitante?.avatar_svg_id"
+                              [color]="sol.solicitante?.avatar_color"
+                              [marco]="sol.solicitante?.avatar_marco" />
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-slate-900">
+                      {{ sol.solicitante?.nombre_completo }}
+                    </p>
+                    <p class="truncate text-xs text-slate-500">
+                      {{ sol.solicitante?.rol }}
+                      <span *ngIf="sol.solicitante?.zona_ubicacion"> · {{ sol.solicitante.zona_ubicacion }}</span>
+                    </p>
+                  </div>
                 </div>
-              </div>
 
-              <div class="flex shrink-0 items-center gap-1.5 max-sm:gap-1">
-                <button type="button"
-                        (click)="responderSolicitudAmistad(sol.id, true)"
-                        [disabled]="procesandoAmistad()"
-                        [ngClass]="ui.btnPrimario"
-                        class="!px-3 !py-1.5 !text-xs">
-                  Aceptar
-                </button>
-                <button type="button"
-                        (click)="responderSolicitudAmistad(sol.id, false)"
-                        [disabled]="procesandoAmistad()"
-                        [ngClass]="ui.btnSecundario"
-                        class="!px-3 !py-1.5 !text-xs">
-                  Rechazar
-                </button>
-              </div>
-            </li>
-          </ul>
-        </div>
-
-        <app-red-personas [perfilId]="usuarioId" rol="funcionario" (cambio)="cargar()" />
+                <div class="flex shrink-0 items-center gap-1.5 max-sm:gap-1">
+                  <button type="button"
+                          (click)="responderSolicitudAmistad(sol.id, true)"
+                          [disabled]="procesandoAmistad()"
+                          [ngClass]="ui.btnPrimario"
+                          class="!px-3 !py-1.5 !text-xs">
+                    Aceptar
+                  </button>
+                  <button type="button"
+                          (click)="responderSolicitudAmistad(sol.id, false)"
+                          [disabled]="procesandoAmistad()"
+                          [ngClass]="ui.btnSecundario"
+                          class="!px-3 !py-1.5 !text-xs">
+                    Rechazar
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </app-red-personas>
       </section>
 
       <!-- ================================================== ANUNCIOS -->

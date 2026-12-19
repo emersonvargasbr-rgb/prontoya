@@ -41,26 +41,54 @@ export class TarjetaTrabajoComponent {
     return tipo === 'busco_corte' ? 'scissors' : tipo === 'busco_oficina' ? 'building' : 'user';
   }
 
+  get maquinas(): string[] {
+    const req = Array.isArray(this.t.maquinas_requeridas) ? this.t.maquinas_requeridas.filter(Boolean) : [];
+    if (req.length > 0) return req;
+    const delCreador = Array.isArray(this.t.maquinas_creador)
+      ? this.t.maquinas_creador
+      : (Array.isArray(this.t.creador?.maquinas_maneja) ? this.t.creador.maquinas_maneja : []);
+    return delCreador.filter(Boolean);
+  }
+
+  get maquinasTexto(): string {
+    const m = this.maquinas;
+    if (!m.length) return '';
+    const nombres = m.slice(0, 2).map((x: string) => nombreMaquina(x));
+    const extra = m.length > 2 ? ` +${m.length - 2}` : '';
+    return nombres.join(', ') + extra;
+  }
+
   get dato(): string {
     const t = this.t;
     if (this.esEmpleo) {
       if (!(t.pago_por_pieza > 0)) return 'Pago a convenir';
-      const mod = t.modalidad_pago === 'salario_mensual' ? ' mensual' : t.modalidad_pago === 'salario_semanal' ? ' semanal' : ' por pieza';
+      const mod = t.modalidad_pago === 'salario_mensual' ? ' mensual' : t.modalidad_pago === 'salario_semanal' ? ' semanal' : ' / pieza';
       return moneda(t.pago_por_pieza) + mod;
     }
-    if (t.cantidad_piezas > 0) return `${Number(t.cantidad_piezas).toLocaleString('pt-BR')} piezas a ${moneda(t.pago_por_pieza)}`;
+    if (t.cantidad_piezas > 0 && t.pago_por_pieza > 0) {
+      return `${moneda(t.pago_por_pieza)} / pza · ${Number(t.cantidad_piezas).toLocaleString('pt-BR')} pzas`;
+    }
+    if (t.cantidad_piezas > 0) return `${Number(t.cantidad_piezas).toLocaleString('pt-BR')} pzas`;
+    if (t.capacidad_produccion) return `Capacidad: ${t.capacidad_produccion}`;
     return t.especialidad_taller || 'Capacidad disponible';
   }
 
-  /** Etiquetas de condiciones de una vacante. */
+  /** Etiquetas de condiciones rápidas (cama dentro, casal, capacidad/tejido). */
   get condiciones(): string[] {
     const t = this.t;
-    if (t.tipo_publicacion !== 'busco_funcionario') return [];
     const c: string[] = [];
-    if (t.modalidad_alojamiento === 'cama_dentro') c.push('Cama dentro');
-    else if (t.modalidad_alojamiento === 'cama_fuera') c.push('Cama fuera');
-    if (t.modalidad_contratacion === 'casal') c.push('Acepta casal');
-    if (t.ofrece_comida) c.push('Incluye comida');
+    if (t.tipo_publicacion === 'busco_funcionario') {
+      if (t.modalidad_alojamiento === 'cama_dentro' || t.ofrece_alojamiento) c.push('Cama dentro');
+      else if (t.modalidad_alojamiento === 'cama_fuera') c.push('Cama fuera');
+      if (t.modalidad_contratacion === 'casal') c.push('Acepta casal');
+      if (t.ofrece_comida) c.push('Comida');
+    } else if (t.tipo_publicacion === 'busco_trabajo') {
+      if (t.busca_alojamiento || t.creador?.busca_alojamiento) c.push('Busca cama dentro');
+      if (t.trabaja_en_casal || t.creador?.trabaja_en_casal) c.push('Trabaja en casal');
+    } else {
+      if (t.capacidad_produccion) c.push(String(t.capacidad_produccion));
+      if (t.tipo_tejido) c.push(String(t.tipo_tejido));
+    }
     return c;
   }
 }

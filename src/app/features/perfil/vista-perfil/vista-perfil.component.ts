@@ -5,7 +5,9 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { EstadoVinculo, SocialService } from '../../../core/services/social.service';
-import { TipoLista } from '../../../core/services/red.service';
+import { RedService, TipoLista } from '../../../core/services/red.service';
+import { SesionService } from '../../../core/services/sesion.service';
+import { CatalogoService } from '../../../core/services/catalogo.service';
 import { ROL_ETIQUETA, ROL_PANEL, TIPO_PUBLICACION, abrirWhatsApp, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { nombreMaquina } from '../../../core/utils/catalogos';
 import { calcularGamificacion, estiloPortada } from '../../../core/utils/gamificacion';
@@ -170,7 +172,11 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   // ============================================================ DERIVADOS
   esMio = computed(() => !!this.yoId && this.yoId === this.perfilId);
   esAmigo = computed(() => this.amistad().estado === 'amigos');
-  g = computed(() => (this.perfil() ? calcularGamificacion(this.perfil()) : null));
+  yoRol = computed<string>(() => this.sesion.usuario()?.rol ?? '');
+  puedeGestionarEquipo = computed<boolean>(() =>
+    !this.esMio() && !!this.yoId && ['tienda', 'oficina'].includes(this.yoRol()) && this.perfil()?.rol === 'funcionario'
+  );
+  g = computed(() => (this.perfil() ? calcularGamificacion(this.perfil(), this.catalogo.logros()) : null));
   portada = computed(() => { const p = this.perfil(); return p ? estiloPortada(p.color_portada, p.patron_portada) : {}; });
 
   /** Seguidores sale de la fila del perfil (ya cargada); sólo "siguiendo" viene del contexto. */
@@ -184,6 +190,24 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     if (!this.esAmigo() && this.vinculo().estado !== 'conectado') return false;
     if (!this.comparteWhatsappEnAnuncio()) return false;
     return (this.perfil()?.visibilidad_whatsapp ?? 'conectados') !== 'privado';
+  });
+
+  whatsappEstado = computed<{ habilitado: boolean; motivo: string | null }>(() => {
+    if (this.esMio()) return { habilitado: false, motivo: 'Es tu propio perfil' };
+    if (!this.yoId) return { habilitado: false, motivo: 'Inicia sesión para contactar por WhatsApp' };
+    if (!this.contextoListo()) return { habilitado: false, motivo: 'Comprobando permisos de contacto...' };
+    const vis = this.perfil()?.visibilidad_whatsapp ?? 'conectados';
+    if (vis === 'privado') return { habilitado: false, motivo: 'El usuario configuró su WhatsApp como privado' };
+    if (!this.esAmigo() && this.vinculo().estado !== 'conectado') {
+      return { habilitado: false, motivo: 'Disponible cuando conecten o sean amigos' };
+    }
+    if (!this.comparteWhatsappEnAnuncio()) {
+      return { habilitado: false, motivo: 'WhatsApp no habilitado en anuncios activos' };
+    }
+    if (!this.telefono()) {
+      return { habilitado: false, motivo: 'Este perfil no registró número de WhatsApp' };
+    }
+    return { habilitado: true, motivo: null };
   });
 
   insigniaDocumento = computed<string | null>(() => {
@@ -201,15 +225,15 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     return `PRT-${limpio.slice(0, 6).padEnd(6, 'X')}`;
   });
 
-  cupoCorteTexto = computed<string>(() => {
-    const p = this.perfil();
-    if (!p) return '1 compañero';
-    const vigente = planVigente(p.plan, p.plan_vigente_hasta);
-    const max = maxCompanerosCorteDePlan(p.rol, vigente);
-    if (max === null) return 'Sin cupo configurado (R$)';
-    if (p.rol === 'funcionario' && max === 1) return 'Hasta 1 compañero (casal, R$)';
-    return `Hasta ${max} compañeros (R$)`;
-  });
+ cupoCorteTexto = computed<string>(() => {
+  const p = this.perfil();
+  if (!p) return '1 compañero';
+  const vigente = planVigente(p.plan, p.plan_vigente_hasta);
+  const max = maxCompanerosCorteDePlan(p.rol, vigente);
+  if (max === null) return 'Sin cupo configurado';
+  if (p.rol === 'funcionario' && max === 1) return 'Hasta 1 compañero (casal)';
+  return max === 1 ? 'Hasta 1 compañero' : `Hasta ${max} compañeros`;
+});
 
   mensajeInvitacion = computed<string>(() => {
     const nombre = this.perfil()?.nombre_completo ?? 'un compañero';
@@ -277,7 +301,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     const f: { etq: string; val: string }[] = [];
     if (p.especialidad_principal) f.push({ etq: 'Especialidad', val: p.especialidad_principal });
     if (p.zona_ubicacion) f.push({ etq: 'Zona', val: p.zona_ubicacion });
-    f.push({ etq: 'División de cortes (R$)', val: this.cupoCorteTexto() });
+    f.push({ etq: 'División de cortes', val: this.cupoCorteTexto() });
     const tipoTienda = String(p.tipo_tienda ?? '').toLowerCase();
     const modalidadComercial = p.modalidad_comercial ??
       (['ferinha', 'feirinha'].includes(tipoTienda) ? 'Feirinha' : tipoTienda === 'firma' ? 'Firma' : null);
@@ -309,23 +333,26 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   trayectoria = computed(() => {
     const p = this.perfil();
     if (!p) return [] as { etq: string; val: string }[];
+    const anio = p.created_at ? new Date(p.created_at).getFullYear() : NaN;
     return [
       { etq: 'Trabajos', val: Number(p.operaciones_cerradas || 0).toLocaleString('pt-BR') },
       { etq: 'Piezas', val: Number(p.piezas_totales || 0).toLocaleString('pt-BR') },
       { etq: p.rol === 'funcionario' ? 'Empleadores' : 'Equipo', val: String(p.equipo_count || 0) },
-      { etq: 'Desde', val: p.created_at ? new Date(p.created_at).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }) : '-' },
+      { etq: 'Desde', val: Number.isFinite(anio) ? String(anio) : '-' },
     ];
   });
 
   constructor(
     private route: ActivatedRoute, private router: Router,
     private supabaseService: SupabaseService, private social: SocialService,
+    private red: RedService, private sesion: SesionService, private catalogo: CatalogoService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
 
   // ============================================================ CICLO DE VIDA
   ngOnInit() {
+    void this.catalogo.cargar();
     // La sesión está en el dispositivo: se lee en paralelo con la petición del perfil, no antes.
     this.sesionLista = this.db.auth.getSession()
       .then(({ data: { session } }) => { this.yoId = session?.user?.id ?? ''; })
@@ -337,7 +364,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
 
   // ============================================================ CARGA POR FASES
   /**
-   * Fase 1 (bloquea el pintado): sólo la fila del perfil, o la copia en caché si existe.
+   * Fase 1 (bloquea el pintado): usa caché si es completo y reciente; si es parcial o viejo revalida en segundo plano.
    * Fase 2 (no bloquea): `perfil_contexto()` en una sola llamada.
    * Fase 3 (bajo demanda): anuncios, reseñas y conexiones al abrir su pestaña.
    */
@@ -345,8 +372,11 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     if (!id) { this.noEncontrado.set(true); this.cargando.set(false); return; }
     const token = ++this.tokenCarga;
 
-    const enCache = cachePerfiles.get(id);
-    const perfilP = enCache ? Promise.resolve(enCache) : this.traerPerfil(id);
+    const lectura = cachePerfiles.leerDetalle(id);
+    const enCache = lectura?.valor;
+    const perfilP = (lectura?.completo && lectura.fresco)
+      ? Promise.resolve(enCache)
+      : this.traerPerfil(id);
     perfilP.catch(() => {});                // si se descarta, no queda como error sin capturar
     await this.sesionLista;
     if (token !== this.tokenCarga) return;
@@ -361,7 +391,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
       const fresco = await perfilP;
       if (token !== this.tokenCarga) return;
       if (!fresco) { this.perfil.set(null); this.noEncontrado.set(true); return; }
-      if (!enCache) cachePerfiles.set(id, fresco);
+      cachePerfiles.set(id, fresco, true);
       this.perfil.set(fresco);
     } catch (e) {
       if (token !== this.tokenCarga) return;
@@ -846,9 +876,78 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   }
 
   // ============================================================ VARIOS
+  abrirMenuAcciones() {
+    this.menuAcciones.set(true);
+  }
+
+  async copiarEnlacePerfil() {
+    const id = this.perfil()?.id ?? this.perfilId;
+    const url = `${window.location.origin}/perfil-usuario/${id}`;
+    this.menuAcciones.set(false);
+    try {
+      await navigator.clipboard.writeText(url);
+      this.notificar('Enlace del perfil copiado.');
+    } catch {
+      this.notificar('No se pudo copiar el enlace.', 'error');
+    }
+  }
+
+  async sumarAEquipo() {
+    this.menuAcciones.set(false);
+    if (!this.exigirSesion() || !this.puedeGestionarEquipo() || this.procesando()) return;
+    this.procesando.set(true);
+    try {
+      await this.red.sumarAlEquipo(this.yoId, this.perfilId);
+      this.enEquipo.set(true);
+      this.perfil.update(p => p ? ({ ...p, equipo_count: (p.equipo_count || 0) + 1 }) : p);
+      cachePerfiles.delete(this.perfilId);
+      this.refrescarContexto();
+      this.notificar('Operario sumado a tu equipo.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo sumar al equipo.'), 'error');
+    } finally {
+      this.procesando.set(false);
+    }
+  }
+
+  quitarDeEquipo() {
+    this.menuAcciones.set(false);
+    if (!this.exigirSesion() || !this.puedeGestionarEquipo()) return;
+    this.abrirConfirmacion(
+      '¿Retirar del equipo?',
+      `${this.perfil()?.nombre_completo || 'Este operario'} pasará a estado inactivo en tu equipo.`,
+      'Retirar',
+      () => this.ejecutarQuitarDeEquipo(),
+    );
+  }
+
+  private async ejecutarQuitarDeEquipo() {
+    if (this.procesando()) return;
+    this.procesando.set(true);
+    try {
+      const { error } = await this.db
+        .from('empleados')
+        .update({ estado: 'Inactivo', fecha_salida: new Date().toISOString() })
+        .eq('empleador_id', this.yoId)
+        .eq('funcionario_id', this.perfilId)
+        .eq('estado', 'Activo');
+      if (error) throw error;
+      this.enEquipo.set(false);
+      this.perfil.update(p => p ? ({ ...p, equipo_count: Math.max(0, (p.equipo_count || 0) - 1) }) : p);
+      cachePerfiles.delete(this.perfilId);
+      this.refrescarContexto();
+      this.notificar('Operario retirado de tu equipo.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo actualizar el equipo.'), 'error');
+    } finally {
+      this.procesando.set(false);
+    }
+  }
+
   whatsapp() {
-    if (!this.puedeVerContactoSeguro() || !this.telefono()) {
-      this.notificar('El contacto directo no está disponible según la privacidad configurada.', 'error');
+    const est = this.whatsappEstado();
+    if (!est.habilitado || !this.telefono()) {
+      this.notificar(est.motivo || 'El contacto directo no está disponible según la privacidad configurada.', 'error');
       return;
     }
     const p = this.perfil();
@@ -858,6 +957,10 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   }
 
   irAMiPanel() { this.router.navigate([ROL_PANEL[this.perfil()?.rol] ?? '/feed']); }
+  irAGestionEquipo() {
+    this.menuAcciones.set(false);
+    this.router.navigate([ROL_PANEL[this.yoRol()] ?? '/feed']);
+  }
 
   irAtras() {
     if (window.history.length > 1) window.history.back();

@@ -15,6 +15,98 @@ export const PAISES_ORIGEN = [
 
 export const MODALIDADES_COMERCIALES = ['Feirinha', 'Firma', 'Ambos'] as const;
 
+export interface OpcionSegmento {
+  v: string;
+  t: string;
+}
+
+export const OPCIONES_MODALIDAD_TRABAJO: OpcionSegmento[] = [
+  { v: 'Feirinha', t: 'Feirinha' },
+  { v: 'Firma', t: 'Firma' },
+  { v: 'Ambos', t: 'Ambos' },
+];
+
+export const OPCIONES_LOGISTICA: OpcionSegmento[] = [
+  { v: 'oficina_retira', t: 'Taller retira' },
+  { v: 'tienda_entrega', t: 'Tienda entrega' },
+  { v: 'acuerdo_mutuo', t: 'A combinar' },
+];
+
+export const OPCIONES_ALOJAMIENTO: OpcionSegmento[] = [
+  { v: 'cama_fuera', t: 'Cama fuera' },
+  { v: 'cama_dentro', t: 'Cama dentro' },
+  { v: 'opcional', t: 'A convenir' },
+];
+
+export const OPCIONES_CONTRATACION: OpcionSegmento[] = [
+  { v: 'individual', t: 'Individual' },
+  { v: 'casal', t: 'Casal' },
+  { v: 'equipo', t: 'Equipo' },
+];
+
+export const OPCIONES_PAGO: OpcionSegmento[] = [
+  { v: 'por_pieza', t: 'Por pieza' },
+  { v: 'salario_semanal', t: 'Semanal' },
+  { v: 'salario_mensual', t: 'Mensual' },
+];
+
+export const OPCIONES_TURNO: OpcionSegmento[] = [
+  { v: 'Diurno', t: 'Diurno' },
+  { v: 'Nocturno', t: 'Nocturno' },
+  { v: 'A combinar', t: 'A combinar' },
+];
+
+export type CampoBeneficioCondicion =
+  | 'ofrece_alojamiento'
+  | 'ofrece_comida'
+  | 'ofrece_wifi'
+  | 'ofrece_banio_privado';
+
+export const BENEFICIOS_CONDICIONES: { campo: CampoBeneficioCondicion; texto: string }[] = [
+  { campo: 'ofrece_alojamiento', texto: 'Vivienda' },
+  { campo: 'ofrece_comida', texto: 'Comida' },
+  { campo: 'ofrece_wifi', texto: 'Wi-Fi libre' },
+  { campo: 'ofrece_banio_privado', texto: 'Baño privado' },
+];
+
+export function etiquetaSegmento(opciones: OpcionSegmento[], valor: string | null | undefined, defecto = ''): string {
+  if (!valor) return defecto;
+  return opciones.find(o => o.v === valor)?.t ?? valor;
+}
+
+export function normalizarTextoBusqueda(s: string | null | undefined): string {
+  return (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+export function contieneEnlaceOTelefono(texto: string): boolean {
+  const tieneUrl = /(https?:\/\/|www\.|[a-z0-9-]+\.(com|com\.br|net|org|io|app|me|ly|gg|xyz|shop|store)(\/|\s|$))/i.test(texto);
+  const digitos = texto.replace(/\D/g, '');
+  return tieneUrl || digitos.length >= 8;
+}
+
+export function pareceSpamOTextoBasura(texto: string): boolean {
+  const limpio = texto.trim();
+  if (!limpio) return false;
+  if (/(.)\1{3,}/i.test(limpio)) return true;
+  if (/(gana dinero rápido|cripto|casino|apuestas|préstamo fácil|prestamo facil|sigueme|sígueme|whatsapp\.com|t\.me\/)/i.test(limpio)) return true;
+  const letras = limpio.replace(/[^a-zA-ZÀ-ÿ]/g, '');
+  if (letras.length >= 12) {
+    const mayusculas = letras.replace(/[^A-ZÀ-Ÿ]/g, '').length;
+    if (mayusculas / letras.length > 0.75) return true;
+  }
+  return false;
+}
+
+export function validarTextoLibreCatalogo(valor: string, etiqueta: string): string | null {
+  const v = valor.trim();
+  if (v.length < 3) return `Escribe ${etiqueta} (mínimo 3 caracteres).`;
+  if (v.length > 60) return `${etiqueta[0].toUpperCase()}${etiqueta.slice(1)} es demasiado largo (máximo 60 caracteres).`;
+  if (pareceSpamOTextoBasura(v) || contieneEnlaceOTelefono(v)) {
+    return `Revisa ${etiqueta}: no uses enlaces, teléfonos ni texto repetitivo.`;
+  }
+  return null;
+}
+
 export interface ItemCatalogo {
   id: string;
   nombre: string;

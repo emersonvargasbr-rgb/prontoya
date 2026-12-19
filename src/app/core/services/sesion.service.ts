@@ -115,11 +115,12 @@ export class SesionService {
   async cargarPendientes() {
     const id = this.userId;
     if (!id) return;
-    const [post, vinc] = await Promise.all([
+    const [post, vinc, prop] = await Promise.all([
       this.db.from('postulaciones_lotes').select('id', { count: 'exact', head: true }).eq('receptor_id', id).eq('estado', 'Pendiente'),
       this.db.from('vinculos').select('id', { count: 'exact', head: true }).eq('destinatario_id', id).eq('estado', 'Pendiente'),
+      this.db.from('propuestas').select('id', { count: 'exact', head: true }).eq('receptor_id', id).eq('estado', 'pendiente').gt('expira_en', new Date().toISOString()),
     ]);
-    this.pendientes.set((post.count ?? 0) + (vinc.count ?? 0));
+    this.pendientes.set((post.count ?? 0) + (vinc.count ?? 0) + (prop.count ?? 0));
   }
 
   async cerrarSesion() {

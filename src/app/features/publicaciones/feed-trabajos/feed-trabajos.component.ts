@@ -93,7 +93,7 @@ const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_
   cantidad_hijos_permitidos, modalidad_trabajo, capacidad_produccion, logistica_entrega, compartir_whatsapp,
   puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado, destacado_en,
   vip_imagen:vip_imagenes(publicacion_id,ruta),
-  creador:creador_id (id, nombre_completo, verificado, es_aspirante, especialidad_principal, zona_ubicacion, promedio_estrellas, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
+  creador:creador_id (id, nombre_completo, verificado, es_aspirante, especialidad_principal, zona_ubicacion, promedio_estrellas, maquinas_maneja, trabaja_en_casal, busca_alojamiento, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
 
 @Component({
   selector: 'app-feed-trabajos',
@@ -325,6 +325,9 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
       empresa: c?.nombre_completo || 'Anunciante',
       es_aspirante: !!c?.es_aspirante,
       especialidad_creador: c?.especialidad_principal ?? null,
+      maquinas_creador: Array.isArray(c?.maquinas_maneja) ? c.maquinas_maneja : [],
+      trabaja_en_casal: !!c?.trabaja_en_casal,
+      busca_alojamiento: !!c?.busca_alojamiento,
       verificado: !!c?.verificado,
       rating: c?.promedio_estrellas ?? 0,
       icono: c?.avatar_icono || c?.avatar_svg_id || null,

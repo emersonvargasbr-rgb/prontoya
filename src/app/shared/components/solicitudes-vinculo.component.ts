@@ -96,6 +96,7 @@ export class SolicitudesVinculoComponent implements OnInit {
   items = signal<any[]>([]);
   error = signal('');
   @Output() cambio = new EventEmitter<void>();
+  @Output() pendientesCambio = new EventEmitter<number>();
 
   solicitudesEmpleo = () =>
     this.items().filter(s => Boolean(s.publicacion_id || s.es_empleo || s.tipo_solicitud === 'empleo'));
@@ -116,6 +117,7 @@ export class SolicitudesVinculoComponent implements OnInit {
     try {
       const data = await this.social.solicitudesRecibidas();
       this.items.set(data.map((s: any) => ({ ...s, solicitante: uno(s.solicitante) })));
+      this.pendientesCambio.emit(this.items().length);
     } catch (e) { console.error(e); }
   }
 
@@ -124,6 +126,7 @@ export class SolicitudesVinculoComponent implements OnInit {
     try {
       await this.social.responderVinculo(s.id, aceptar);
       this.items.update(l => l.filter(x => x.id !== s.id));
+      this.pendientesCambio.emit(this.items().length);
       this.cambio.emit();
     } catch (e: any) {
       this.error.set(mensajeAmigable(e, 'No se pudo actualizar la solicitud.'));
@@ -148,6 +151,7 @@ export class SolicitudesVinculoComponent implements OnInit {
 
       await this.social.responderVinculo(s.id, true);
       this.items.update(l => l.filter(x => x.id !== s.id));
+      this.pendientesCambio.emit(this.items().length);
       this.cambio.emit();
     } catch (e: any) {
       console.error(e);

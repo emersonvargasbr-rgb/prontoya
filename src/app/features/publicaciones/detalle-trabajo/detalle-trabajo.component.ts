@@ -5,27 +5,33 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { EstadoVinculo, SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
-import { ROL_PANEL, TIPO_PUBLICACION, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
+import { CatalogoService } from '../../../core/services/catalogo.service';
+import { PropuestaItem, PropuestasService, WhatsappPropuestaInfo } from '../../../core/services/propuestas.service';
+import { ROL_ETIQUETA, ROL_PANEL, TIPO_PUBLICACION, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { ModalPropuestaComponent } from '../../../shared/components/modal-propuesta/modal-propuesta.component';
 import { nombreMaquina } from '../../../core/utils/catalogos';
+import { precargarPerfil, sincronizarPerfilParcialEnCache } from '../../../core/utils/cache-perfil';
+import { horasCooldownRestantes } from '../../../core/utils/propuestas';
 
 
 type Accion = 'login' | 'cerrado' | 'mio' | 'proponer' | 'postular_lote' | 'postular_empleo' | 'contactar_operario' | 'ninguna';
 
-const CAMPOS_CREADOR = `id, nombre_completo, rol, verificado, zona_ubicacion, promedio_estrellas,
+const CAMPOS_CREADOR = `id, nombre_completo, rol, verificado, documento_verificado, zona_ubicacion, promedio_estrellas,
   total_evaluaciones, especialidad_principal, visibilidad_whatsapp,
   avatar_svg_id, avatar_icono, avatar_color, avatar_marco`;
 @Component({
   selector: 'app-detalle-trabajo',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, ToastComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, ToastComponent, ModalPropuestaComponent],
   templateUrl: './detalle-trabajo.component.html',
 })
 export class DetalleTrabajoComponent implements OnInit {
   readonly ui = UI;
   readonly tipos = TIPO_PUBLICACION;
+  readonly roles = ROL_ETIQUETA;
   readonly claseEstado = claseEstado;
   readonly nombreMaquina = nombreMaquina;
 
@@ -49,6 +55,11 @@ export class DetalleTrabajoComponent implements OnInit {
   siguiendo = signal(false);
 
   mostrarModalOferta = signal(false);
+  mostrarModalEmpleo = signal(false);
+  miPropuestaEmpleo = signal<PropuestaItem | null>(null);
+  ultimoRechazoEmpleo = signal<PropuestaItem | null>(null);
+  propuestaEmpleoAceptada = signal<PropuestaItem | null>(null);
+  whatsappPropuesta = signal<WhatsappPropuestaInfo | null>(null);
   visorVip = signal(false);
   nivelZoomVip = signal(1);
   datosOferta = { descripcion_corte: '', cantidad_piezas: 500, pago_por_pieza: 2.5, tipo_tejido: '', logistica_entrega: 'acuerdo_mutuo' };
@@ -94,6 +105,55 @@ export class DetalleTrabajoComponent implements OnInit {
   );
 
   private amistadAceptada = signal(false);
+  private relacionCargada = signal(false);
+
+  whatsappEstado = computed<{ habilitado: boolean; motivo: string | null }>(() => {
+    if (!this.usuarioId) return { habilitado: false, motivo: 'Inicia sesión para contactar por WhatsApp' };
+    if (this.esMio()) return { habilitado: false, motivo: 'Este es tu propio anuncio' };
+    if (!this.relacionCargada()) return { habilitado: false, motivo: 'Comprobando permisos de contacto...' };
+    const wpProp = this.whatsappPropuesta();
+    if (wpProp?.habilitado && wpProp.telefono) return { habilitado: true, motivo: null };
+    if (!this.puedeCompartirWhatsapp()) {
+      return {
+        habilitado: false,
+        motivo: this.tipo() === 'busco_trabajo'
+          ? 'Disponible si el operario habilita WhatsApp en una propuesta o al conectar'
+          : 'WhatsApp desactivado por el anunciante en este aviso',
+      };
+    }
+    const vis = this.autor()?.visibilidad_whatsapp ?? 'publico';
+    if (vis === 'privado') return { habilitado: false, motivo: 'El anunciante configuró su WhatsApp como privado' };
+    if (!this.puedeUsarWhatsapp()) return { habilitado: false, motivo: 'Disponible al conectar o al habilitar contacto en una propuesta' };
+    if (!this.telefono()) return { habilitado: false, motivo: 'El anunciante no registró número de WhatsApp' };
+    return { habilitado: true, motivo: null };
+  });
+
+  horasCooldownEmpleo = computed<number>(() => {
+    const r = this.ultimoRechazoEmpleo();
+    if (!r) return 0;
+    return horasCooldownRestantes(r.respondida_en ?? r.updated_at ?? r.created_at, 24);
+  });
+
+  puedeOfertarTrabajo = computed<boolean>(() =>
+    this.accion() === 'contactar_operario'
+    && !this.miPropuestaEmpleo()
+    && !this.propuestaEmpleoAceptada()
+    && this.horasCooldownEmpleo() === 0
+  );
+
+  estadoOfertaTrabajo = computed<{ tipo: 'pendiente' | 'aceptada' | 'cooldown'; texto: string } | null>(() => {
+    if (this.miPropuestaEmpleo()) {
+      return { tipo: 'pendiente', texto: 'Ya enviaste una oferta de trabajo (pendiente de respuesta).' };
+    }
+    if (this.propuestaEmpleoAceptada()) {
+      return { tipo: 'aceptada', texto: 'Tu oferta fue aceptada. Revisa tu equipo en el panel.' };
+    }
+    const h = this.horasCooldownEmpleo();
+    if (h > 0) {
+      return { tipo: 'cooldown', texto: `Tu última oferta fue rechazada. Podrás enviar otra en ${h} h.` };
+    }
+    return null;
+  });
 
   /** Qué botón de negocio corresponde a este usuario con este anuncio. */
   accion = computed<Accion>(() => {
@@ -155,13 +215,15 @@ export class DetalleTrabajoComponent implements OnInit {
   constructor(
     private route: ActivatedRoute, private router: Router,
     private supabaseService: SupabaseService, private social: SocialService,
-    private planService: PlanService,
+    private planService: PlanService, private catalogo: CatalogoService,
+    private propuestasService: PropuestasService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
 
   async ngOnInit() {
     this.trabajoId = this.route.snapshot.paramMap.get('id') || '';
+    void this.catalogo.cargar();
     await this.cargarUsuario();
     await this.cargarDetalle();
   }
@@ -174,24 +236,36 @@ export class DetalleTrabajoComponent implements OnInit {
     if (data) this.rolUsuario = data.rol;
   }
 
+  precargarAutor() {
+    const id = this.autor()?.id;
+    if (id) void precargarPerfil(this.db, id);
+  }
+
   async cargarDetalle() {
     this.cargando.set(true);
     this.vipImagenUrl.set(null);
+    this.relacionCargada.set(false);
     try {
       const { data, error } = await this.db.from('publicaciones')
         .select(`*, creador:creador_id (${CAMPOS_CREADOR}), vip_imagen:vip_imagenes(publicacion_id,ruta)`)
         .eq('id', this.trabajoId).single();
       if (error) throw error;
-      this.trabajo.set({ ...data, creador: uno(data.creador) });
+      const autor = uno(data.creador);
+      if (autor) {
+        sincronizarPerfilParcialEnCache(autor);
+        void precargarPerfil(this.db, autor.id);
+      }
+      this.trabajo.set({ ...data, creador: autor });
       const vipImagen = uno(data.vip_imagen);
       if (this.esVipVigente() && vipImagen?.ruta) {
         this.vipImagenUrl.set(this.db.storage.from('vip-anuncios').getPublicUrl(vipImagen.ruta).data.publicUrl);
       }
 
       if (this.usuarioId && !this.esMio()) {
-        await Promise.all([this.cargarMiPostulacion(), this.cargarRelacion()]);
+        await Promise.all([this.cargarMiPostulacion(), this.cargarRelacion(), this.cargarMiPropuestaEmpleo()]);
         await this.cargarTelefono();
       }
+      this.relacionCargada.set(true);
     } catch (e) {
       console.error(e);
       this.trabajo.set(null);
@@ -204,6 +278,38 @@ export class DetalleTrabajoComponent implements OnInit {
     const { data } = await this.db.from('postulaciones_lotes').select('id, estado')
       .eq('publicacion_id', this.trabajoId).eq('taller_id', this.usuarioId).maybeSingle();
     this.miPostulacion.set(data ?? null);
+  }
+
+  private async cargarMiPropuestaEmpleo() {
+    const autorId = this.autor()?.id;
+    if (!autorId || !this.usuarioId || this.tipo() !== 'busco_trabajo' || !['tienda', 'oficina'].includes(this.rolUsuario)) {
+      this.miPropuestaEmpleo.set(null);
+      this.ultimoRechazoEmpleo.set(null);
+      this.propuestaEmpleoAceptada.set(null);
+      this.whatsappPropuesta.set(null);
+      return;
+    }
+    try {
+      const est = await this.propuestasService.buscarEstadoParaPublicacion(
+        this.usuarioId,
+        autorId,
+        this.trabajoId,
+        'empleo',
+      );
+      this.miPropuestaEmpleo.set(est.pendiente);
+      this.ultimoRechazoEmpleo.set(est.ultimoRechazo);
+      this.propuestaEmpleoAceptada.set(est.aceptada);
+
+      const propActiva = est.pendiente ?? est.aceptada;
+      if (propActiva) {
+        const wp = await this.propuestasService.obtenerWhatsapp(propActiva.id).catch(() => null);
+        this.whatsappPropuesta.set(wp);
+      } else {
+        this.whatsappPropuesta.set(null);
+      }
+    } catch (e) {
+      console.error('Error comprobando propuestas de empleo:', e);
+    }
   }
 
   private async cargarRelacion() {
@@ -300,6 +406,21 @@ export class DetalleTrabajoComponent implements OnInit {
   irALogin() { this.router.navigate(['/login']); }
   irAMiPanel() { this.router.navigate([ROL_PANEL[this.rolUsuario] ?? '/feed']); }
 
+  abrirModalOfertarTrabajo() {
+    if (!this.puedeOfertarTrabajo()) {
+      const st = this.estadoOfertaTrabajo();
+      if (st) this.notificar(st.texto, st.tipo === 'cooldown' ? 'error' : 'ok');
+      return;
+    }
+    this.mostrarModalEmpleo.set(true);
+  }
+
+  onPropuestaEmpleoEnviada(prop: PropuestaItem) {
+    this.miPropuestaEmpleo.set(prop);
+    this.mostrarModalEmpleo.set(false);
+    this.notificar('Propuesta de trabajo enviada. El operario la verá en su bandeja de Propuestas.');
+  }
+
   abrirModalOferta() {
     const t = this.trabajo();
     this.datosOferta = {
@@ -387,10 +508,21 @@ export class DetalleTrabajoComponent implements OnInit {
   }
 
   contactarWhatsApp() {
+    const est = this.whatsappEstado();
+    if (!est.habilitado) {
+      this.notificar(est.motivo || 'El anunciante no comparte su teléfono.', 'error');
+      return;
+    }
     const a = this.autor();
-    if (!abrirWhatsApp(this.telefono(), a?.nombre_completo ?? '', this.trabajo()?.titulo ?? '')) {
+    const tel = this.whatsappPropuesta()?.telefono || this.telefono();
+    if (!abrirWhatsApp(tel, a?.nombre_completo ?? '', this.trabajo()?.titulo ?? '')) {
       this.notificar('El anunciante no comparte su teléfono. Envíale una solicitud de conexión.', 'error');
     }
+  }
+
+  irAtras() {
+    if (window.history.length > 1) window.history.back();
+    else this.router.navigate(['/feed']);
   }
 
   compartir() {

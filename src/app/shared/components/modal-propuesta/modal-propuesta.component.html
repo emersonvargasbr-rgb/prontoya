@@ -1,0 +1,306 @@
+<div *ngIf="abierto"
+     class="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/55 p-0 sm:items-center sm:p-4"
+     role="dialog"
+     aria-modal="true"
+     [attr.aria-label]="tituloModal()"
+     (click)="cerrar.emit()">
+  <div class="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-3xl"
+       (click)="$event.stopPropagation()">
+
+    <!-- Indicador móvil + Cabecera -->
+    <div class="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300 sm:hidden"></div>
+    <header class="flex items-start justify-between gap-3 border-b border-stone-200/80 px-4 py-3.5 sm:px-5">
+      <div class="min-w-0">
+        <h2 class="text-base font-extrabold text-slate-900">{{ tituloModal() }}</h2>
+        <p class="mt-0.5 text-xs text-slate-500">{{ subtituloModal() }}</p>
+      </div>
+      <button type="button" (click)="cerrar.emit()" aria-label="Cerrar"
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-100 text-slate-600 hover:bg-stone-200">
+        <app-icon nombre="x" clase="h-4 w-4" />
+      </button>
+    </header>
+
+    <!-- Cuerpo con scroll -->
+    <form (ngSubmit)="enviar()" novalidate class="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-4 sm:px-5">
+
+      <!-- Autocompletar desde último anuncio -->
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2.5">
+        <div class="min-w-0">
+          <p class="text-xs font-bold text-emerald-950">¿Ya publicaste condiciones antes?</p>
+          <p class="text-[11px] text-emerald-800/80">Copia puesto, pago y requisitos al instante.</p>
+        </div>
+        <button type="button"
+                (click)="autocompletarDesdeUltimoAnuncio()"
+                [disabled]="cargandoAuto()"
+                class="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs ring-1 ring-emerald-200 transition hover:bg-emerald-100 disabled:opacity-50">
+          <app-icon nombre="copy" clase="h-3.5 w-3.5" />
+          <span>{{ cargandoAuto() ? 'Cargando...' : 'Autocompletar desde mi último anuncio' }}</span>
+        </button>
+      </div>
+
+      <p *ngIf="infoAuto()" class="rounded-xl bg-sky-50 px-3 py-2 text-xs font-medium text-sky-900">
+        {{ infoAuto() }}
+      </p>
+
+      <div *ngIf="errorMsg()" role="alert"
+           class="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700">
+        <app-icon nombre="alert" clase="mt-0.5 h-4 w-4 shrink-0" />
+        <span>{{ errorMsg() }}</span>
+      </div>
+
+      <!-- ===== EMPLEO ===== -->
+      <ng-container *ngIf="tipo === 'empleo'">
+        <div>
+          <label class="block text-xs font-bold text-slate-700">Puesto u oficio</label>
+          <select [(ngModel)]="form.puesto_trabajo" name="puesto_trabajo" [ngClass]="ui.inputGrande">
+            <option *ngFor="let p of puestos" [value]="p">{{ p }}</option>
+            <option [value]="otro">Otro puesto...</option>
+          </select>
+          <input *ngIf="form.puesto_trabajo === otro"
+                 type="text"
+                 [(ngModel)]="form.puesto_otro"
+                 name="puesto_otro"
+                 maxlength="60"
+                 placeholder="Especifica el puesto"
+                 [ngClass]="ui.inputGrande"
+                 class="mt-2" />
+        </div>
+
+        <div>
+          <p class="mb-1 text-xs font-bold text-slate-700">Modalidad de pago</p>
+          <div class="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1">
+            <button type="button"
+                    *ngFor="let o of opcPago"
+                    (click)="form.modalidad_pago = o.v"
+                    class="rounded-lg px-2 py-2 text-xs font-bold transition"
+                    [ngClass]="form.modalidad_pago === o.v ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-500'">
+              {{ o.t }}
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-bold text-slate-700">
+            Pago ofrecido (R$)
+            <input type="number"
+                   min="0.1"
+                   step="0.01"
+                   [max]="form.modalidad_pago === 'por_pieza' ? 50 : 25000"
+                   [(ngModel)]="form.pago_por_pieza"
+                   name="pago_por_pieza"
+                   required
+                   [placeholder]="form.modalidad_pago === 'por_pieza' ? 'Ej: 3.50' : 'Ej: 2800'"
+                   [ngClass]="ui.inputGrande" />
+          </label>
+          <label class="block text-xs font-bold text-slate-700">
+            Turno
+            <select [(ngModel)]="form.turno" name="turno" [ngClass]="ui.inputGrande">
+              <option *ngFor="let t of opcTurno" [value]="t.v">{{ t.t }}</option>
+            </select>
+          </label>
+        </div>
+
+        <div>
+          <p class="mb-1 text-xs font-bold text-slate-700">Vivienda / Alojamiento</p>
+          <div class="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1">
+            <button type="button"
+                    *ngFor="let o of opcAlojamiento"
+                    (click)="form.modalidad_alojamiento = o.v"
+                    class="rounded-lg px-2 py-2 text-xs font-bold transition"
+                    [ngClass]="form.modalidad_alojamiento === o.v ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-500'">
+              {{ o.t }}
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <p class="mb-1 text-xs font-bold text-slate-700">Modalidad (Individual / Casal)</p>
+          <div class="grid grid-cols-3 gap-1 rounded-xl bg-stone-100 p-1">
+            <button type="button"
+                    *ngFor="let o of opcContratacion"
+                    (click)="form.modalidad_contratacion = o.v"
+                    class="rounded-lg px-2 py-2 text-xs font-bold transition"
+                    [ngClass]="form.modalidad_contratacion === o.v ? 'bg-white text-teal-800 shadow-xs' : 'text-slate-500'">
+              {{ o.t }}
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between rounded-xl bg-stone-50 px-3 py-2 ring-1 ring-stone-200/80">
+          <span class="text-xs font-bold text-slate-700">
+            Hijos permitidos
+            <span class="block text-[11px] font-normal text-slate-500">
+              {{ form.cantidad_hijos_permitidos === 0 ? 'Sin hijos' : 'Hasta ' + form.cantidad_hijos_permitidos }}
+            </span>
+          </span>
+          <div class="flex items-center gap-2">
+            <button type="button" (click)="cambiarHijos(-1)" [disabled]="form.cantidad_hijos_permitidos <= 0"
+                    class="flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-bold ring-1 ring-stone-200 disabled:opacity-40">−</button>
+            <span class="w-4 text-center text-xs font-extrabold">{{ form.cantidad_hijos_permitidos }}</span>
+            <button type="button" (click)="cambiarHijos(1)" [disabled]="form.cantidad_hijos_permitidos >= 6"
+                    class="flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-bold ring-1 ring-stone-200 disabled:opacity-40">+</button>
+          </div>
+        </div>
+
+        <div>
+          <p class="mb-1.5 text-xs font-bold text-slate-700">Condiciones adicionales</p>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button"
+                    *ngFor="let b of beneficios"
+                    (click)="alternarBeneficio(b.campo)"
+                    class="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition"
+                    [ngClass]="form[b.campo] ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-slate-700 hover:bg-stone-200'">
+              <app-icon *ngIf="form[b.campo]" nombre="check" clase="h-3 w-3" />
+              <span>{{ b.texto }}</span>
+            </button>
+          </div>
+        </div>
+      </ng-container>
+
+      <!-- ===== LOTE ===== -->
+      <ng-container *ngIf="tipo === 'lote'">
+        <label class="block text-xs font-bold text-slate-700">
+          Descripción del corte / prenda
+          <input type="text"
+                 [(ngModel)]="form.descripcion_corte"
+                 name="descripcion_corte"
+                 required
+                 maxlength="120"
+                 placeholder="Ej: 400 vestidos canelados"
+                 [ngClass]="ui.inputGrande" />
+        </label>
+
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-bold text-slate-700">
+            Piezas
+            <input type="number" min="1" [(ngModel)]="form.cantidad_piezas" name="cantidad_piezas" required [ngClass]="ui.inputGrande" />
+          </label>
+          <label class="block text-xs font-bold text-slate-700">
+            Pago por pieza (R$)
+            <input type="number" min="0.1" step="0.01" [(ngModel)]="form.pago_por_pieza" name="pago_lote" required [ngClass]="ui.inputGrande" />
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-bold text-slate-700">
+            Tejido
+            <select [(ngModel)]="form.tipo_tejido" name="tipo_tejido" [ngClass]="ui.inputGrande">
+              <option *ngFor="let t of tejidos" [value]="t">{{ t }}</option>
+            </select>
+          </label>
+          <label class="block text-xs font-bold text-slate-700">
+            Logística
+            <select [(ngModel)]="form.logistica_entrega" name="logistica_entrega" [ngClass]="ui.inputGrande">
+              <option *ngFor="let o of opcLogistica" [value]="o.v">{{ o.t }}</option>
+            </select>
+          </label>
+        </div>
+      </ng-container>
+
+      <!-- ===== CORTE ===== -->
+      <ng-container *ngIf="tipo === 'corte'">
+        <label class="block text-xs font-bold text-slate-700">
+          Descripción o especialidad del corte
+          <input type="text"
+                 [(ngModel)]="form.descripcion_corte"
+                 name="descripcion_corte_corte"
+                 maxlength="120"
+                 placeholder="Ej: División de costura en malla"
+                 [ngClass]="ui.inputGrande" />
+        </label>
+        <div class="grid grid-cols-2 gap-3">
+          <label class="block text-xs font-bold text-slate-700">
+            Especialidad
+            <select [(ngModel)]="form.especialidad_taller" name="especialidad_taller" [ngClass]="ui.inputGrande">
+              <option *ngFor="let e of especialidades" [value]="e">{{ e }}</option>
+            </select>
+          </label>
+          <label class="block text-xs font-bold text-slate-700">
+            Tejido
+            <select [(ngModel)]="form.tipo_tejido" name="tipo_tejido_corte" [ngClass]="ui.inputGrande">
+              <option *ngFor="let t of tejidos" [value]="t">{{ t }}</option>
+            </select>
+          </label>
+        </div>
+      </ng-container>
+
+      <!-- Zona y máquinas compartidas -->
+      <div>
+        <label class="block text-xs font-bold text-slate-700">Zona o ciudad de trabajo</label>
+        <select [(ngModel)]="form.zona_ubicacion" name="zona_ubicacion" [ngClass]="ui.inputGrande">
+          <option *ngFor="let z of zonas" [value]="z">{{ z }}</option>
+          <option [value]="otro">Otra ciudad o zona...</option>
+        </select>
+        <input *ngIf="form.zona_ubicacion === otro"
+               type="text"
+               [(ngModel)]="form.zona_otra"
+               name="zona_otra"
+               maxlength="60"
+               placeholder="Escribe la zona o ciudad"
+               [ngClass]="ui.inputGrande"
+               class="mt-2" />
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700">Maquinaria ({{ form.maquinas_requeridas.length }})</span>
+          <button type="button" (click)="mostrarMaquinas.set(!mostrarMaquinas())"
+                  class="text-xs font-bold text-teal-700 hover:underline">
+            {{ mostrarMaquinas() ? 'Ocultar lista' : 'Elegir máquinas' }}
+          </button>
+        </div>
+
+        <div *ngIf="form.maquinas_requeridas.length" class="mt-1.5 flex flex-wrap gap-1.5">
+          <button type="button"
+                  *ngFor="let m of form.maquinas_requeridas"
+                  (click)="toggleMaquina(m)"
+                  class="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-900 ring-1 ring-teal-200">
+            <span>{{ nombreMaquina(m) }}</span>
+            <app-icon nombre="x" clase="h-3 w-3" />
+          </button>
+        </div>
+
+        <div *ngIf="mostrarMaquinas()" class="mt-2 space-y-2 rounded-2xl border border-stone-200 bg-stone-50 p-2.5">
+          <input type="search"
+                 [ngModel]="busquedaMaquina()"
+                 (ngModelChange)="busquedaMaquina.set($event)"
+                 [ngModelOptions]="{ standalone: true }"
+                 placeholder="Filtrar máquinas..."
+                 class="w-full rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs outline-none focus:border-teal-600" />
+          <div class="grid max-h-36 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+            <button type="button"
+                    *ngFor="let m of maquinasFiltradas()"
+                    (click)="toggleMaquina(m.id)"
+                    class="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition"
+                    [ngClass]="tieneMaquina(m.id) ? 'bg-teal-700 text-white' : 'bg-white text-slate-700 hover:bg-stone-100'">
+              <span class="truncate">{{ m.nombre }}</span>
+              <app-icon *ngIf="tieneMaquina(m.id)" nombre="check" clase="h-3.5 w-3.5 shrink-0" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <label class="block text-xs font-bold text-slate-700">
+        Mensaje adicional (opcional)
+        <textarea [(ngModel)]="form.mensaje"
+                  name="mensaje"
+                  rows="2"
+                  maxlength="1000"
+                  placeholder="Detalles del horario, inicio o ambiente de trabajo (sin enlaces ni teléfonos)"
+                  [ngClass]="ui.inputGrande"
+                  class="resize-none"></textarea>
+      </label>
+
+      <!-- Botones -->
+      <div class="flex gap-2.5 border-t border-stone-100 pt-3 pb-[env(safe-area-inset-bottom)]">
+        <button type="button" (click)="cerrar.emit()" [disabled]="enviando()" [ngClass]="ui.btnSecundario" class="flex-1">
+          Cancelar
+        </button>
+        <button type="submit" [disabled]="enviando()" [ngClass]="ui.btnPrimario" class="flex-1">
+          <app-icon nombre="briefcase" clase="h-4 w-4" />
+          <span>{{ enviando() ? 'Enviando...' : (propuestaEditarId ? 'Guardar ajuste' : 'Enviar propuesta') }}</span>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

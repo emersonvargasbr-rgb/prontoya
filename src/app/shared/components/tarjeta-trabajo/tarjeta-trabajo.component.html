@@ -24,32 +24,32 @@
     <span class="shrink-0 text-[10px] text-slate-400">{{ hace }}</span>
   </div>
 
-  <!-- Contenido -->
+  <!-- Contenido (escaneo rápido en 5s: pago/volumen, zona, máquinas, cama dentro/casal) -->
   <div class="min-w-0 flex-1 space-y-1 px-0.5">
     <h2 class="line-clamp-2 text-[13px] font-semibold leading-snug text-slate-900">
       {{ t.tipo_publicacion === 'busco_trabajo' && t.es_aspirante ? ('Aspirante a ' + (t.especialidad_creador || rubro || 'costura y confección')) : t.titulo }}
     </h2>
+    <p class="text-xs font-extrabold text-emerald-800">{{ dato }}</p>
     <span *ngIf="t.tipo_publicacion === 'busco_trabajo' && t.es_aspirante"
           class="inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
       Aspirante / Aprendiz
     </span>
-    <p class="flex items-center gap-1 text-[11px] text-slate-500">
+    <p class="flex items-center gap-1 text-[11px] font-medium text-slate-600">
       <app-icon nombre="pin" clase="h-3 w-3 shrink-0 text-emerald-700" /><span class="truncate">{{ zona }}</span>
+      <span *ngIf="rubro" class="truncate text-slate-400">· {{ rubro }}</span>
     </p>
-    <p *ngIf="rubro" class="truncate text-[11px] text-slate-500">{{ rubro }}</p>
-    <p *ngIf="t.maquinas_requeridas?.length" class="flex items-center gap-1 text-[11px] text-slate-500">
-      <app-icon nombre="cog" clase="h-3 w-3 shrink-0" />
-      <span class="truncate">{{ nombreMaquina(t.maquinas_requeridas[0]) }}</span>
-      <span *ngIf="t.maquinas_requeridas.length > 1" class="shrink-0 text-slate-400">+{{ t.maquinas_requeridas.length - 1 }}</span>
+    <p *ngIf="maquinasTexto" class="flex items-center gap-1 text-[11px] text-slate-600">
+      <app-icon nombre="cog" clase="h-3 w-3 shrink-0 text-slate-500" />
+      <span class="truncate">{{ maquinasTexto }}</span>
     </p>
-    <p *ngIf="condiciones.length" class="truncate text-[11px] font-medium text-emerald-700">{{ condiciones.join(', ') }}</p>
+    <p *ngIf="condiciones.length" class="truncate text-[11px] font-semibold text-teal-800">{{ condiciones.join(' · ') }}</p>
   </div>
 
-  <!-- Dato clave y acción -->
-  <div class="flex items-end justify-between gap-2 px-0.5 pb-0.5">
-    <span class="line-clamp-2 text-[13px] font-bold leading-tight text-emerald-800">{{ dato }}</span>
-    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm" [attr.aria-label]="logueado ? 'Ver anuncio' : 'Entrar para ver'">
-      <app-icon [nombre]="logueado ? 'arrow-left' : 'lock'" [clase]="logueado ? 'h-4 w-4 rotate-180' : 'h-4 w-4'" />
+  <!-- Acción -->
+  <div class="flex items-center justify-between gap-2 border-t border-stone-100 px-0.5 pt-1.5 pb-0.5">
+    <span class="truncate text-[11px] font-semibold text-slate-500">{{ logueado ? 'Ver condiciones' : 'Entrar para ver' }}</span>
+    <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm" [attr.aria-label]="logueado ? 'Ver anuncio' : 'Entrar para ver'">
+      <app-icon [nombre]="logueado ? 'arrow-left' : 'lock'" [clase]="logueado ? 'h-3.5 w-3.5 rotate-180' : 'h-3.5 w-3.5'" />
     </span>
   </div>
 </article>

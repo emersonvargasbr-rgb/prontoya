@@ -6,9 +6,11 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { PlanService } from '../../../core/services/plan.service';
 import { ROL_PANEL, mensajeAmigable } from '../../../core/utils/helpers';
 import {
-  ESPECIALIDADES_TALLER, MAQUINARIA, OTRO, POLOS_TEXTILES, PUESTOS_SIN_MAQUINA, PUESTOS_Y_OFICIOS,
-  ZONAS_CATALOGO,
-  TIPOS_TEJIDO, esMaquinaDelCatalogo, nombreMaquina,
+  BENEFICIOS_CONDICIONES, ESPECIALIDADES_TALLER, MAQUINARIA, OPCIONES_ALOJAMIENTO,
+  OPCIONES_CONTRATACION, OPCIONES_LOGISTICA, OPCIONES_MODALIDAD_TRABAJO, OPCIONES_PAGO,
+  OTRO, OpcionSegmento, POLOS_TEXTILES, PUESTOS_SIN_MAQUINA, PUESTOS_Y_OFICIOS,
+  TIPOS_TEJIDO, ZONAS_CATALOGO, contieneEnlaceOTelefono, esMaquinaDelCatalogo,
+  nombreMaquina, normalizarTextoBusqueda, pareceSpamOTextoBasura, validarTextoLibreCatalogo,
 } from '../../../core/utils/catalogos';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { comprimirImagen, validarImagen } from '../../../core/utils/imagenes';
@@ -38,7 +40,6 @@ const OPCIONES_POR_ROL: Record<string, Opcion[]> = {
 
 type CampoPicker = 'zona' | 'especialidad' | 'tejido' | 'puesto';
 interface GrupoPicker { titulo?: string; items: string[]; }
-interface OpcionSegmento { v: string; t: string; }
 
 const MAX_MAQUINAS_PROPIAS = 5;
 const DIAS_VIGENCIA = 7;
@@ -63,22 +64,12 @@ export class CrearPublicacionComponent implements OnInit {
   // Estilos compartidos del formulario (verde, bordes suaves, esquinas amplias)
   readonly inputCls = 'w-full rounded-2xl border border-emerald-100 bg-white px-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20';
 
-  // Listas cortas: se muestran como control segmentado (sin desplegable)
-  readonly opcModalidadTrabajo: OpcionSegmento[] = [
-    { v: 'Feirinha', t: 'Feirinha' }, { v: 'Firma', t: 'Firma' }, { v: 'Ambos', t: 'Ambos' },
-  ];
-  readonly opcLogistica: OpcionSegmento[] = [
-    { v: 'oficina_retira', t: 'Taller retira' }, { v: 'tienda_entrega', t: 'Tienda entrega' }, { v: 'acuerdo_mutuo', t: 'A combinar' },
-  ];
-  readonly opcAlojamiento: OpcionSegmento[] = [
-    { v: 'cama_fuera', t: 'Cama fuera' }, { v: 'cama_dentro', t: 'Cama dentro' }, { v: 'opcional', t: 'A convenir' },
-  ];
-  readonly opcContratacion: OpcionSegmento[] = [
-    { v: 'individual', t: 'Individual' }, { v: 'casal', t: 'Casal' }, { v: 'equipo', t: 'Equipo' },
-  ];
-  readonly opcPago: OpcionSegmento[] = [
-    { v: 'por_pieza', t: 'Por pieza' }, { v: 'salario_semanal', t: 'Semanal' }, { v: 'salario_mensual', t: 'Mensual' },
-  ];
+  // Listas cortas compartidas desde core/utils/catalogos
+  readonly opcModalidadTrabajo: OpcionSegmento[] = OPCIONES_MODALIDAD_TRABAJO;
+  readonly opcLogistica: OpcionSegmento[] = OPCIONES_LOGISTICA;
+  readonly opcAlojamiento: OpcionSegmento[] = OPCIONES_ALOJAMIENTO;
+  readonly opcContratacion: OpcionSegmento[] = OPCIONES_CONTRATACION;
+  readonly opcPago: OpcionSegmento[] = OPCIONES_PAGO;
 
   usuarioId = '';
 
@@ -100,12 +91,7 @@ export class CrearPublicacionComponent implements OnInit {
   vipImagenPreview = signal('');
   vipSlot = signal<number | null>(null);
 
-  readonly beneficios: { campo: 'ofrece_alojamiento' | 'ofrece_comida' | 'ofrece_wifi' | 'ofrece_banio_privado'; texto: string }[] = [
-    { campo: 'ofrece_alojamiento', texto: 'Vivienda' },
-    { campo: 'ofrece_comida', texto: 'Comida' },
-    { campo: 'ofrece_wifi', texto: 'Wi-Fi libre' },
-    { campo: 'ofrece_banio_privado', texto: 'Baño privado' },
-  ];
+  readonly beneficios = BENEFICIOS_CONDICIONES;
 
   // Hoja inferior de selección
   picker = signal<CampoPicker | 'maquinas' | null>(null);
@@ -270,7 +256,7 @@ export class CrearPublicacionComponent implements OnInit {
   cerrarConEscape() { this.cerrarPicker(); }
 
   private norm(s: string): string {
-    return (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    return normalizarTextoBusqueda(s);
   }
 
   private readonly etiquetaCampo: Record<CampoPicker, string> = {
@@ -518,33 +504,16 @@ export class CrearPublicacionComponent implements OnInit {
 
   // ============================================= REGLAS DE CALIDAD Y ANTI-SPAM
   private contieneEnlaceOTelefono(texto: string): boolean {
-    const tieneUrl = /(https?:\/\/|www\.|[a-z0-9-]+\.(com|com\.br|net|org|io|app|me|ly|gg|xyz|shop|store)(\/|\s|$))/i.test(texto);
-    const digitos = texto.replace(/\D/g, '');
-    return tieneUrl || digitos.length >= 8;
+    return contieneEnlaceOTelefono(texto);
   }
 
   private pareceSpamOTextoBasura(texto: string): boolean {
-    const limpio = texto.trim();
-    if (!limpio) return false;
-    if (/(.)\1{3,}/i.test(limpio)) return true;
-    if (/(gana dinero rápido|cripto|casino|apuestas|préstamo fácil|prestamo facil|sigueme|sígueme|whatsapp\.com|t\.me\/)/i.test(limpio)) return true;
-    const letras = limpio.replace(/[^a-zA-ZÀ-ÿ]/g, '');
-    if (letras.length >= 12) {
-      const mayusculas = letras.replace(/[^A-ZÀ-Ÿ]/g, '').length;
-      if (mayusculas / letras.length > 0.75) return true;
-    }
-    return false;
+    return pareceSpamOTextoBasura(texto);
   }
 
   /** Valida un texto escrito a mano ("Otro"). Devuelve el mensaje o null. */
   private validarLibre(valor: string, etiqueta: string): string | null {
-    const v = valor.trim();
-    if (v.length < 3) return `Escribe ${etiqueta} (mínimo 3 caracteres).`;
-    if (v.length > 60) return `${etiqueta[0].toUpperCase()}${etiqueta.slice(1)} es demasiado largo (máximo 60 caracteres).`;
-    if (this.pareceSpamOTextoBasura(v) || this.contieneEnlaceOTelefono(v)) {
-      return `Revisa ${etiqueta}: no uses enlaces, teléfonos ni texto repetitivo.`;
-    }
-    return null;
+    return validarTextoLibreCatalogo(valor, etiqueta);
   }
 
   private async excesoPublicacionesRecientes(): Promise<boolean> {

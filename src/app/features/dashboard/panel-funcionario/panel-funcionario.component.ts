@@ -4,6 +4,7 @@ import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
+import { PropuestasService } from '../../../core/services/propuestas.service';
 import { PersonaRed, RedService, TipoLista } from '../../../core/services/red.service';
 import { UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
@@ -23,9 +24,10 @@ import { ListaPersonasComponent } from '../../../shared/components/lista-persona
 import { ControlValesComponent } from '../../../shared/control-vales.component';
 import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
 import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
+import { BandejaPropuestasComponent } from '../../../shared/components/bandeja-propuestas/bandeja-propuestas.component';
 
 type Seccion =
-  | 'inicio' | 'trabajos' | 'postulaciones' | 'red' | 'anuncios'
+  | 'inicio' | 'propuestas' | 'trabajos' | 'red' | 'anuncios'
   | 'finanzas' | 'cortes' | 'insignias' | 'resenas';
 
 export interface Insignia {
@@ -63,6 +65,7 @@ const NIVELES = [
     ControlValesComponent,
     InformeCuentasComponent,
     AnuncioCuentaRegresivaComponent,
+    BandejaPropuestasComponent,
   ],
   templateUrl: './panel-funcionario.component.html',
 })
@@ -70,7 +73,9 @@ export class PanelFuncionarioComponent implements OnInit {
   readonly ui = UI;
   readonly claseEstado = claseEstado;
   readonly moneda = moneda;
-  usuarioId = '';
+  private _usuarioId = signal<string>('');
+  get usuarioId(): string { return this._usuarioId(); }
+  set usuarioId(v: string) { this._usuarioId.set(v); }
 
   // Dentro de PanelFuncionarioComponent (solo si no tienes esos signals aún):
   readonly cortesInforme = signal<any[]>([]);
@@ -92,6 +97,7 @@ export class PanelFuncionarioComponent implements OnInit {
 
   asignaciones = signal<any[]>([]);
   postulaciones = signal<any[]>([]);
+  propuestasPendientes = signal(0);
   misPublicaciones = signal<any[]>([]);
   publicacionesConProceso = signal<Set<string> | null>(null);
   empleadores = signal<any[]>([]);
@@ -157,10 +163,9 @@ export class PanelFuncionarioComponent implements OnInit {
 
   acciones = computed<AccionRapida[]>(() => [
     { icono: 'megaphone', txt: 'Publicarme', ruta: ['/crear-publicacion'], destacada: true },
+    { icono: 'inbox', txt: 'Propuestas', evento: 'propuestas', badge: this.propuestasPendientes() },
     { icono: 'layers', txt: 'Trabajos', evento: 'trabajos', badge: this.trabajosActivos().length },
-    { icono: 'briefcase', txt: 'Postulaciones', evento: 'postulaciones', badge: this.postulacionesPendientes() },
     { icono: 'users', txt: 'Mi red', evento: 'red', badge: this.solicitudesAmistad().length },
-    { icono: 'scissors', txt: 'Cortes', evento: 'cortes' },
   ]);
 
   actividad = computed<ItemActividad[]>(() =>
@@ -263,9 +268,9 @@ export class PanelFuncionarioComponent implements OnInit {
 
   tabs = computed<TabItem[]>(() => [
     { id: 'inicio',         txt: 'Inicio',           icono: 'user' },
+    { id: 'propuestas',     txt: 'Propuestas',       icono: 'inbox',     n: this.propuestasPendientes(), alerta: true },
     { id: 'trabajos',       txt: 'Mis trabajos',     icono: 'layers',    n: this.trabajosActivos().length },
-    { id: 'postulaciones',  txt: 'Postulaciones',    icono: 'briefcase', n: this.postulacionesPendientes() },
-    { id: 'red',            txt: 'Red',              icono: 'users',     n: this.solicitudesAmistad().length || this.conexionesTotal() },
+    { id: 'red',            txt: 'Red',              icono: 'users',     n: this.solicitudesAmistad().length, alerta: this.solicitudesAmistad().length > 0 },
     { id: 'anuncios',       txt: 'Anuncios',         icono: 'megaphone', n: this.misPublicaciones().length },
     { id: 'finanzas',       txt: 'Vales y cuentas',  icono: 'wallet' },
     { id: 'cortes',         txt: 'Cortes manuales',  icono: 'scissors' },
@@ -280,6 +285,7 @@ export class PanelFuncionarioComponent implements OnInit {
     private router: Router,
     readonly plan: PlanService,
     private estadoAnuncios: AnunciosAutoeliminacionService,
+    private propuestasService: PropuestasService,
   ) {}
 
   private get db() {
@@ -297,7 +303,7 @@ export class PanelFuncionarioComponent implements OnInit {
   }
 
   irA(s: string) {
-    this.seccion.set(s as Seccion);
+    this.seccion.set((s === 'postulaciones' ? 'propuestas' : s) as Seccion);
   }
 
   async cargarAmigos(perfilId = this.usuarioId): Promise<void> {
@@ -401,7 +407,7 @@ export class PanelFuncionarioComponent implements OnInit {
     this.publicacionesConProceso.set(null);
     const id = this.usuarioId;
     try {
-      const [perf, subActiva, asig, post, pubs, emp, evals, stats, nConexiones, nAmigos] = await Promise.all([
+      const [perf, subActiva, asig, post, pubs, emp, evals, stats, nConexiones, nAmigos, nPropuestas] = await Promise.all([
         this.db.from('perfiles_publicos').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db
@@ -435,6 +441,7 @@ export class PanelFuncionarioComponent implements OnInit {
         this.social.contar(id),
         this.red.contarConexiones(id).catch(() => 0),
         this.red.contarAmigos(id).catch(() => 0),
+        this.propuestasService.contarPendientesRecibidas(id).catch(() => 0),
       ]);
       await Promise.all([this.plan.cargar(), this.cargarSolicitudesAmistad(id)]);
 
@@ -447,6 +454,7 @@ export class PanelFuncionarioComponent implements OnInit {
       this.stats.set(stats);
       this.conexionesTotal.set(nConexiones);
       this.amigosTotal.set(nAmigos);
+      this.propuestasPendientes.set(nPropuestas);
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, empleador: uno(a.empleador) })));
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);

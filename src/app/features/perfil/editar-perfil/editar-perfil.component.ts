@@ -23,6 +23,7 @@ import { AVATAR_PALETAS, AvatarComponent } from '../../../shared/components/avat
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { PlanService } from '../../../core/services/plan.service';
 import { CatalogoService } from '../../../core/services/catalogo.service';
+import { SesionService } from '../../../core/services/sesion.service';
 import { CAMPOS_PERFIL_PROPIO, cacheContextos, cachePerfiles } from '../../../core/utils/cache-perfil';
 
 
@@ -100,6 +101,7 @@ export class EditarPerfilComponent implements OnInit {
     private router: Router,
     readonly plan: PlanService,
     readonly catalogo: CatalogoService,
+    private sesion: SesionService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -112,16 +114,28 @@ export class EditarPerfilComponent implements OnInit {
   }
 
   private async cargar() {
-    const { data, error } = await this.db.from('perfiles')
-      .select(CAMPOS_PERFIL_PROPIO)
-      .eq('id', this.usuarioId)
-      .single();
+    const [{ data, error }, { data: docsData }, { data: contactoData }] = await Promise.all([
+      this.db.from('perfiles')
+        .select(CAMPOS_PERFIL_PROPIO)
+        .eq('id', this.usuarioId)
+        .single(),
+      this.db.rpc('obtener_documentos_perfil', { p_perfil_id: this.usuarioId }),
+      this.db.rpc('obtener_contacto_seguro', { p_objetivo: this.usuarioId }),
+    ]);
     if (error || !data) {
       this.notificar('No se pudo cargar tu perfil.', 'error');
       this.cargando.set(false);
       return;
     }
-    const perfil = { ...data, fecha_nacimiento: data.fecha_nacimiento ?? '' };
+    const docs = Array.isArray(docsData) ? docsData[0] : docsData;
+    const contacto = Array.isArray(contactoData) ? contactoData[0] : contactoData;
+    const perfil = {
+      ...data,
+      documento: docs?.documento ?? null,
+      cnpj: docs?.cnpj ?? null,
+      fecha_nacimiento: docs?.fecha_nacimiento ?? '',
+      cep: contacto?.cep ?? null,
+    };
     this.base.set(perfil);
     this.form = this.extraer(perfil);
     this.original = JSON.stringify(this.form);
@@ -325,6 +339,7 @@ export class EditarPerfilComponent implements OnInit {
 
       cachePerfiles.delete(this.usuarioId);
       cacheContextos.clear();
+      void this.sesion.recargar();
       this.base.update(b => ({ ...b, ...payload }));
       this.form = this.extraer(this.base());
       this.original = JSON.stringify(this.form);
