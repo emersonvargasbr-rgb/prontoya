@@ -5,7 +5,7 @@
 
     <!-- Navegación por secciones (fija arriba) -->
     <div class="sticky top-0 z-30 -mx-4 bg-stone-50/90 px-3 py-3 backdrop-blur sm:-mx-4 sm:px-4 max-sm:px-1.5 max-sm:py-1.5">
-      <app-tabs variante="panel" [items]="tabs()" [activo]="seccion()" (cambio)="seccion.set($any($event))" />
+      <app-tabs variante="panel" [items]="tabs()" [activo]="seccion()" (cambio)="irA($any($event))" />
     </div>
 
     <div *ngIf="cargando()" class="mt-4 space-y-3 max-sm:mt-2 max-sm:space-y-1.5" aria-busy="true">
@@ -29,6 +29,7 @@
             sub: 'Por cobrar: ' + moneda(porCobrar())
           }"
           [stats]="statsRed()"
+          [equipoResumen]="empleadores().length"
           [heroEnEscritorio]="true"
           [acciones]="acciones()"
           [tiles]="tiles()"
@@ -41,8 +42,14 @@
           actividadEvento="trabajos"
           [actividad]="actividad()"
           (abrirLista)="alAbrirLista($event)"
-          (redActualizada)="cargarAmigos(); cargarSolicitudesAmistad()"
+          (redActualizada)="cargar()"
           (accion)="irA($event)">
+
+          <app-onboarding-checklist
+            [usuarioId]="usuarioId"
+            rol="funcionario"
+            [pasos]="pasosOnboarding()"
+            (irSeccion)="irA($event)" />
 
           <!-- Disponibilidad -->
           <button type="button" (click)="cambiarEstadoLaboral()" role="switch"
@@ -170,6 +177,11 @@
                           [icono]="a.empleador?.avatar_icono" [svgId]="a.empleador?.avatar_svg_id" [color]="a.empleador?.avatar_color" [marco]="a.empleador?.avatar_marco" />
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2 max-sm:gap-1.5">
+                  <button type="button" (click)="copiarCodigo(codigoCorteDe(a), $event)"
+                          title="Copiar código del corte"
+                          class="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-extrabold tracking-wide text-white hover:bg-slate-700">
+                    <app-icon nombre="copy" clase="h-2.5 w-2.5" /> {{ codigoCorteDe(a) }}
+                  </button>
                   <h3 class="truncate text-sm font-extrabold text-slate-900">{{ a.descripcion_corte }}</h3>
                   <span class="rounded-full px-2.5 py-1 text-[10px] font-extrabold" [ngClass]="claseEstado(a.estado)">{{ a.estado }}</span>
                 </div>
@@ -204,11 +216,42 @@
         </ul>
 
         <div *ngIf="trabajosCerrados().length > 0" class="space-y-3 max-sm:space-y-2">
-          <h2 class="text-sm font-extrabold text-slate-900">Liquidados</h2>
+          <div class="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm sm:p-4">
+            <div>
+              <h2 class="text-sm font-extrabold text-slate-900">Liquidados</h2>
+              <p class="mt-0.5 text-xs text-slate-600">
+                <strong class="text-slate-900">{{ resumenHistorialMes().cantidad }}</strong> {{ resumenHistorialMes().cantidad === 1 ? 'trabajo' : 'trabajos' }}
+                · <strong>{{ resumenHistorialMes().piezas | number }}</strong> pzas
+                · <strong class="text-emerald-800">{{ moneda(resumenHistorialMes().monto) }}</strong>
+              </p>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-semibold text-slate-600">
+              <span>Mes</span>
+              <select [ngModel]="mesHistorial()" (ngModelChange)="mesHistorial.set($event)"
+                      aria-label="Filtrar liquidados por mes"
+                      class="rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-700">
+                <option value="todos">Todos</option>
+                <option *ngFor="let m of mesesHistorial()" [value]="m.clave">{{ m.label }}</option>
+              </select>
+            </label>
+          </div>
+
+          <div *ngIf="trabajosCerradosFiltrados().length === 0" class="rounded-2xl border border-dashed border-stone-300 bg-white p-5 text-center">
+            <p class="text-xs font-semibold text-slate-700">No hay trabajos liquidados en este mes.</p>
+            <button type="button" (click)="mesHistorial.set('todos')" class="mt-1.5 text-xs font-bold text-emerald-700 underline">Ver todos los meses</button>
+          </div>
+
           <ul class="space-y-2.5 max-sm:space-y-2">
-            <li *ngFor="let a of trabajosCerrados()" class="flex items-center gap-3.5 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-slate-200 max-sm:gap-2 max-sm:p-3">
+            <li *ngFor="let a of trabajosCerradosFiltrados()" class="flex items-center gap-3.5 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-slate-200 max-sm:gap-2 max-sm:p-3">
               <div class="min-w-0 flex-1">
-                <p class="truncate text-sm font-extrabold text-slate-900">{{ a.descripcion_corte }}</p>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <button type="button" (click)="copiarCodigo(codigoCorteDe(a), $event)"
+                          title="Copiar código del corte"
+                          class="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700 hover:bg-stone-200">
+                    {{ codigoCorteDe(a) }}
+                  </button>
+                  <p class="truncate text-sm font-extrabold text-slate-900">{{ a.descripcion_corte }}</p>
+                </div>
                 <p class="mt-1 text-xs text-slate-500">
                   {{ a.empleador?.nombre_completo }} · {{ a.cantidad_piezas | number }} pzas · {{ a.fecha_cierre | date:'dd/MM/yyyy' }}
                 </p>
@@ -217,67 +260,21 @@
                   Descuento {{ moneda(a.monto_descuento) }} por {{ a.piezas_defectuosas }} pzas<span *ngIf="a.motivo_descuento"> ({{ a.motivo_descuento }})</span>
                 </p>
               </div>
-              <p class="shrink-0 rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-extrabold text-emerald-800">{{ moneda(a.monto_neto ?? a.monto_total) }}</p>
+              <div class="flex shrink-0 flex-col items-end gap-1">
+                <p class="rounded-full bg-emerald-50 px-3 py-1.5 text-sm font-extrabold text-emerald-800">{{ moneda(a.monto_neto ?? a.monto_total) }}</p>
+                <button type="button" (click)="enviarComprobante(a, $event)"
+                        class="inline-flex items-center gap-1 rounded-lg bg-stone-100 px-2 py-0.5 text-[11px] font-bold text-[#183a28] hover:bg-stone-200">
+                  <app-icon nombre="copy" clase="h-3 w-3" /> Comprobante
+                </button>
+              </div>
             </li>
           </ul>
         </div>
       </section>
 
-      <!-- ===================================================== RED -->
-      <section *ngIf="seccion() === 'red'" class="space-y-4 max-sm:space-y-2">
-        <app-red-personas [perfilId]="usuarioId" rol="funcionario" (cambio)="cargar()">
-          <div *ngIf="solicitudesAmistad().length"
-               class="rounded-2xl border border-teal-200 bg-teal-50/50 p-4 shadow-sm sm:p-5 max-sm:p-2">
-            <div class="flex items-center justify-between gap-2 max-sm:gap-1">
-              <h2 class="text-sm font-bold text-slate-900">
-                Solicitudes de conexión ({{ solicitudesAmistad().length }})
-              </h2>
-              <span class="rounded-full bg-teal-100 px-2.5 py-0.5 text-xs font-semibold text-teal-800 max-sm:px-1.5">
-                Pendientes
-              </span>
-            </div>
-
-            <ul class="mt-3 divide-y divide-teal-100 overflow-hidden rounded-xl border border-teal-200/70 bg-white max-sm:mt-1.5">
-              <li *ngFor="let sol of solicitudesAmistad()"
-                  class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 max-sm:gap-1.5 max-sm:px-2 max-sm:py-1.5">
-                <div class="flex min-w-0 items-center gap-2.5 max-sm:gap-1.5">
-                  <app-avatar [nombre]="sol.solicitante?.nombre_completo"
-                              [verificado]="!!sol.solicitante?.verificado"
-                              [icono]="sol.solicitante?.avatar_icono"
-                              [svgId]="sol.solicitante?.avatar_svg_id"
-                              [color]="sol.solicitante?.avatar_color"
-                              [marco]="sol.solicitante?.avatar_marco" />
-                  <div class="min-w-0">
-                    <p class="truncate text-sm font-semibold text-slate-900">
-                      {{ sol.solicitante?.nombre_completo }}
-                    </p>
-                    <p class="truncate text-xs text-slate-500">
-                      {{ sol.solicitante?.rol }}
-                      <span *ngIf="sol.solicitante?.zona_ubicacion"> · {{ sol.solicitante.zona_ubicacion }}</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div class="flex shrink-0 items-center gap-1.5 max-sm:gap-1">
-                  <button type="button"
-                          (click)="responderSolicitudAmistad(sol.id, true)"
-                          [disabled]="procesandoAmistad()"
-                          [ngClass]="ui.btnPrimario"
-                          class="!px-3 !py-1.5 !text-xs">
-                    Aceptar
-                  </button>
-                  <button type="button"
-                          (click)="responderSolicitudAmistad(sol.id, false)"
-                          [disabled]="procesandoAmistad()"
-                          [ngClass]="ui.btnSecundario"
-                          class="!px-3 !py-1.5 !text-xs">
-                    Rechazar
-                  </button>
-                </div>
-              </li>
-            </ul>
-          </div>
-        </app-red-personas>
+      <!-- ===================================================== CONTACTOS (vista unificada laboral) -->
+      <section *ngIf="seccion() === 'contactos'" class="space-y-4 max-sm:space-y-2">
+        <app-red-personas [perfilId]="usuarioId" [nombreEmisor]="perfil()?.nombre_completo" rol="funcionario" (cambio)="cargar()" />
       </section>
 
       <!-- ================================================== ANUNCIOS -->
@@ -294,59 +291,76 @@
 
         <article *ngFor="let p of misPublicaciones()"
                  [ngClass]="anuncioEsVip(p) ? 'border-amber-300 bg-gradient-to-br from-amber-50 to-white ring-1 ring-amber-200/70' : 'border-slate-200/80 bg-white'"
-                 class="flex w-full flex-col gap-2.5 rounded-2xl border p-3 shadow-xs transition hover:border-emerald-300 sm:flex-row sm:items-center sm:justify-between sm:p-4 max-sm:gap-1.5 max-sm:p-2">
-          <div class="w-full min-w-0 sm:flex-1">
-            <div class="mb-1.5 flex flex-wrap items-center gap-1.5 max-sm:mb-1">
-              <span class="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{{ tipoAnuncio(p) }}</span>
-              <span *ngIf="anuncioEsVip(p)" class="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-950">
-                <app-icon nombre="star" clase="h-3 w-3" /> VIP
-              </span>
-              <span *ngIf="anuncioEnProduccion(p)" class="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
-                <span class="h-1.5 w-1.5 rounded-full bg-sky-500"></span> En producción
-              </span>
-            </div>
-            <a [routerLink]="['/trabajo', p.id]"
-               class="block w-full truncate text-sm font-extrabold text-slate-900 transition hover:text-emerald-800 hover:underline">
-              {{ p.titulo }}
-            </a>
-            <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 sm:text-xs max-sm:mt-0.5 max-sm:gap-x-1">
-              <span class="truncate">{{ p.zona_ubicacion }}</span>
-              <span aria-hidden="true">·</span>
-              <span class="whitespace-nowrap">{{ p.created_at | date:'dd/MM/yyyy' }}</span>
-              <ng-container *ngIf="p.pago_por_pieza > 0">
+                 class="flex w-full flex-col gap-2.5 rounded-2xl border p-3 shadow-xs transition hover:border-emerald-300 sm:p-4 max-sm:gap-2 max-sm:p-2.5">
+          <div class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4 max-sm:gap-2">
+            <div class="w-full min-w-0 sm:flex-1">
+              <div class="mb-1.5 flex flex-wrap items-center gap-1.5 max-sm:mb-1">
+                <span class="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">{{ tipoAnuncio(p) }}</span>
+                <span *ngIf="p.estado === 'Pausado'" class="inline-flex items-center rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">Pausado</span>
+                <span *ngIf="anuncioEsVip(p)" class="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-amber-950">
+                  <app-icon nombre="star" clase="h-3 w-3" /> VIP
+                </span>
+                <span *ngIf="anuncioEnProduccion(p)" class="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                  <span class="h-1.5 w-1.5 rounded-full bg-sky-500"></span> En producción
+                </span>
+              </div>
+              <a [routerLink]="['/trabajo', p.id]"
+                 class="block w-full truncate text-sm font-extrabold text-slate-900 transition hover:text-emerald-800 hover:underline">
+                {{ p.titulo }}
+              </a>
+              <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 sm:text-xs max-sm:mt-0.5 max-sm:gap-x-1">
+                <span class="truncate">{{ p.zona_ubicacion }}</span>
                 <span aria-hidden="true">·</span>
-                <span class="whitespace-nowrap font-bold text-emerald-800">{{ moneda(p.pago_por_pieza) }}</span>
-              </ng-container>
-            </p>
-            <app-anuncio-cuenta-regresiva
-              *ngIf="puedeMostrarCuentaRegresiva(p)"
-              [createdAt]="p.created_at"
-              [destacadoEn]="p.destacado_en"
-              [esVip]="anuncioEsVip(p)"
-            />
+                <span class="whitespace-nowrap">{{ p.created_at | date:'dd/MM/yyyy' }}</span>
+                <ng-container *ngIf="p.pago_por_pieza > 0">
+                  <span aria-hidden="true">·</span>
+                  <span class="whitespace-nowrap font-bold text-emerald-800">{{ moneda(p.pago_por_pieza) }}</span>
+                </ng-container>
+              </p>
+              <p class="mt-1 truncate text-[11px] font-semibold"
+                 [ngClass]="anuncioProtegido(p) ? 'text-sky-800' : 'text-slate-500'">
+                {{ anuncioResumenOperativo(p) }}
+              </p>
+              <app-anuncio-cuenta-regresiva
+                *ngIf="puedeMostrarCuentaRegresiva(p)"
+                [createdAt]="p.created_at"
+                [destacadoEn]="p.destacado_en"
+                [esVip]="anuncioEsVip(p)"
+                [protegido]="anuncioProtegido(p)"
+              />
+            </div>
+
+            <div class="flex w-full shrink-0 items-center gap-2 border-t border-slate-100 pt-2.5 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
+              <a [routerLink]="['/trabajo', p.id]"
+                 class="inline-flex h-9 flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-700 transition hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800">
+                <app-icon nombre="eye" clase="w-3.5 h-3.5 shrink-0" />
+                <span>Ver anuncio</span>
+              </a>
+
+              <button type="button"
+                      (click)="anuncioMenuId.set(anuncioMenuId() === p.id ? null : p.id)"
+                      [attr.aria-expanded]="anuncioMenuId() === p.id"
+                      aria-label="Más acciones del anuncio"
+                      class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50">
+                <app-icon nombre="dots" clase="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
-          <div class="flex w-full items-center justify-between gap-1.5 border-t border-slate-100 pt-2 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0 max-sm:gap-1 max-sm:pt-1">
-            <a [routerLink]="['/trabajo', p.id]"
-               class="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-bold text-slate-700 transition hover:border-emerald-600 hover:bg-emerald-50 hover:text-emerald-800 max-sm:gap-0.5">
-              <app-icon nombre="eye" clase="w-3.5 h-3.5 shrink-0" />
-              <span>Ver anuncio</span>
-            </a>
-
-            <div class="flex items-center gap-1.5 max-sm:gap-1">
-              <button type="button" (click)="alternarAnuncio(p)"
-                      class="whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold transition"
-                      [ngClass]="p.estado === 'Activo'
-                        ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                        : 'bg-amber-100 text-amber-800 hover:bg-amber-200'">
-                {{ p.estado }}
-              </button>
-
-              <button type="button" (click)="eliminarAnuncio(p.id)" aria-label="Eliminar anuncio"
-                      class="rounded-full border border-rose-200/80 bg-rose-50/80 p-1.5 text-rose-600 transition hover:bg-rose-100">
-                <app-icon nombre="trash" clase="w-3.5 h-3.5" />
-              </button>
-            </div>
+          <div *ngIf="anuncioMenuId() === p.id"
+               class="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-stone-200 bg-stone-50/90 p-2">
+            <button type="button"
+                    (click)="anuncioMenuId.set(null); alternarAnuncio(p)"
+                    class="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-stone-200 hover:bg-stone-100">
+              <app-icon [nombre]="p.estado === 'Activo' ? 'clock' : 'check'" clase="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+              <span>{{ p.estado === 'Activo' ? 'Pausar anuncio' : 'Activar anuncio' }}</span>
+            </button>
+            <button type="button"
+                    (click)="anuncioMenuId.set(null); eliminarAnuncio(p.id)"
+                    class="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 ring-1 ring-rose-200 hover:bg-rose-100">
+              <app-icon nombre="trash" clase="w-3.5 h-3.5 shrink-0" />
+              <span>Eliminar anuncio</span>
+            </button>
           </div>
         </article>
       </section>

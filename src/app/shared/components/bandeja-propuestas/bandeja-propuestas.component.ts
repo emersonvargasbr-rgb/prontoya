@@ -21,20 +21,15 @@ import {
   urgenciaVencimientoPropuesta,
 } from '../../../core/utils/propuestas';
 import { PropuestaItem, PropuestasService, WhatsappPropuestaInfo } from '../../../core/services/propuestas.service';
+import { NotificacionesService } from '../../../core/services/notificaciones.service';
 import { AvatarComponent } from '../avatar.component';
 import { IconComponent } from '../icon.component';
 import { Aviso, ToastComponent } from '../toast.component';
 import { ModalPropuestaComponent } from '../modal-propuesta/modal-propuesta.component';
+import { ModalDenunciaComponent } from '../modal-denuncia.component';
 
 type FiltroTipo = 'todas' | TipoPropuesta;
 type FiltroEstado = 'recibidas' | 'enviadas' | 'aceptadas' | 'historial';
-
-const MOTIVOS_REPORTE = [
-  'Condiciones engañosas o falsas',
-  'Insultos, acoso o falta de respeto',
-  'Spam o intento de estafa',
-  'Incumplimiento grave de acuerdo',
-];
 
 @Component({
   selector: 'app-bandeja-propuestas',
@@ -47,6 +42,7 @@ const MOTIVOS_REPORTE = [
     IconComponent,
     ToastComponent,
     ModalPropuestaComponent,
+    ModalDenunciaComponent,
   ],
   templateUrl: './bandeja-propuestas.component.html',
 })
@@ -57,7 +53,6 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
   readonly opcPago = OPCIONES_PAGO;
   readonly opcAlojamiento = OPCIONES_ALOJAMIENTO;
   readonly opcTurno = OPCIONES_TURNO;
-  readonly motivosReporte = MOTIVOS_REPORTE;
 
   readonly claseEstadoPropuesta = claseEstadoPropuesta;
   readonly etiquetaEstadoPropuesta = etiquetaEstadoPropuesta;
@@ -95,10 +90,8 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
   };
 
   propuestaEditar = signal<PropuestaItem | null>(null);
-
   propuestaReportar = signal<PropuestaItem | null>(null);
-  motivoReporte = signal(MOTIVOS_REPORTE[0]);
-  detalleReporte = signal('');
+  menuAbiertoId = signal<string | null>(null);
 
   // ============================================================== DERIVADOS
   rolActual = computed(() => String(this.perfilSig()?.rol || ''));
@@ -187,7 +180,10 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
     ).length;
   });
 
-  constructor(private propuestasService: PropuestasService) {}
+  constructor(
+    private propuestasService: PropuestasService,
+    private notifs: NotificacionesService,
+  ) {}
 
   ngOnInit(): void {
     if (this.usuarioId) void this.cargar();
@@ -206,6 +202,7 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
       const lista = await this.propuestasService.listar(this.usuarioId);
       this.propuestas.set(lista);
       this.pendientesCambio.emit(this.pendientesRecibidasCount());
+      void this.notifs.sincronizarPropuestasPorVencer(this.usuarioId, lista);
       await this.precargarWhatsappVisibles(lista);
     } catch (e: any) {
       console.error('Error cargando propuestas:', e);
@@ -277,6 +274,14 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
     const cache = this.whatsappCache()[p.id];
     if (cache) return cache.habilitado;
     return p.whatsapp_habilitado_receptor || p.estado === 'aceptada';
+  }
+
+  alternarMenu(id: string) {
+    this.menuAbiertoId.update(curr => (curr === id ? null : id));
+  }
+
+  cerrarMenu() {
+    this.menuAbiertoId.set(null);
   }
 
   // =================================================================== ACCIONES
@@ -372,7 +377,7 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
         nota: this.formAjuste.nota.trim() || null,
         solicitado_por: this.usuarioId,
       };
-      await this.propuestasService.pedirAjuste(p.id, contraoferta);
+      await this.propuestasService.pedirAjuste(p.id, contraoferta, p.emisor_id);
       this.propuestaAjuste.set(null);
       this.notificar('Solicitud de ajuste enviada al emisor.');
       await this.cargar();
@@ -398,7 +403,7 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
     if (!confirm('¿Retirar esta propuesta pendiente?')) return;
     this.procesandoId.set(p.id);
     try {
-      await this.propuestasService.retirar(p.id);
+      await this.propuestasService.retirar(p.id, undefined, p.receptor_id);
       this.notificar('Propuesta retirada.');
       await this.cargar();
       this.cambio.emit();
@@ -422,6 +427,8 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
       const res = await this.propuestasService.aceptar(
         p.id,
         p.tipo === 'empleo' ? this.pausarAnuncioAlAceptar() : false,
+        p.emisor_id,
+        p.tipo,
       );
       this.propuestaAceptar.set(null);
       const cerradas = Number(res?.cerradas ?? 0);
@@ -440,7 +447,7 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
     if (!confirm('¿Rechazar esta propuesta?')) return;
     this.procesandoId.set(p.id);
     try {
-      await this.propuestasService.rechazar(p.id);
+      await this.propuestasService.rechazar(p.id, undefined, p.emisor_id);
       this.notificar('Propuesta rechazada.');
       await this.cargar();
       this.cambio.emit();
@@ -452,30 +459,17 @@ export class BandejaPropuestasComponent implements OnInit, OnChanges {
   }
 
   abrirReportar(p: PropuestaItem) {
-    this.motivoReporte.set(MOTIVOS_REPORTE[0]);
-    this.detalleReporte.set('');
+    this.cerrarMenu();
     this.propuestaReportar.set(p);
   }
 
-  async enviarReporte() {
-    const p = this.propuestaReportar();
-    if (!p || !p.contraparte?.id || this.procesandoId()) return;
-    this.procesandoId.set(p.id);
-    try {
-      await this.propuestasService.reportar({
-        denunciadorId: this.usuarioId,
-        denunciadoId: p.contraparte.id,
-        publicacionId: p.publicacion_id,
-        motivo: this.motivoReporte(),
-        detalle: this.detalleReporte(),
-      });
-      this.propuestaReportar.set(null);
-      this.notificar('Reporte enviado al equipo de moderación.');
-    } catch (e: any) {
-      this.notificar(mensajeAmigable(e, 'No se pudo enviar el reporte.'), 'error');
-    } finally {
-      this.procesandoId.set(null);
-    }
+  onDenunciaEnviada(msg: string) {
+    this.propuestaReportar.set(null);
+    this.notificar(msg);
+  }
+
+  onDenunciaError(msg: string) {
+    this.notificar(msg, 'error');
   }
 
   notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {

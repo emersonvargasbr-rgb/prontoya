@@ -1,15 +1,21 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { Router, RouterModule } from '@angular/router';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
-import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
 import { PropuestasService } from '../../../core/services/propuestas.service';
-import { PersonaRed, RedService, TipoLista } from '../../../core/services/red.service';
+import { NotificacionesService } from '../../../core/services/notificaciones.service';
+import { RedService, TipoLista } from '../../../core/services/red.service';
 import { UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
-import { fechaCorta, serieMensual, ultimoMes, variacion } from '../../../core/utils/series';
-import { AnunciosAutoeliminacionService } from '../../../core/services/anuncios-autoeliminacion.service';
+import { codigoCorte, compartirComprobante, copiarTexto } from '../../../core/utils/codigos';
+import {
+  claveMesDeFecha, extraerMesesDisponibles, fechaCorta, serieMensual, ultimoMes, variacion,
+} from '../../../core/utils/series';
+import {
+  AnunciosAutoeliminacionService, EstadoOperativoAnuncio, resumenEstadoOperativoAnuncio,
+} from '../../../core/services/anuncios-autoeliminacion.service';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { AnuncioCuentaRegresivaComponent } from '../../../shared/components/anuncio-cuenta-regresiva.component';
@@ -25,9 +31,10 @@ import { ControlValesComponent } from '../../../shared/control-vales.component';
 import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
 import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
 import { BandejaPropuestasComponent } from '../../../shared/components/bandeja-propuestas/bandeja-propuestas.component';
+import { OnboardingChecklistComponent, PasoOnboarding } from '../../../shared/components/onboarding-checklist.component';
 
 type Seccion =
-  | 'inicio' | 'propuestas' | 'trabajos' | 'red' | 'anuncios'
+  | 'inicio' | 'propuestas' | 'trabajos' | 'contactos' | 'anuncios'
   | 'finanzas' | 'cortes' | 'insignias' | 'resenas';
 
 export interface Insignia {
@@ -53,6 +60,7 @@ const NIVELES = [
   standalone: true,
   imports: [
     CommonModule,
+    FormsModule,
     RouterModule,
     IconComponent,
     AvatarComponent,
@@ -66,6 +74,7 @@ const NIVELES = [
     InformeCuentasComponent,
     AnuncioCuentaRegresivaComponent,
     BandejaPropuestasComponent,
+    OnboardingChecklistComponent,
   ],
   templateUrl: './panel-funcionario.component.html',
 })
@@ -88,26 +97,21 @@ export class PanelFuncionarioComponent implements OnInit {
 
   perfil = signal<any>(null);
   suscripcionActiva = signal<SuscripcionActiva | null>(null);
-  stats = signal({ seguidores: 0, siguiendo: 0 });
   conexionesTotal = signal(0);
-  amigosTotal = signal(0);
-  listaAmigos = signal<PersonaRed[]>([]);
-  solicitudesAmistad = signal<any[]>([]);
-  procesandoAmistad = signal(false);
+  anuncioMenuId = signal<string | null>(null);
 
   asignaciones = signal<any[]>([]);
   postulaciones = signal<any[]>([]);
   propuestasPendientes = signal(0);
   misPublicaciones = signal<any[]>([]);
   publicacionesConProceso = signal<Set<string> | null>(null);
+  estadoOperativoAnuncios = signal<Map<string, EstadoOperativoAnuncio> | null>(null);
   empleadores = signal<any[]>([]);
   evaluaciones = signal<any[]>([]);
 
   // --------------------------------------------------------------- derivados
   statsRed = computed(() => ({
-    ...this.stats(),
     conexiones: this.conexionesTotal(),
-    amigos: this.amigosTotal(),
   }));
 
   trabajosActivos = computed(() => this.asignaciones().filter(a => a.estado !== 'Cerrado'));
@@ -147,6 +151,30 @@ export class PanelFuncionarioComponent implements OnInit {
     vence: this.suscripcionActiva()?.expira_el ?? null,
   }));
 
+  pasosOnboarding = computed<PasoOnboarding[]>(() => {
+    const p = this.perfil();
+    return [
+      {
+        id: 'perfil',
+        titulo: 'Completa tus máquinas y zona en tu perfil',
+        completo: Boolean(p?.zona_ubicacion?.trim() && p?.maquinas?.length),
+        ruta: ['/editar-perfil'],
+      },
+      {
+        id: 'anuncio',
+        titulo: 'Publica tu disponibilidad para recibir ofertas',
+        completo: this.misPublicaciones().length > 0,
+        ruta: ['/crear-publicacion'],
+      },
+      {
+        id: 'oportunidades',
+        titulo: 'Postula a vacantes o revisa turnos en el Feed',
+        completo: this.empleadores().length > 0 || this.asignaciones().length > 0 || this.postulaciones().length > 0,
+        ruta: ['/feed'],
+      },
+    ];
+  });
+
   // ---- datos para la pantalla de inicio (estilo dashboard)
   serieGanado = computed(() =>
     serieMensual(this.trabajosCerrados(), a => a.fecha_cierre, a => Number(a.monto_neto ?? a.monto_total ?? 0))
@@ -163,9 +191,14 @@ export class PanelFuncionarioComponent implements OnInit {
 
   acciones = computed<AccionRapida[]>(() => [
     { icono: 'megaphone', txt: 'Publicarme', ruta: ['/crear-publicacion'], destacada: true },
-    { icono: 'inbox', txt: 'Propuestas', evento: 'propuestas', badge: this.propuestasPendientes() },
-    { icono: 'layers', txt: 'Trabajos', evento: 'trabajos', badge: this.trabajosActivos().length },
-    { icono: 'users', txt: 'Mi red', evento: 'red', badge: this.solicitudesAmistad().length },
+    { icono: 'inbox', txt: 'Propuestas', evento: 'propuestas', badge: this.notifs.porSeccion('propuestas') || undefined },
+    { icono: 'layers', txt: 'Trabajos', evento: 'trabajos', badge: this.notifs.porSeccion('trabajos') || undefined },
+    {
+      icono: 'users',
+      txt: 'Contactos',
+      evento: 'contactos',
+      badge: (this.notifs.porSeccion('contactos') + this.notifs.porSeccion('red') + this.notifs.porSeccion('equipo')) || undefined,
+    },
   ]);
 
   actividad = computed<ItemActividad[]>(() =>
@@ -266,26 +299,36 @@ export class PanelFuncionarioComponent implements OnInit {
     ];
   });
 
+  private badgeTab(id: Seccion, baseCount?: number): { n?: number; alerta?: boolean } {
+    const sinLeer = id === 'contactos'
+      ? this.notifs.porSeccion('contactos') + this.notifs.porSeccion('red') + this.notifs.porSeccion('equipo')
+      : this.notifs.porSeccion(id);
+    if (sinLeer > 0) return { n: sinLeer, alerta: true };
+    if (baseCount && baseCount > 0) return { n: baseCount, alerta: false };
+    return {};
+  }
+
   tabs = computed<TabItem[]>(() => [
     { id: 'inicio',         txt: 'Inicio',           icono: 'user' },
-    { id: 'propuestas',     txt: 'Propuestas',       icono: 'inbox',     n: this.propuestasPendientes(), alerta: true },
-    { id: 'trabajos',       txt: 'Mis trabajos',     icono: 'layers',    n: this.trabajosActivos().length },
-    { id: 'red',            txt: 'Red',              icono: 'users',     n: this.solicitudesAmistad().length, alerta: this.solicitudesAmistad().length > 0 },
+    { id: 'propuestas',     txt: 'Propuestas',       icono: 'inbox',     ...this.badgeTab('propuestas', this.propuestasPendientes()) },
+    { id: 'trabajos',       txt: 'Mis trabajos',     icono: 'layers',    ...this.badgeTab('trabajos', this.trabajosActivos().length) },
+    { id: 'contactos',      txt: 'Contactos',        icono: 'users',     ...this.badgeTab('contactos') },
     { id: 'anuncios',       txt: 'Anuncios',         icono: 'megaphone', n: this.misPublicaciones().length },
     { id: 'finanzas',       txt: 'Vales y cuentas',  icono: 'wallet' },
-    { id: 'cortes',         txt: 'Cortes manuales',  icono: 'scissors' },
+    { id: 'cortes',         txt: 'Cortes manuales',  icono: 'scissors',  ...this.badgeTab('cortes') },
     { id: 'insignias',      txt: 'Insignias',        icono: 'verified' },
     { id: 'resenas',        txt: 'Reseñas',          icono: 'star',      n: this.evaluaciones().length },
   ]);
 
   constructor(
     private supabaseService: SupabaseService,
-    private social: SocialService,
     private red: RedService,
     private router: Router,
+    private route: ActivatedRoute,
     readonly plan: PlanService,
     private estadoAnuncios: AnunciosAutoeliminacionService,
     private propuestasService: PropuestasService,
+    readonly notifs: NotificacionesService,
   ) {}
 
   private get db() {
@@ -299,89 +342,90 @@ export class PanelFuncionarioComponent implements OnInit {
       return;
     }
     this.usuarioId = session.user.id;
-    await this.cargar();
+    const secInicial = this.route.snapshot.queryParamMap.get('seccion');
+    if (secInicial) this.irA(secInicial);
+    this.route.queryParamMap.subscribe(pm => {
+      const s = pm.get('seccion');
+      if (s) this.irA(s);
+    });
+    await Promise.all([this.cargar(), this.notifs.cargar(this.usuarioId)]);
+  }
+
+  mesHistorial = signal<string>('todos');
+  mesesHistorial = computed(() =>
+    extraerMesesDisponibles(
+      this.trabajosCerrados(),
+      a => a.fecha_cierre || a.fecha_terminado || a.fecha_inicio,
+    ),
+  );
+  trabajosCerradosFiltrados = computed(() => {
+    const mes = this.mesHistorial();
+    const base = this.trabajosCerrados();
+    return mes === 'todos'
+      ? base
+      : base.filter(a => claveMesDeFecha(a.fecha_cierre || a.fecha_terminado || a.fecha_inicio) === mes);
+  });
+  resumenHistorialMes = computed(() =>
+    this.trabajosCerradosFiltrados().reduce(
+      (acc, a) => ({
+        cantidad: acc.cantidad + 1,
+        piezas: acc.piezas + (Number(a.cantidad_piezas) || 0),
+        monto: acc.monto + (Number(a.monto_neto ?? a.monto_total) || 0),
+      }),
+      { cantidad: 0, piezas: 0, monto: 0 },
+    ),
+  );
+
+  codigoCorteDe(a: any): string {
+    return codigoCorte(a);
+  }
+
+  async copiarCodigo(codigo: string, ev?: Event) {
+    ev?.stopPropagation();
+    const ok = await copiarTexto(codigo);
+    this.notificar(ok ? `Código ${codigo} copiado.` : `No se pudo copiar ${codigo}.`, ok ? 'ok' : 'error');
+  }
+
+  async enviarComprobante(item: any, ev?: Event) {
+    ev?.stopPropagation();
+    const res = await compartirComprobante({
+      codigo: this.codigoCorteDe(item),
+      titulo: item?.descripcion_corte || 'Trabajo liquidado',
+      piezas: Number(item?.cantidad_piezas ?? 0),
+      bruto: Number(item?.monto_total ?? item?.monto_neto ?? 0),
+      descuento: Number(item?.monto_descuento ?? 0),
+      neto: Number(item?.monto_neto ?? item?.monto_total ?? 0),
+      contraparte: item?.empleador?.nombre_completo,
+      fecha: item?.fecha_cierre || item?.fecha_terminado || item?.fecha_inicio,
+      motivoDescuento: item?.motivo_descuento ?? null,
+    });
+    if (res === 'copiado') this.notificar('Comprobante copiado para compartir por WhatsApp.');
+    else if (res === 'error') this.notificar('No se pudo compartir el comprobante.', 'error');
   }
 
   irA(s: string) {
-    this.seccion.set((s === 'postulaciones' ? 'propuestas' : s) as Seccion);
-  }
-
-  async cargarAmigos(perfilId = this.usuarioId): Promise<void> {
-    if (!perfilId) return;
-    try {
-      const [total, listado] = await Promise.all([
-        this.red.contarAmigos(perfilId),
-        this.red.amigos(perfilId),
-      ]);
-      this.amigosTotal.set(total);
-      this.listaAmigos.set(listado);
-    } catch {
-      this.amigosTotal.set(0);
-      this.listaAmigos.set([]);
+    const destino = (
+      s === 'postulaciones'
+        ? 'propuestas'
+        : s === 'red' || s === 'equipo'
+          ? 'contactos'
+          : s
+    ) as Seccion;
+    this.seccion.set(destino);
+    this.anuncioMenuId.set(null);
+    void this.notifs.marcarSeccionLeida(destino);
+    if (destino === 'contactos') {
+      void this.notifs.marcarSeccionLeida('red');
+      void this.notifs.marcarSeccionLeida('equipo');
     }
   }
 
-  async cargarSolicitudesAmistad(perfilId = this.usuarioId): Promise<void> {
-    if (!perfilId) return;
-    try {
-      const { data, error } = await this.db
-        .from('amistades')
-        .select(`id, created_at,
-          solicitante:solicitante_id (id, nombre_completo, rol, zona_ubicacion, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`)
-        .eq('destinatario_id', perfilId)
-        .eq('estado', 'Pendiente')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      this.solicitudesAmistad.set(
-        (data ?? []).map((item: any) => ({
-          ...item,
-          solicitante: uno(item.solicitante),
-        }))
-      );
-    } catch (e) {
-      console.error('Error cargando solicitudes de amistad:', e);
-      this.solicitudesAmistad.set([]);
-    }
-  }
-
-  async responderSolicitudAmistad(amistadId: string, aceptar: boolean): Promise<void> {
-    if (!amistadId || this.procesandoAmistad()) return;
-    this.procesandoAmistad.set(true);
-    try {
-      const { error } = await this.db
-        .from('amistades')
-        .update({
-          estado: aceptar ? 'Aceptada' : 'Rechazada',
-          respondido_en: new Date().toISOString(),
-        })
-        .eq('id', amistadId);
-
-      if (error) throw error;
-
-      this.solicitudesAmistad.update(lista => lista.filter(item => item.id !== amistadId));
-      await this.cargarAmigos(this.usuarioId);
-      this.notificar(aceptar ? 'Solicitud aceptada. Ahora son amigos.' : 'Solicitud de amistad rechazada.');
-    } catch (e: any) {
-      this.notificar(mensajeAmigable(e, 'No se pudo responder la solicitud.'), 'error');
-    } finally {
-      this.procesandoAmistad.set(false);
-    }
-  }
-
-  async alAbrirLista(tipo: TipoLista): Promise<void> {
-    if (tipo === 'amigos') {
-      await this.cargarAmigos(this.usuarioId);
-    }
-    this.listaTipo.set(tipo);
+  async alAbrirLista(_tipo: TipoLista): Promise<void> {
+    this.listaTipo.set('conexiones');
   }
 
   async alCerrarLista(): Promise<void> {
-    const eraAmigos = this.listaTipo() === 'amigos';
     this.listaTipo.set(null);
-    if (eraAmigos) {
-      await this.cargarAmigos(this.usuarioId);
-    }
   }
 
   private async cargarSuscripcionActiva(perfilId: string): Promise<SuscripcionActiva | null> {
@@ -405,9 +449,10 @@ export class PanelFuncionarioComponent implements OnInit {
   async cargar() {
     this.cargando.set(true);
     this.publicacionesConProceso.set(null);
+    this.estadoOperativoAnuncios.set(null);
     const id = this.usuarioId;
     try {
-      const [perf, subActiva, asig, post, pubs, emp, evals, stats, nConexiones, nAmigos, nPropuestas] = await Promise.all([
+      const [perf, subActiva, asig, post, pubs, emp, evals, nConexiones, nPropuestas] = await Promise.all([
         this.db.from('perfiles_publicos').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db
@@ -438,12 +483,10 @@ export class PanelFuncionarioComponent implements OnInit {
           .select('id, estrellas, comentario, created_at, evaluador:evaluador_id (nombre_completo)')
           .eq('evaluado_id', id)
           .order('created_at', { ascending: false }),
-        this.social.contar(id),
         this.red.contarConexiones(id).catch(() => 0),
-        this.red.contarAmigos(id).catch(() => 0),
         this.propuestasService.contarPendientesRecibidas(id).catch(() => 0),
       ]);
-      await Promise.all([this.plan.cargar(), this.cargarSolicitudesAmistad(id)]);
+      await this.plan.cargar();
 
       [perf, asig, post, pubs, emp, evals].forEach(
         r => r.error && console.error('Error cargando dato del panel de operario:', r.error)
@@ -451,15 +494,17 @@ export class PanelFuncionarioComponent implements OnInit {
 
       this.perfil.set(perf.data);
       this.suscripcionActiva.set(subActiva);
-      this.stats.set(stats);
       this.conexionesTotal.set(nConexiones);
-      this.amigosTotal.set(nAmigos);
       this.propuestasPendientes.set(nPropuestas);
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, empleador: uno(a.empleador) })));
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);
+      const estadosAnuncios = await this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id));
+      this.estadoOperativoAnuncios.set(estadosAnuncios);
       this.publicacionesConProceso.set(
-        await this.estadoAnuncios.obtenerPublicacionesConProceso(publicaciones.map((p: any) => p.id)),
+        estadosAnuncios
+          ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
+          : null,
       );
       this.empleadores.set((emp.data ?? []).map((e: any) => ({ ...e, empleador: uno(e.empleador) })));
       this.evaluaciones.set((evals.data ?? []).map((e: any) => ({ ...e, evaluador: uno(e.evaluador) })));
@@ -479,16 +524,21 @@ export class PanelFuncionarioComponent implements OnInit {
     }
   }
 
-  puedeMostrarCuentaRegresiva(publicacion: { id: string; created_at?: string | null }): boolean {
-    return this.estadoAnuncios.puedeMostrarCuentaRegresiva(
-      publicacion.id,
-      publicacion.created_at,
-      this.publicacionesConProceso(),
-    );
+  puedeMostrarCuentaRegresiva(publicacion: { id: string; created_at?: string | null; destacado_en?: string | null }): boolean {
+    return this.estadoAnuncios.tieneFechaValida(publicacion) && this.estadoOperativoAnuncios() !== null;
   }
 
   anuncioEsVip(p: any): boolean { return !!(p?.es_vip || p?.destacado); }
-  anuncioEnProduccion(p: any): boolean { return this.publicacionesConProceso()?.has(p?.id) ?? false; }
+  anuncioEstadoOperativo(p: any): EstadoOperativoAnuncio | null {
+    return this.estadoOperativoAnuncios()?.get(p?.id) ?? null;
+  }
+  anuncioProtegido(p: any): boolean {
+    return this.anuncioEstadoOperativo(p)?.protegido ?? (this.publicacionesConProceso()?.has(p?.id) ?? false);
+  }
+  anuncioEnProduccion(p: any): boolean { return this.anuncioProtegido(p); }
+  anuncioResumenOperativo(p: any): string {
+    return resumenEstadoOperativoAnuncio(this.anuncioEstadoOperativo(p), p?.tipo_publicacion);
+  }
   tipoAnuncio(p: any): string {
     return p?.tipo_publicacion === 'busco_funcionario'
       ? 'Vacante'
@@ -531,6 +581,16 @@ export class PanelFuncionarioComponent implements OnInit {
       'Trabajo iniciado. ¡Mucho éxito con la confección!',
       'No pudimos marcar el trabajo como iniciado. Intenta nuevamente.'
     );
+    if (a.empleador_id) {
+      void this.notifs.emitir({
+        receptorId: a.empleador_id,
+        ambito: 'produccion',
+        seccion: a.lote_origen_id ? 'produccion' : 'equipo',
+        entidadTipo: 'subcorte',
+        entidadId: a.id,
+        resumen: `${this.perfil()?.nombre_completo || 'El operario'} inició confección en "${a.descripcion_corte || 'su corte'}".`,
+      });
+    }
   }
 
   async terminar(a: any) {
@@ -541,6 +601,16 @@ export class PanelFuncionarioComponent implements OnInit {
       'Trabajo marcado como terminado. Queda pendiente de revisión y pago.',
       'No pudimos actualizar el estado del trabajo. Intenta nuevamente.'
     );
+    if (a.empleador_id) {
+      void this.notifs.emitir({
+        receptorId: a.empleador_id,
+        ambito: 'produccion',
+        seccion: a.lote_origen_id ? 'produccion' : 'equipo',
+        entidadTipo: 'subcorte',
+        entidadId: a.id,
+        resumen: `${this.perfil()?.nombre_completo || 'El operario'} terminó "${a.descripcion_corte || 'el corte'}" y espera liquidación.`,
+      });
+    }
   }
 
   async retirarPostulacion(p: any) {

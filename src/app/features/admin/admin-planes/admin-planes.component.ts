@@ -99,6 +99,7 @@ export class AdminPlanesComponent implements OnInit {
         this.db.from('suscripciones').select('plan_id').in('estado', ['Activa', 'Pendiente']),
       ]);
       if (pl.error) throw pl.error;
+      if (su.error) throw su.error;
       this.planes.set(pl.data ?? []);
       const cuenta: Record<string, number> = {};
       (su.data ?? []).forEach((s: any) => { cuenta[s.plan_id] = (cuenta[s.plan_id] ?? 0) + 1; });
@@ -318,15 +319,28 @@ export class AdminPlanesComponent implements OnInit {
     try {
       const fila = {
         id, nombre: f.nombre.trim(), grupo: f.grupo, es_gratis: f.es_gratis,
-        activo: f.activo, popular: f.popular, orden: Math.floor(Number(f.orden) || 0),
+        activo: f.activo, popular: f.es_gratis ? false : f.popular, orden: Math.floor(Number(f.orden) || 0),
         mensual, trimestral, anual,
+        mensual_usdt: f.es_gratis ? 0 : Math.round(mensual) / 100,
+        trimestral_usdt: f.es_gratis ? 0 : Math.round(trimestral) / 100,
+        anual_usdt: f.es_gratis ? 0 : Math.round(anual) / 100,
         resumen: f.resumen.trim(), beneficios: beneficiosFiltrados, apariencia, limites: this.construirLimites(),
       };
-      const { error } = await this.db.from('planes').upsert(fila, { onConflict: 'id' });
+      const { data: guardado, error } = await this.db
+        .from('planes')
+        .upsert(fila, { onConflict: 'id' })
+        .select('id')
+        .maybeSingle();
       if (error) throw error;
+      if (!guardado) throw new Error('No se pudo confirmar el guardado del plan en Supabase.');
       // un solo plan "popular" por grupo
-      if (f.popular) {
-        await this.db.from('planes').update({ popular: false }).eq('grupo', f.grupo).neq('id', id);
+      if (fila.popular) {
+        const { error: popErr } = await this.db
+          .from('planes')
+          .update({ popular: false })
+          .eq('grupo', f.grupo)
+          .neq('id', id);
+        if (popErr) throw popErr;
       }
       await Promise.all([this.cargar(), this.planService.cargarCatalogo()]);
       this.notificar(f.nuevo ? 'Plan creado.' : 'Plan actualizado. Ya se ve en la app.');
@@ -343,8 +357,9 @@ export class AdminPlanesComponent implements OnInit {
     const activar = p.activo === false;
     const n = this.suscriptores()[p.id] ?? 0;
     if (!activar && !confirm(`Archivar "${p.nombre}": deja de venderse, pero ${n ? n + ' suscripción(es) en curso siguen' : 'las suscripciones en curso siguen'} funcionando. ¿Continuar?`)) return;
-    const { error } = await this.db.from('planes').update({ activo: activar }).eq('id', p.id);
+    const { data, error } = await this.db.from('planes').update({ activo: activar }).eq('id', p.id).select('id').maybeSingle();
     if (error) return this.notificar(mensajeAmigable(error, 'No se pudo cambiar el estado.'), 'error');
+    if (!data) return this.notificar('No se pudo confirmar el cambio del plan.', 'error');
     await Promise.all([this.cargar(), this.planService.cargarCatalogo()]);
     this.notificar(activar ? 'Plan activado.' : 'Plan archivado.');
   }
@@ -354,11 +369,12 @@ export class AdminPlanesComponent implements OnInit {
     const n = this.suscriptores()[p.id] ?? 0;
     if (n > 0) return this.notificar(`No se puede eliminar: tiene ${n} suscripción(es) activa(s) o pendiente(s). Archívalo.`, 'error');
     if (!confirm(`Eliminar "${p.nombre}" definitivamente? Esta acción no se puede deshacer.`)) return;
-    const { error } = await this.db.from('planes').delete().eq('id', p.id);
+    const { data, error } = await this.db.from('planes').delete().eq('id', p.id).select('id').maybeSingle();
     if (error) {
       const enUso = error.code === '23503';
       return this.notificar(enUso ? 'Hay historial que usa este plan: archívalo en vez de eliminarlo.' : mensajeAmigable(error, 'No se pudo eliminar.'), 'error');
     }
+    if (!data) return this.notificar('No se pudo confirmar la eliminación del plan.', 'error');
     await Promise.all([this.cargar(), this.planService.cargarCatalogo()]);
     this.notificar('Plan eliminado.');
   }

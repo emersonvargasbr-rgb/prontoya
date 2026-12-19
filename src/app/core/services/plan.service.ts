@@ -322,11 +322,13 @@ export class PlanService {
     inicioMes.setHours(0, 0, 0, 0);
     const inicioMesMs = inicioMes.getTime();
 
-    const [pubsRes, empRes, postRes, volPostRes, volRes] = await Promise.all([
+    const hace24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const [pubsRes, empRes, postRes, volPostRes, propRes, volRes] = await Promise.all([
       this.db.from('publicaciones').select('id, estado, tipo_publicacion, destacado, es_vip, destacado_en, created_at').eq('creador_id', uid),
       this.db.from('empleados').select('id', { count: 'exact', head: true }).eq('empleador_id', uid).eq('estado', 'Activo'),
-      this.db.from('postulaciones_lotes').select('id,created_at').eq('taller_id', uid).gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
-      this.db.from('voladora_postulaciones').select('id,created_at').eq('postulante_id', uid).gte('created_at', new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+      this.db.from('postulaciones_lotes').select('id,created_at').eq('taller_id', uid).gte('created_at', hace24h),
+      this.db.from('voladora_postulaciones').select('id,created_at').eq('postulante_id', uid).gte('created_at', hace24h),
+      this.db.from('propuestas').select('id,created_at').eq('emisor_id', uid).gte('created_at', hace24h),
       this.db.from('voladoras').select('id', { count: 'exact', head: true }).eq('creador_id', uid).eq('estado', 'Activo').gt('vence_en', new Date().toISOString()),
     ]);
 
@@ -335,6 +337,7 @@ export class PlanService {
     const fechasRecientes = [
       ...(postRes.data ?? []).map((p: any) => p.created_at),
       ...(volPostRes.data ?? []).map((p: any) => p.created_at),
+      ...(propRes.data ?? []).map((p: any) => p.created_at),
     ].filter(Boolean).map(v => new Date(v).getTime()).filter(Number.isFinite);
     const resetEn = fechasRecientes.length
       ? new Date(Math.min(...fechasRecientes) + 24 * 60 * 60 * 1000).toISOString()
@@ -348,7 +351,7 @@ export class PlanService {
         return ref ? new Date(ref).getTime() >= inicioMesMs : false;
       }).length,
       operariosActivos: empRes.count ?? 0,
-      postulacionesActivas: (postRes.data ?? []).length + (volPostRes.data ?? []).length,
+      postulacionesActivas: (postRes.data ?? []).length + (volPostRes.data ?? []).length + (propRes.data ?? []).length,
       voladorasActivas: volRes.count ?? 0,
       postulacionesResetEn: resetEn,
     };

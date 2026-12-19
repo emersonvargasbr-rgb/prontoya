@@ -249,98 +249,128 @@
         {{ p.motivo_cierre }}
       </p>
 
-      <!-- Barra de acciones -->
-      <div class="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3">
-
-        <!-- Switch/botón Habilitar / Revocar WhatsApp por propuesta (para el receptor en pendientes) -->
-        <button *ngIf="!p.soyEmisor && estadoVisual(p) === 'pendiente'"
-                type="button"
-                role="switch"
-                [attr.aria-checked]="p.whatsapp_habilitado_receptor"
-                [disabled]="procesandoId() === p.id"
-                (click)="toggleWhatsapp(p)"
-                class="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition"
-                [ngClass]="p.whatsapp_habilitado_receptor
-                  ? 'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-300 hover:bg-emerald-200'
-                  : 'border border-stone-200 bg-white text-slate-700 hover:bg-stone-50'">
-          <app-icon nombre="whatsapp" clase="h-3.5 w-3.5 text-emerald-700" />
-          <span>{{ p.whatsapp_habilitado_receptor ? 'Revocar WhatsApp' : 'Habilitar WhatsApp' }}</span>
-        </button>
-
-        <!-- Botón abrir WhatsApp (para ambos si está habilitado o aceptada) -->
-        <button type="button"
-                (click)="abrirWhatsapp(p)"
-                [disabled]="procesandoId() === p.id || !whatsappDisponible(p)"
-                [attr.title]="whatsappDisponible(p) ? 'Conversar por WhatsApp' : 'WhatsApp disponible cuando el destinatario lo habilite o acepte'"
-                class="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition"
-                [ngClass]="whatsappDisponible(p)
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                  : 'bg-stone-100 text-slate-400 cursor-not-allowed opacity-70'">
-          <app-icon nombre="whatsapp" clase="h-3.5 w-3.5" />
-          <span>WhatsApp</span>
-        </button>
-
-        <!-- Pedir ajuste (receptor pendiente) -->
-        <button *ngIf="!p.soyEmisor && estadoVisual(p) === 'pendiente'"
-                type="button"
-                [disabled]="procesandoId() === p.id"
-                (click)="abrirPedirAjuste(p)"
-                [ngClass]="ui.btnSecundario"
-                class="!px-3 !py-1.5 !text-xs">
-          <app-icon nombre="pencil" clase="h-3.5 w-3.5" />
-          <span>Pedir ajuste</span>
-        </button>
-
-        <!-- Ajustar oferta (emisor pendiente) -->
-        <button *ngIf="p.soyEmisor && estadoVisual(p) === 'pendiente'"
-                type="button"
-                [disabled]="procesandoId() === p.id"
-                (click)="abrirEditarEmisor(p)"
-                [ngClass]="ui.btnSecundario"
-                class="!px-3 !py-1.5 !text-xs">
-          <app-icon nombre="pencil" clase="h-3.5 w-3.5" />
-          <span>{{ p.contraoferta ? 'Responder ajuste' : 'Ajustar' }}</span>
-        </button>
-
-        <!-- Reportar -->
-        <button type="button"
-                [disabled]="procesandoId() === p.id"
-                (click)="abrirReportar(p)"
-                class="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:bg-stone-50 hover:text-rose-700">
-          <app-icon nombre="flag" clase="h-3.5 w-3.5" />
-          <span>Reportar</span>
-        </button>
-
-        <!-- Acciones finales a la derecha -->
-        <div class="ml-auto flex flex-wrap items-center gap-1.5">
-          <button *ngIf="p.soyEmisor && estadoVisual(p) === 'pendiente'"
-                  type="button"
+      <!-- Barra de acciones mobile-first (acciones principales centradas + menú secundario) -->
+      <div class="relative flex items-center gap-2 border-t border-stone-100 pt-3">
+        <!-- RECEPTOR PENDIENTE -->
+        <ng-container *ngIf="!p.soyEmisor && estadoVisual(p) === 'pendiente'">
+          <button type="button"
                   [disabled]="procesandoId() === p.id"
-                  (click)="retirar(p)"
-                  [ngClass]="ui.btnPeligro"
-                  class="!px-3 !py-1.5 !text-xs">
-            <app-icon nombre="x" clase="h-3.5 w-3.5" />
-            <span>Retirar</span>
+                  (click)="abrirConfirmacionAceptar(p)"
+                  class="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 text-xs font-extrabold text-white transition hover:bg-teal-800 disabled:opacity-50">
+            <app-icon nombre="check" clase="h-4 w-4 shrink-0" />
+            <span class="truncate">Aceptar</span>
+          </button>
+          <button type="button"
+                  (click)="abrirWhatsapp(p)"
+                  [disabled]="procesandoId() === p.id || !whatsappDisponible(p)"
+                  [attr.title]="whatsappDisponible(p) ? 'Conversar por WhatsApp' : 'Habilita WhatsApp desde el menú para conversar antes de aceptar'"
+                  class="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition"
+                  [ngClass]="whatsappDisponible(p)
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-stone-100 text-slate-400 cursor-not-allowed'">
+            <app-icon nombre="whatsapp" clase="h-4 w-4 shrink-0" />
+            <span class="truncate">WhatsApp</span>
+          </button>
+        </ng-container>
+
+        <!-- EMISOR PENDIENTE -->
+        <ng-container *ngIf="p.soyEmisor && estadoVisual(p) === 'pendiente'">
+          <button type="button"
+                  [disabled]="procesandoId() === p.id"
+                  (click)="abrirEditarEmisor(p)"
+                  class="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-slate-800 transition hover:bg-stone-50 disabled:opacity-50">
+            <app-icon nombre="pencil" clase="h-4 w-4 shrink-0" />
+            <span class="truncate">{{ p.contraoferta ? 'Responder ajuste' : 'Ajustar' }}</span>
+          </button>
+          <button type="button"
+                  (click)="abrirWhatsapp(p)"
+                  [disabled]="procesandoId() === p.id || !whatsappDisponible(p)"
+                  [attr.title]="whatsappDisponible(p) ? 'Conversar por WhatsApp' : 'WhatsApp disponible cuando el destinatario lo habilite o acepte'"
+                  class="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition"
+                  [ngClass]="whatsappDisponible(p)
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-stone-100 text-slate-400 cursor-not-allowed'">
+            <app-icon nombre="whatsapp" clase="h-4 w-4 shrink-0" />
+            <span class="truncate">WhatsApp</span>
+          </button>
+        </ng-container>
+
+        <!-- ACEPTADA O HISTORIAL -->
+        <ng-container *ngIf="estadoVisual(p) !== 'pendiente'">
+          <button type="button"
+                  (click)="abrirWhatsapp(p)"
+                  [disabled]="procesandoId() === p.id || !whatsappDisponible(p)"
+                  [attr.title]="whatsappDisponible(p) ? 'Conversar por WhatsApp' : 'Contacto disponible solo en acuerdos activos o habilitados'"
+                  class="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition"
+                  [ngClass]="whatsappDisponible(p)
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-stone-100 text-slate-400 cursor-not-allowed'">
+            <app-icon nombre="whatsapp" clase="h-4 w-4 shrink-0" />
+            <span class="truncate">WhatsApp</span>
+          </button>
+          <a *ngIf="p.publicacion?.id"
+             [routerLink]="['/trabajo', p.publicacion.id]"
+             class="flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-stone-50">
+            <app-icon nombre="eye" clase="h-4 w-4 shrink-0" />
+            <span class="truncate">Ver anuncio</span>
+          </a>
+        </ng-container>
+
+        <!-- BOTÓN ÚNICO DE ACCIONES SECUNDARIAS -->
+        <button type="button"
+                (click)="alternarMenu(p.id)"
+                [attr.aria-expanded]="menuAbiertoId() === p.id"
+                aria-label="Más acciones de propuesta"
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-stone-50 text-slate-700 transition hover:bg-stone-100">
+          <app-icon nombre="dots" clase="h-4 w-4" />
+        </button>
+
+        <!-- MENÚ DESPLEGABLE DE ACCIONES SECUNDARIAS -->
+        <div *ngIf="menuAbiertoId() === p.id"
+             class="absolute bottom-12 right-0 z-20 w-56 overflow-hidden rounded-2xl border border-stone-200 bg-white p-1.5 shadow-xl">
+          <button *ngIf="!p.soyEmisor && estadoVisual(p) === 'pendiente'"
+                  type="button"
+                  (click)="cerrarMenu(); toggleWhatsapp(p)"
+                  [disabled]="procesandoId() === p.id"
+                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-stone-50">
+            <app-icon nombre="whatsapp" clase="h-4 w-4 shrink-0 text-emerald-700" />
+            <span>{{ p.whatsapp_habilitado_receptor ? 'Revocar WhatsApp' : 'Habilitar WhatsApp' }}</span>
           </button>
 
-          <ng-container *ngIf="!p.soyEmisor && estadoVisual(p) === 'pendiente'">
-            <button type="button"
-                    [disabled]="procesandoId() === p.id"
-                    (click)="rechazar(p)"
-                    [ngClass]="ui.btnPeligro"
-                    class="!px-3 !py-1.5 !text-xs">
-              <app-icon nombre="x" clase="h-3.5 w-3.5" />
-              <span>Rechazar</span>
-            </button>
-            <button type="button"
-                    [disabled]="procesandoId() === p.id"
-                    (click)="abrirConfirmacionAceptar(p)"
-                    [ngClass]="ui.btnPrimario"
-                    class="!px-3.5 !py-1.5 !text-xs">
-              <app-icon nombre="check" clase="h-3.5 w-3.5" />
-              <span>Aceptar</span>
-            </button>
-          </ng-container>
+          <button *ngIf="!p.soyEmisor && estadoVisual(p) === 'pendiente'"
+                  type="button"
+                  (click)="cerrarMenu(); abrirPedirAjuste(p)"
+                  [disabled]="procesandoId() === p.id"
+                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-slate-700 hover:bg-stone-50">
+            <app-icon nombre="pencil" clase="h-4 w-4 shrink-0 text-slate-500" />
+            <span>Pedir ajuste</span>
+          </button>
+
+          <button *ngIf="!p.soyEmisor && estadoVisual(p) === 'pendiente'"
+                  type="button"
+                  (click)="cerrarMenu(); rechazar(p)"
+                  [disabled]="procesandoId() === p.id"
+                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-700 hover:bg-rose-50">
+            <app-icon nombre="x" clase="h-4 w-4 shrink-0" />
+            <span>Rechazar propuesta</span>
+          </button>
+
+          <button *ngIf="p.soyEmisor && estadoVisual(p) === 'pendiente'"
+                  type="button"
+                  (click)="cerrarMenu(); retirar(p)"
+                  [disabled]="procesandoId() === p.id"
+                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-700 hover:bg-rose-50">
+            <app-icon nombre="x" clase="h-4 w-4 shrink-0" />
+            <span>Retirar propuesta</span>
+          </button>
+
+          <button type="button"
+                  (click)="abrirReportar(p)"
+                  [disabled]="procesandoId() === p.id || !p.contraparte?.id"
+                  class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50">
+            <app-icon nombre="flag" clase="h-4 w-4 shrink-0" />
+            <span>Reportar cuenta</span>
+          </button>
         </div>
       </div>
     </article>
@@ -452,34 +482,17 @@
     </form>
   </div>
 
-  <!-- MODAL REPORTAR -->
-  <div *ngIf="propuestaReportar() as p"
-       class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
-       role="dialog" aria-modal="true" aria-label="Reportar propuesta"
-       (click)="propuestaReportar.set(null)">
-    <form (ngSubmit)="enviarReporte()"
-          class="w-full max-w-md space-y-3 rounded-2xl bg-white p-5 shadow-xl"
-          (click)="$event.stopPropagation()">
-      <h3 class="text-base font-extrabold text-slate-900">Reportar a {{ p.contraparte?.nombre_completo }}</h3>
-      <label class="block text-xs font-bold text-slate-700">
-        Motivo
-        <select [ngModel]="motivoReporte()" (ngModelChange)="motivoReporte.set($event)" name="motivo_rep" [ngClass]="ui.inputGrande">
-          <option *ngFor="let m of motivosReporte" [value]="m">{{ m }}</option>
-        </select>
-      </label>
-      <label class="block text-xs font-bold text-slate-700">
-        Detalles adicionales (opcional)
-        <textarea [ngModel]="detalleReporte()" (ngModelChange)="detalleReporte.set($event)" name="detalle_rep" rows="3" maxlength="500"
-                  placeholder="Describe qué ocurrió con esta propuesta..." [ngClass]="ui.inputGrande" class="resize-none"></textarea>
-      </label>
-      <div class="flex gap-2.5">
-        <button type="button" (click)="propuestaReportar.set(null)" [ngClass]="ui.btnSecundario" class="flex-1">Cancelar</button>
-        <button type="submit" [disabled]="procesandoId() === p.id" [ngClass]="ui.btnPeligro" class="flex-1">
-          {{ procesandoId() === p.id ? 'Enviando...' : 'Enviar reporte' }}
-        </button>
-      </div>
-    </form>
-  </div>
+  <!-- MODAL REPORTAR (flujo único compartido con Perfil) -->
+  <app-modal-denuncia
+    [abierto]="!!propuestaReportar()"
+    titulo="Reportar propuesta"
+    [objetivoId]="propuestaReportar()?.contraparte?.id || ''"
+    [objetivoNombre]="propuestaReportar()?.contraparte?.nombre_completo || ''"
+    [publicacionId]="propuestaReportar()?.publicacion_id || null"
+    [contexto]="propuestaReportar() ? ('Propuesta de ' + etiquetaTipo(propuestaReportar()!.tipo) + ' #' + propuestaReportar()!.id.slice(0, 8)) : null"
+    (cerrar)="propuestaReportar.set(null)"
+    (enviado)="onDenunciaEnviada($event)"
+    (error)="onDenunciaError($event)" />
 
   <!-- MODAL EDITAR PROPUESTA POR EL EMISOR -->
   <app-modal-propuesta

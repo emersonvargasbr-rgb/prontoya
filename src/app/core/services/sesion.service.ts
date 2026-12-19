@@ -6,6 +6,8 @@ import { SupabaseService } from './supabase.service';
 import { ROL_PANEL } from '../utils/helpers';
 import { calcularGamificacion } from '../utils/gamificacion';
 import { FeedCacheService } from './feed-cache.service';
+import { NotificacionesService } from './notificaciones.service';
+import { CatalogoService } from './catalogo.service';
 
 const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, bio_taller, lema, zona_ubicacion,
   especialidad_principal, maquinas_maneja, modalidad_trabajo, modalidad_comercial, apodo, es_aspirante,
@@ -17,6 +19,8 @@ const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icon
 export class SesionService {
   private supabaseService = inject(SupabaseService);
   private feedCache = inject(FeedCacheService);
+  private notifs = inject(NotificacionesService);
+  private catalogo = inject(CatalogoService);
   private router = inject(Router);
   private navegador = isPlatformBrowser(inject(PLATFORM_ID));
 
@@ -29,7 +33,7 @@ export class SesionService {
   readonly logueado = computed(() => !!this.usuario());
   readonly rol = computed(() => this.usuario()?.rol ?? this.rolCache());
   readonly rutaPanel = computed(() => ROL_PANEL[this.rol()] ?? '/feed');
-  readonly g = computed(() => (this.usuario() ? calcularGamificacion(this.usuario()) : null));
+  readonly g = computed(() => (this.usuario() ? calcularGamificacion(this.usuario(), this.catalogo.logros()) : null));
 
   private iniciado = false;
   private userId = '';
@@ -97,7 +101,7 @@ export class SesionService {
         this.rolCache.set(data.rol);
         localStorage.setItem('rol_usuario', data.rol);
       }
-      await this.cargarPendientes();
+      await Promise.all([this.cargarPendientes(), this.catalogo.cargar()]);
       const { data: adm } = await this.db.rpc('es_admin');
       this.esAdmin.set(adm === true);
     } catch (e) {
@@ -119,6 +123,7 @@ export class SesionService {
       this.db.from('postulaciones_lotes').select('id', { count: 'exact', head: true }).eq('receptor_id', id).eq('estado', 'Pendiente'),
       this.db.from('vinculos').select('id', { count: 'exact', head: true }).eq('destinatario_id', id).eq('estado', 'Pendiente'),
       this.db.from('propuestas').select('id', { count: 'exact', head: true }).eq('receptor_id', id).eq('estado', 'pendiente').gt('expira_en', new Date().toISOString()),
+      this.notifs.cargar(id),
     ]);
     this.pendientes.set((post.count ?? 0) + (vinc.count ?? 0) + (prop.count ?? 0));
   }
@@ -135,6 +140,7 @@ export class SesionService {
     this.rolCache.set('');
     this.pendientes.set(0);
     this.esAdmin.set(false);
+    this.notifs.limpiar();
     this.feedCache.clear();
     if (this.navegador) localStorage.removeItem('rol_usuario');
   }

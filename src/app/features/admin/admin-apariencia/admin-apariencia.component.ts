@@ -80,7 +80,13 @@ export class AdminAparienciaComponent implements OnInit {
 
   private get db() { return this.supabaseService.supabase; }
 
-  async ngOnInit() { await this.catalogo.cargar(true); }
+  async ngOnInit() {
+    try {
+      await this.catalogo.cargar(true, true);
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo cargar el catálogo de apariencia desde Supabase.'), 'error');
+    }
+  }
 
   // ------------------------------------------------------------------ lista
   private defaults(tipo: TipoCosmetico): { id: string; nombre: string; nivelMin: number; seguidoresMin?: number; pista?: string }[] {
@@ -188,9 +194,14 @@ export class AdminAparienciaComponent implements OnInit {
         disponible_desde: aIso(f.desde), disponible_hasta: aIso(f.hasta),
       };
       if (payload) fila.payload = payload;
-      const { error } = await this.db.from('cosmeticos').upsert(fila, { onConflict: 'tipo,id' });
+      const { data, error } = await this.db
+        .from('cosmeticos')
+        .upsert(fila, { onConflict: 'tipo,id' })
+        .select('id')
+        .maybeSingle();
       if (error) throw error;
-      await this.catalogo.cargar(true);
+      if (!data) throw new Error('No se pudo confirmar el guardado en cosmeticos.');
+      await this.catalogo.cargar(true, true);
       this.notificar('Guardado. Ya se ve en la app.');
       this.cerrar();
     } catch (e: any) {
@@ -202,24 +213,57 @@ export class AdminAparienciaComponent implements OnInit {
 
   /** Ocultar / mostrar sin abrir el editor. Quien ya lo tiene lo conserva; sólo deja de poder elegirse. */
   async alternar(i: ItemAdmin) {
-    const fila: any = {
-      tipo: i.tipo, id: i.id, tier: i.tier, nombre: i.nombre, orden: i.orden, activo: !i.activo,
-      seguidores_min: i.seguidores_min, pista: i.pista || null,
-      disponible_desde: aIso(i.desde), disponible_hasta: aIso(i.hasta),
-    };
-    const { error } = await this.db.from('cosmeticos').upsert(fila, { onConflict: 'tipo,id' });
-    if (error) return this.notificar(mensajeAmigable(error, 'No se pudo cambiar.'), 'error');
-    await this.catalogo.cargar(true);
-    this.notificar(i.activo ? 'Archivado: ya no se puede elegir.' : 'Visible de nuevo.');
+    try {
+      const enTabla = this.catalogo.filas().some(x => x.tipo === i.tipo && x.id === i.id);
+      if (enTabla) {
+        const { data, error } = await this.db
+          .from('cosmeticos')
+          .update({ activo: !i.activo })
+          .eq('tipo', i.tipo)
+          .eq('id', i.id)
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('No se pudo confirmar el cambio de visibilidad.');
+      } else {
+        const fila: any = {
+          tipo: i.tipo, id: i.id, tier: i.tier, nombre: i.nombre, orden: i.orden, activo: !i.activo,
+          seguidores_min: i.seguidores_min, pista: i.pista || null,
+          disponible_desde: aIso(i.desde), disponible_hasta: aIso(i.hasta),
+        };
+        const { data, error } = await this.db
+          .from('cosmeticos')
+          .upsert(fila, { onConflict: 'tipo,id' })
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('No se pudo confirmar el registro en cosmeticos.');
+      }
+      await this.catalogo.cargar(true, true);
+      this.notificar(i.activo ? 'Archivado: ya no se puede elegir.' : 'Visible de nuevo.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo cambiar.'), 'error');
+    }
   }
 
   async eliminar(i: ItemAdmin) {
     if (i.esDefecto) return;
     if (!confirm(`Eliminar "${i.nombre}"? Quien lo tenga elegido volverá a ver el avatar o color por defecto. Para conservarlo, mejor archívalo.`)) return;
-    const { error } = await this.db.from('cosmeticos').delete().eq('tipo', i.tipo).eq('id', i.id);
-    if (error) return this.notificar(mensajeAmigable(error, 'No se pudo eliminar.'), 'error');
-    await this.catalogo.cargar(true);
-    this.notificar('Eliminado.');
+    try {
+      const { data, error } = await this.db
+        .from('cosmeticos')
+        .delete()
+        .eq('tipo', i.tipo)
+        .eq('id', i.id)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('No se encontró el elemento o RLS impidió eliminarlo.');
+      await this.catalogo.cargar(true, true);
+      this.notificar('Eliminado.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo eliminar.'), 'error');
+    }
   }
 
   etiquetaTier(t: TierCosmetico) { return this.tiers.find(x => x.id === t)?.txt ?? t; }

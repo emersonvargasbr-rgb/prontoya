@@ -49,6 +49,7 @@ export class AdminMedallasComponent implements OnInit {
   readonly iconos = Object.keys(ICONOS_DISPONIBLES).filter(k => !k.startsWith('avatar-'));
 
   guardando = signal(false);
+  cargando = signal(true);
   aviso = signal<Aviso | null>(null);
   editando = signal<FilaMedalla | null>(null);
 
@@ -78,7 +79,16 @@ export class AdminMedallasComponent implements OnInit {
 
   private get db() { return this.supabaseService.supabase; }
 
-  async ngOnInit() { await this.catalogo.cargar(true); }
+  async ngOnInit() {
+    this.cargando.set(true);
+    try {
+      await this.catalogo.cargar(true, true);
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudieron cargar las medallas desde Supabase.'), 'error');
+    } finally {
+      this.cargando.set(false);
+    }
+  }
 
   private desdeFila(f: any, esDefecto: boolean): FilaMedalla {
     return {
@@ -108,6 +118,19 @@ export class AdminMedallasComponent implements OnInit {
   ayudaMetrica(f: FilaMedalla): string { return metricaPorId(f.metrica)?.ayuda ?? ''; }
   esDecimalMetrica(f: FilaMedalla): boolean { return !!metricaPorId(f.metrica)?.decimal; }
 
+  alCambiarMetrica(f: FilaMedalla) {
+    f.decimal = this.esDecimalMetrica(f);
+    if (f.metrica === 'documento_verificado') {
+      f.meta = 1;
+    } else if (f.metrica === 'promedio_con_resenas') {
+      f.meta = Math.min(5, Math.max(0.1, Number(f.meta) || 4.5));
+    } else if (f.metrica === 'completitud_perfil') {
+      f.meta = Math.min(100, Math.max(1, Math.round(Number(f.meta) || 80)));
+    } else {
+      f.meta = Math.max(1, Math.round(Number(f.meta) || 1));
+    }
+  }
+
   async guardar() {
     const f = this.editando();
     if (!f || this.guardando()) return;
@@ -116,20 +139,30 @@ export class AdminMedallasComponent implements OnInit {
     if (f.nuevo && this.filas().some(x => x.id === id)) return this.notificar('Ya existe una medalla con ese código.', 'error');
     if (!f.nombre.trim()) return this.notificar('Ponle un nombre.', 'error');
     if (!metricaPorId(f.metrica)) return this.notificar('Elige qué mide la medalla.', 'error');
+    if (!['confianza', 'produccion', 'comunidad', 'perfil'].includes(f.categoria)) return this.notificar('Categoría inválida.', 'error');
     if (!(Number(f.meta) > 0)) return this.notificar('La meta debe ser mayor que 0.', 'error');
+    if (f.metrica === 'promedio_con_resenas' && Number(f.meta) > 5) return this.notificar('La meta de estrellas no puede superar 5.0.', 'error');
+    if (f.metrica === 'completitud_perfil' && Number(f.meta) > 100) return this.notificar('El porcentaje de perfil completo no puede superar 100.', 'error');
     if (f.roles.length === 0) return this.notificar('Elige al menos un tipo de cuenta.', 'error');
 
     this.guardando.set(true);
     try {
+      const esDecimal = this.esDecimalMetrica(f);
       const fila = {
         id, nombre: f.nombre.trim(), descripcion: f.descripcion.trim(), icono: f.icono, categoria: f.categoria,
-        roles: f.roles, xp: Math.max(0, Math.floor(Number(f.xp) || 0)), metrica: f.metrica, meta: Number(f.meta),
-        decimal: this.esDecimalMetrica(f) || f.decimal, activo: f.activo, orden: Math.floor(Number(f.orden) || 0),
+        roles: f.roles, xp: Math.max(0, Math.floor(Number(f.xp) || 0)), metrica: f.metrica,
+        meta: esDecimal ? Number(f.meta) : Math.max(1, Math.floor(Number(f.meta))),
+        decimal: esDecimal, activo: f.activo, orden: Math.floor(Number(f.orden) || 0),
       };
-      const { error } = await this.db.from('logros').upsert(fila, { onConflict: 'id' });
+      const { data, error } = await this.db
+        .from('logros')
+        .upsert(fila, { onConflict: 'id' })
+        .select('id')
+        .maybeSingle();
       if (error) throw error;
-      await this.catalogo.cargar(true);
-      this.notificar('Medalla guardada. Ya cuenta para todos los perfiles.');
+      if (!data) throw new Error('No se pudo confirmar la escritura en public.logros.');
+      await this.catalogo.cargar(true, true);
+      this.notificar('Medalla guardada en Supabase. Ya cuenta para todos los perfiles.');
       this.cerrar();
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo guardar la medalla.'), 'error');
@@ -140,23 +173,54 @@ export class AdminMedallasComponent implements OnInit {
 
   /** Quita la medalla del juego sin borrar el historial: nadie la verá ni sumará su XP. */
   async alternar(f: FilaMedalla) {
-    const fila = {
-      id: f.id, nombre: f.nombre, descripcion: f.descripcion, icono: f.icono, categoria: f.categoria,
-      roles: f.roles, xp: f.xp, metrica: f.metrica, meta: f.meta, decimal: f.decimal, activo: !f.activo, orden: f.orden,
-    };
-    const { error } = await this.db.from('logros').upsert(fila, { onConflict: 'id' });
-    if (error) return this.notificar(mensajeAmigable(error, 'No se pudo cambiar.'), 'error');
-    await this.catalogo.cargar(true);
-    this.notificar(f.activo ? 'Medalla desactivada.' : 'Medalla activada.');
+    try {
+      const enTabla = this.catalogo.filasLogros().some(x => x.id === f.id);
+      if (enTabla) {
+        const { data, error } = await this.db
+          .from('logros')
+          .update({ activo: !f.activo })
+          .eq('id', f.id)
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('No se pudo confirmar el cambio de estado en logros.');
+      } else {
+        const fila = {
+          id: f.id, nombre: f.nombre, descripcion: f.descripcion, icono: f.icono, categoria: f.categoria,
+          roles: f.roles, xp: f.xp, metrica: f.metrica, meta: f.meta, decimal: f.decimal, activo: !f.activo, orden: f.orden,
+        };
+        const { data, error } = await this.db
+          .from('logros')
+          .upsert(fila, { onConflict: 'id' })
+          .select('id')
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error('No se pudo confirmar el registro en logros.');
+      }
+      await this.catalogo.cargar(true, true);
+      this.notificar(f.activo ? 'Medalla desactivada.' : 'Medalla activada.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo cambiar el estado.'), 'error');
+    }
   }
 
   async eliminar(f: FilaMedalla) {
     if (f.esDefecto) return;
     if (!confirm(`Eliminar la medalla "${f.nombre}"? Los niveles de quienes la tenían pueden bajar. Si dudas, desactívala.`)) return;
-    const { error } = await this.db.from('logros').delete().eq('id', f.id);
-    if (error) return this.notificar(mensajeAmigable(error, 'No se pudo eliminar.'), 'error');
-    await this.catalogo.cargar(true);
-    this.notificar('Medalla eliminada.');
+    try {
+      const { data, error } = await this.db
+        .from('logros')
+        .delete()
+        .eq('id', f.id)
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('No se encontró la medalla o RLS impidió eliminarla.');
+      await this.catalogo.cargar(true, true);
+      this.notificar('Medalla eliminada.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo eliminar.'), 'error');
+    }
   }
 
   notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {

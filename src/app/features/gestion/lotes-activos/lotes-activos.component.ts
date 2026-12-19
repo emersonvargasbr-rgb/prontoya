@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
+import { copiarTexto } from '../../../core/utils/codigos';
 import { ROL_PANEL, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda } from '../../../core/utils/helpers';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
@@ -105,6 +106,11 @@ export class LotesActivosComponent implements OnInit {
     if (!abrirWhatsApp(l.contraparte?.telefono, l.contraparte?.nombre_completo ?? '', l.descripcion_corte)) {
       this.notificar('Este usuario no tiene teléfono visible.', 'error');
     }
+  }
+
+  async copiarCodigo(codigo: string) {
+    const ok = await copiarTexto(codigo);
+    this.notificar(ok ? `Código ${codigo} copiado.` : `No se pudo copiar ${codigo}.`, ok ? 'ok' : 'error');
   }
 
   notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {

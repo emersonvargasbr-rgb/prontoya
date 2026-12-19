@@ -26,6 +26,7 @@ import {
 import { UI, mensajeAmigable, moneda } from '../../../core/utils/helpers';
 import { CondicionesPropuesta, TipoPropuesta, extraerCondicionesDesdePublicacion } from '../../../core/utils/propuestas';
 import { PropuestasService } from '../../../core/services/propuestas.service';
+import { PlanService } from '../../../core/services/plan.service';
 import { IconComponent } from '../icon.component';
 
 @Component({
@@ -126,7 +127,10 @@ export class ModalPropuestaComponent implements OnChanges {
     }
   });
 
-  constructor(private propuestasService: PropuestasService) {}
+  constructor(
+    private propuestasService: PropuestasService,
+    private planService: PlanService,
+  ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['abierto']?.currentValue === true) {
@@ -352,9 +356,19 @@ export class ModalPropuestaComponent implements OnChanges {
           this.propuestaEditarId,
           condiciones,
           this.form.mensaje,
+          this.receptorId,
         );
         this.enviada.emit({ id: this.propuestaEditarId, condiciones, actualizacion: true });
       } else {
+        if (!this.planService.cargado()) {
+          await this.planService.cargar();
+        }
+        await this.planService.cargarUso(this.emisorId);
+        const cupo = this.planService.puedePostularse();
+        if (!cupo.ok) {
+          this.errorMsg.set(cupo.motivo || 'Alcanzaste el límite de envíos diarios de tu plan.');
+          return;
+        }
         const creada = await this.propuestasService.crear({
           tipo: this.tipo,
           emisorId: this.emisorId,
@@ -363,6 +377,7 @@ export class ModalPropuestaComponent implements OnChanges {
           condiciones,
           mensaje: this.form.mensaje,
         });
+        void this.planService.cargarUso(this.emisorId);
         this.enviada.emit(creada);
       }
     } catch (e: any) {

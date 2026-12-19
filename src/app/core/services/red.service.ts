@@ -16,6 +16,7 @@ export interface PersonaRed {
   avatar_color: string | null;
   avatar_marco: string | null;
   codigo_invitacion?: string | null;
+  telefono?: string | null;
   /** desde cuándo (seguimiento, conexión o ingreso al equipo) */
   desde?: string | null;
 }
@@ -138,9 +139,10 @@ export class RedService {
    */
   async equipo(perfilId: string, rol: string): Promise<PersonaRed[]> {
     const empleador = rol !== 'funcionario';
+    const camposEquipo = empleador ? `${CAMPOS}, telefono` : CAMPOS;
     const { data, error } = await this.db
       .from('empleados')
-      .select(`fecha_ingreso, perfil:${empleador ? 'funcionario_id' : 'empleador_id'} (${CAMPOS})`)
+      .select(`fecha_ingreso, perfil:${empleador ? 'funcionario_id' : 'empleador_id'} (${camposEquipo})`)
       .eq(empleador ? 'empleador_id' : 'funcionario_id', perfilId)
       .eq('estado', 'Activo')
       .order('fecha_ingreso', { ascending: false });
@@ -172,6 +174,17 @@ export class RedService {
         .eq('id', previo.id);
       if (error) throw error;
     }
+  }
+
+  /** Pasa a estado Inactivo el vínculo laboral en `empleados`. */
+  async quitarDelEquipo(empleadorId: string, funcionarioId: string): Promise<void> {
+    const { error } = await this.db
+      .from('empleados')
+      .update({ estado: 'Inactivo', fecha_salida: new Date().toISOString() })
+      .eq('empleador_id', empleadorId)
+      .eq('funcionario_id', funcionarioId)
+      .eq('estado', 'Activo');
+    if (error) throw error;
   }
 
   /** Obtiene el casal activo o pendiente del operario usando la tabla `vinculos`. */

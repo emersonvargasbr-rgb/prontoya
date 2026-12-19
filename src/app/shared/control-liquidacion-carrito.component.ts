@@ -2,12 +2,14 @@ import { Component, Input, OnChanges, OnInit, SimpleChanges, signal } from '@ang
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../core/services/supabase.service';
+import { codigoCorte, codigoSubcorte } from '../core/utils/codigos';
 import { mensajeAmigable, moneda } from '../core/utils/helpers';
 import { IconComponent } from './components/icon.component';
 import { Aviso, ToastComponent } from './components/toast.component';
 
 interface ItemLiquidacion {
   id: string;
+  codigo: string;
   tabla: 'sub_cortes' | 'asignaciones_funcionarios';
   descripcion_corte: string;
   cantidad_piezas: number;
@@ -85,7 +87,10 @@ interface ValeActivo {
               <div *ngFor="let corte of cortes" class="flex items-center gap-3 p-3 rounded-2xl border border-stone-100 bg-stone-50/50 hover:bg-stone-50 transition">
                 <input type="checkbox" [(ngModel)]="corte.seleccionado" class="w-4 h-4 text-teal-600 rounded border-stone-300 focus:ring-teal-500">
                 <div class="min-w-0 flex-1">
-                  <p class="text-xs font-bold text-slate-900 truncate">{{ corte.descripcion_corte }}</p>
+                  <div class="flex items-center gap-1.5">
+                    <span class="rounded bg-stone-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">{{ corte.codigo }}</span>
+                    <p class="text-xs font-bold text-slate-900 truncate">{{ corte.descripcion_corte }}</p>
+                  </div>
                   <p class="text-[11px] text-stone-500">{{ corte.cantidad_piezas | number }} pzas</p>
                 </div>
                 <span class="text-xs font-bold text-teal-800">{{ moneda(corte.monto_total) }}</span>
@@ -190,14 +195,14 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
       const [subRes, asigRes, valesRes] = await Promise.all([
         this.supabase.supabase
           .from('sub_cortes')
-          .select('id, operacion_maquina, cantidad_piezas, monto_total, monto_neto, estado_pago')
+          .select('id, codigo, operacion_maquina, cantidad_piezas, monto_total, monto_neto, estado_pago')
           .eq('empleador_id', this.oficinaId)
           .eq('funcionario_id', this.funcionarioSeleccionadoId)
           .eq('estado', 'Terminado')
           .neq('estado_pago', 'Pagado'),
         this.supabase.supabase
           .from('asignaciones_funcionarios')
-          .select('id, descripcion_corte, operacion_maquina, cantidad_piezas, monto_total, monto_neto')
+          .select('id, codigo, descripcion_corte, operacion_maquina, cantidad_piezas, monto_total, monto_neto')
           .eq('empleador_id', this.oficinaId)
           .eq('funcionario_id', this.funcionarioSeleccionadoId)
           .eq('estado', 'Terminado'),
@@ -212,6 +217,7 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
       const listaCortes: ItemLiquidacion[] = [
         ...(subRes.data ?? []).map((c: any) => ({
           id: c.id,
+          codigo: codigoSubcorte(c),
           tabla: 'sub_cortes' as const,
           descripcion_corte: c.operacion_maquina || 'Sub-corte de confección',
           cantidad_piezas: Number(c.cantidad_piezas || 0),
@@ -221,6 +227,7 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
         })),
         ...(asigRes.data ?? []).map((a: any) => ({
           id: a.id,
+          codigo: codigoCorte(a),
           tabla: 'asignaciones_funcionarios' as const,
           descripcion_corte: a.descripcion_corte || a.operacion_maquina || 'Corte asignado',
           cantidad_piezas: Number(a.cantidad_piezas || 0),

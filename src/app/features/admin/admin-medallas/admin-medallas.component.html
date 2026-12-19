@@ -61,14 +61,19 @@
       <label [ngClass]="ui.etiqueta">XP que da
         <input type="number" min="0" step="10" [(ngModel)]="f.xp" [ngClass]="ui.inputGrande">
       </label>
-      <label [ngClass]="ui.etiqueta">Qué mide
-        <select [(ngModel)]="f.metrica" [ngClass]="ui.inputGrande">
-          <option *ngFor="let m of metricas" [value]="m.id">{{ m.etq }}</option>
+      <label [ngClass]="ui.etiqueta">Métrica evaluada (lista controlada)
+        <select [(ngModel)]="f.metrica" (ngModelChange)="alCambiarMetrica(f)" [ngClass]="ui.inputGrande">
+          <option *ngFor="let m of metricas" [value]="m.id">{{ m.etq }} ({{ m.id }})</option>
         </select>
         <span class="text-[11px] text-slate-400">{{ ayudaMetrica(f) }}</span>
       </label>
       <label [ngClass]="ui.etiqueta">Meta (se gana al llegar a)
-        <input type="number" min="0" [step]="esDecimalMetrica(f) ? 0.1 : 1" [(ngModel)]="f.meta" [ngClass]="ui.inputGrande">
+        <input type="number"
+               [min]="esDecimalMetrica(f) ? 0.1 : 1"
+               [max]="f.metrica === 'documento_verificado' ? 1 : (f.metrica === 'promedio_con_resenas' ? 5 : (f.metrica === 'completitud_perfil' ? 100 : null))"
+               [step]="esDecimalMetrica(f) ? 0.1 : 1"
+               [(ngModel)]="f.meta"
+               [ngClass]="ui.inputGrande">
       </label>
       <label [ngClass]="ui.etiqueta">Orden
         <input type="number" [(ngModel)]="f.orden" [ngClass]="ui.inputGrande">

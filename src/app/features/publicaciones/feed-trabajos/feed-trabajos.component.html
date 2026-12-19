@@ -154,19 +154,33 @@
           <app-tarjeta-trabajo class="block h-full" [trabajo]="t" [logueado]="usuarioLogueado" (abrir)="abrirPublicacion($event)" />
         </li>
 
-        <!-- Banner intermedio para publicar -->
-        <li *ngIf="i === indiceBanner()" class="col-span-full">
-          <button type="button" (click)="publicar()"
-                  class="relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-700 px-4 py-3.5 text-left text-white active:opacity-95">
-            <span aria-hidden="true" class="pointer-events-none absolute -left-6 -top-8 h-24 w-24 rounded-full bg-white/10"></span>
-            <span class="relative min-w-0">
-              <span class="block text-lg font-extrabold leading-tight">{{ bannerInline().titulo }}</span>
-              <span class="mt-0.5 block text-xs text-emerald-100">{{ bannerInline().texto }}</span>
-            </span>
-            <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-emerald-800">
-              <app-icon nombre="arrow-left" clase="h-5 w-5 rotate-180" />
-            </span>
-          </button>
+        <!-- Banner intermedio: carrusel patrocinado o CTA original si no hay banners vigentes -->
+        <li *ngIf="i === indiceBanner()" class="col-span-full min-w-0">
+          <ng-container *ngIf="bannersPatrocinados().length > 0; else ctaOriginalBanner">
+            <app-marquee-banners
+              [banners]="bannersPatrocinados()"
+              [ctaSecundarioTexto]="bannerInline().titulo"
+              (ctaSecundario)="publicar()"
+            />
+          </ng-container>
+          <ng-template #ctaOriginalBanner>
+            <button type="button" (click)="publicar()"
+                    class="relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-600 to-teal-700 px-4 py-3.5 text-left text-white active:opacity-95">
+              <span aria-hidden="true" class="pointer-events-none absolute -left-6 -top-8 h-24 w-24 rounded-full bg-white/10"></span>
+              <span class="relative min-w-0">
+                <span class="block text-lg font-extrabold leading-tight">{{ bannerInline().titulo }}</span>
+                <span class="mt-0.5 block text-xs text-emerald-100">{{ bannerInline().texto }}</span>
+              </span>
+              <span class="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-emerald-800">
+                <app-icon nombre="arrow-left" clase="h-5 w-5 rotate-180" />
+              </span>
+            </button>
+          </ng-template>
+        </li>
+
+        <!-- Repetición del carrusel patrocinado cada 6 tarjetas -->
+        <li *ngIf="bannersPatrocinados().length > 0 && i > 0 && i % 6 === 0 && i !== indiceBanner()" class="col-span-full min-w-0">
+          <app-marquee-banners [banners]="bannersPatrocinados()" />
         </li>
       </ng-container>
     </ul>

@@ -48,36 +48,51 @@ export class CatalogoService {
   readonly filas = signal<FilaCosmetico[]>([]);
   readonly filasLogros = signal<any[]>([]);
   readonly cargado = signal(false);
+  readonly errorCarga = signal<string | null>(null);
   private cargando: Promise<void> | null = null;
 
   constructor(private supabaseService: SupabaseService) {}
 
   private get db() { return this.supabaseService.supabase; }
 
-  /** Carga una vez (o de nuevo con `forzar`). Si falla, la app sigue con los valores del código. */
-  cargar(forzar = false): Promise<void> {
-    if (this.cargado() && !forzar) return Promise.resolve();
+  /**
+   * Carga una vez (o fuerza refresco desde BD con `forzar = true`).
+   * En pantallas públicas resiste fallos con valores locales; en Admin (`estricto = true`) lanza el error real.
+   */
+  async cargar(forzar = false, estricto = false): Promise<void> {
+    if (this.cargado() && !forzar) return;
     if (this.cargando && !forzar) return this.cargando;
+    if (this.cargando && forzar) {
+      await this.cargando.catch(() => undefined);
+    }
 
-    this.cargando = (async () => {
+    let ejecucion: Promise<void> | null = null;
+    ejecucion = (async () => {
+      this.errorCarga.set(null);
       try {
         const [cos, log] = await Promise.all([
           this.db.from('cosmeticos').select('*').order('orden', { ascending: true }),
           this.db.from('logros').select('*').order('orden', { ascending: true }),
         ]);
-        if (!cos.error && cos.data) {
-          this.filas.set(cos.data as FilaCosmetico[]);
-          this.registrarIconos(cos.data as FilaCosmetico[]);
-        }
-        if (!log.error && log.data) this.filasLogros.set(log.data);
-      } catch (e) {
+        if (cos.error) throw cos.error;
+        if (log.error) throw log.error;
+
+        this.filas.set((cos.data ?? []) as FilaCosmetico[]);
+        this.registrarIconos((cos.data ?? []) as FilaCosmetico[]);
+        this.filasLogros.set(log.data ?? []);
+      } catch (e: any) {
+        const msg = e?.message || 'No se pudo cargar el catálogo desde la base de datos.';
+        this.errorCarga.set(msg);
         console.error('No se pudo cargar el catálogo; se usan los valores por defecto.', e);
+        if (estricto) throw e;
       } finally {
         this.cargado.set(true);
-        this.cargando = null;
+        if (this.cargando === ejecucion) this.cargando = null;
       }
     })();
-    return this.cargando;
+
+    this.cargando = ejecucion;
+    return ejecucion;
   }
 
   /** Avatares guardados como paths: se registran para que <app-icon> / <app-avatar> los dibujen. */

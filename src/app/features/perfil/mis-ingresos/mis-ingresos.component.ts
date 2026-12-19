@@ -16,7 +16,10 @@ import { RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SesionService } from '../../../core/services/sesion.service';
 import { PlanService } from '../../../core/services/plan.service';
+import { NotificacionesService } from '../../../core/services/notificaciones.service';
 import { UI, mensajeAmigable } from '../../../core/utils/helpers';
+import { codigoManual, codigoSubcorte, compartirComprobante, copiarTexto } from '../../../core/utils/codigos';
+import { etiquetaMesCorto } from '../../../core/utils/series';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 
@@ -34,6 +37,7 @@ export interface PersonaVinculada {
 
 export interface RamaOperacion {
   id: string;
+  codigo?: string | null;
   corte_id: string;
   usuario_id: string;
   asignado_a_id?: string | null;
@@ -51,6 +55,7 @@ export interface RamaOperacion {
 
 export interface DivisionCompaneroBrl {
   id: string;
+  codigo?: string | null;
   corte_id: string;
   creador_id: string;
   participante_id: string | null;
@@ -67,6 +72,7 @@ export interface DivisionCompaneroBrl {
 
 export interface CorteManual {
   id: string;
+  codigo?: string | null;
   usuario_id: string;
   moneda?: 'BRL' | 'USDT' | 'USDC';
   descripcion: string;
@@ -140,6 +146,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   private supabaseService = inject(SupabaseService);
   private sesion = inject(SesionService);
   private planService = inject(PlanService);
+  private notifs = inject(NotificacionesService);
 
   private get db() {
     return this.supabaseService.supabase;
@@ -265,12 +272,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       if (actual) {
         actual.cantidad += 1;
       } else {
-        const [anio, mes] = clave.split('-');
-        const fechaObj = new Date(Number(anio), Number(mes) - 1, 1);
-        const etiqueta = fechaObj.toLocaleDateString('es-ES', {
-          month: 'long',
-          year: 'numeric',
-        });
+        const etiqueta = etiquetaMesCorto(clave);
         mapa.set(clave, { clave, etiqueta, cantidad: 1 });
       }
     }
@@ -608,6 +610,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
       const combinados: CorteManual[] = ((cortesRes.data ?? []) as any[]).map(row => ({
         id: row.id,
+        codigo: row.codigo ?? null,
         usuario_id: row.usuario_id,
         moneda: row.moneda ?? 'BRL',
         descripcion: row.descripcion,
@@ -635,6 +638,39 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  codigoManualDe(c: CorteManual): string {
+    return codigoManual(c);
+  }
+
+  codigoSubcorteOp(op: RamaOperacion, c: CorteManual, idx: number): string {
+    return codigoSubcorte(op, this.codigoManualDe(c), idx);
+  }
+
+  codigoDivision(div: DivisionCompaneroBrl, c: CorteManual, idx: number): string {
+    return codigoSubcorte(div, this.codigoManualDe(c), idx);
+  }
+
+  async copiarCodigo(codigo: string, ev?: Event) {
+    ev?.stopPropagation();
+    const ok = await copiarTexto(codigo);
+    this.notificar(ok ? `Código ${codigo} copiado.` : `No se pudo copiar ${codigo}.`, ok ? 'ok' : 'error');
+  }
+
+  async enviarComprobanteManual(item: CorteVista, ev?: Event) {
+    ev?.stopPropagation();
+    const res = await compartirComprobante({
+      codigo: this.codigoManualDe(item.corte),
+      titulo: item.corte.descripcion,
+      piezas: item.corte.cantidad_piezas,
+      bruto: item.total,
+      neto: item.cobrado > 0 ? item.cobrado : item.total,
+      contraparte: item.corte.taller_nombre || null,
+      fecha: item.corte.fecha_ingreso,
+    });
+    if (res === 'copiado') this.notificar('Comprobante copiado para compartir por WhatsApp.');
+    else if (res === 'error') this.notificar('No se pudo compartir el comprobante.', 'error');
   }
 
   seleccionarCorte(id: string) {
@@ -703,6 +739,18 @@ export class CortesManualesComponent implements OnInit, OnChanges {
             : c
         )
       );
+      for (const div of corte.divisiones) {
+        if (div.participante_id && div.participante_id !== corte.usuario_id) {
+          void this.notifs.emitir({
+            receptorId: div.participante_id,
+            ambito: 'produccion',
+            seccion: 'cortes',
+            entidadTipo: 'corte_manual',
+            entidadId: corte.id,
+            resumen: `Se movió o actualizó el corte "${desc}" (${piezas} pzas).`,
+          });
+        }
+      }
       this.editandoCorteId.set(null);
       this.notificar('Corte actualizado.');
     } catch (e: any) {
@@ -738,6 +786,18 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         }
         return filtrada;
       });
+      for (const div of item.corte.divisiones) {
+        if (div.participante_id && div.participante_id !== item.corte.usuario_id) {
+          void this.notifs.emitir({
+            receptorId: div.participante_id,
+            ambito: 'produccion',
+            seccion: 'cortes',
+            entidadTipo: 'corte_manual',
+            entidadId: item.corte.id,
+            resumen: `Se eliminó el corte "${item.corte.descripcion}".`,
+          });
+        }
+      }
       this.notificar('Corte eliminado.', 'ok');
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo eliminar el corte.'), 'error');
@@ -811,6 +871,14 @@ export class CortesManualesComponent implements OnInit, OnChanges {
           c.id === corte.id ? { ...c, divisiones: [...c.divisiones, registro] } : c
         )
       );
+      void this.notifs.emitir({
+        receptorId: persona.id,
+        ambito: 'produccion',
+        seccion: 'cortes',
+        entidadTipo: 'division',
+        entidadId: corte.id,
+        resumen: `Te delegaron participación en el corte "${corte.descripcion}".`,
+      });
       this.notificar(`${persona.nombre_completo} agregado al corte.`);
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo agregar al corte.'), 'error');
@@ -1044,6 +1112,16 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
       if (error) throw error;
       await this.sincronizarTotalesCorte(corte.id);
+      if (op.asignado_a_id && op.asignado_a_id !== this.uidCargado) {
+        void this.notifs.emitir({
+          receptorId: op.asignado_a_id,
+          ambito: 'produccion',
+          seccion: 'cortes',
+          entidadTipo: 'operacion',
+          entidadId: op.id,
+          resumen: `Sub-corte asignado en "${corte.descripcion}": ${op.operacion.trim() || op.maquina} (${op.cantidad_piezas || 0} pzas).`,
+        });
+      }
       this.notificar('Rama guardada.');
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo guardar la rama.'), 'error');
@@ -1096,6 +1174,22 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         })
         .eq('id', corte.id);
 
+      const destOp = op.asignado_a_id && op.asignado_a_id !== this.uidCargado
+        ? op.asignado_a_id
+        : (corte.usuario_id !== this.uidCargado ? corte.usuario_id : null);
+      if (destOp) {
+        void this.notifs.emitir({
+          receptorId: destOp,
+          ambito: 'produccion',
+          seccion: 'cortes',
+          entidadTipo: 'operacion',
+          entidadId: op.id,
+          resumen: ibaACompletar
+            ? `Operación terminada en "${corte.descripcion}": ${op.operacion.trim() || op.maquina}.`
+            : `Operación reabierta en "${corte.descripcion}": ${op.operacion.trim() || op.maquina}.`,
+        });
+      }
+
       if (ibaACompletar) {
         this.notificar(
           `"${op.operacion.trim() || op.maquina}" acabado (+R$ ${subtotalOp.toFixed(2)}).`,
@@ -1134,6 +1228,16 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         )
       );
       await this.sincronizarTotalesCorte(corte.id);
+      if (op.asignado_a_id && op.asignado_a_id !== this.uidCargado) {
+        void this.notifs.emitir({
+          receptorId: op.asignado_a_id,
+          ambito: 'produccion',
+          seccion: 'cortes',
+          entidadTipo: 'operacion',
+          entidadId: op.id,
+          resumen: `Se eliminó la operación "${op.operacion.trim() || op.maquina}" en "${corte.descripcion}".`,
+        });
+      }
       this.notificar('Rama eliminada.', 'error');
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo eliminar la rama.'), 'error');
@@ -1159,6 +1263,19 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
       const etiquetaNueva =
         nuevoPago === 'pagado' ? 'Pagado' : nuevoPago === 'parcial' ? 'Parcial' : 'Espera pago';
+
+      for (const div of corte.divisiones) {
+        if (div.participante_id && div.participante_id !== this.uidCargado) {
+          void this.notifs.emitir({
+            receptorId: div.participante_id,
+            ambito: 'produccion',
+            seccion: 'cortes',
+            entidadTipo: 'corte_manual',
+            entidadId: corte.id,
+            resumen: `Estado de pago de "${corte.descripcion}" actualizado a ${etiquetaNueva}.`,
+          });
+        }
+      }
 
       this.cortes.update(lista => {
         const actualizada = lista.map(c =>

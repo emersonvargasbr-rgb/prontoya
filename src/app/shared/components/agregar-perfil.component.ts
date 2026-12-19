@@ -28,7 +28,9 @@ type Accion = 'seguir' | 'conectar' | 'equipo' | 'casal';
         <div class="min-w-0">
           <h2 id="titulo-agregar" class="text-base font-bold">Buscar por código</h2>
           <p class="text-xs text-slate-500">
-            {{ esEmpleador ? 'Suma operarios a tu equipo o sigue a otros perfiles.' : 'Agrega a tu casal o sigue a otros perfiles.' }}
+            {{ soloTrabajo
+              ? (esEmpleador ? 'Suma operarios a tu equipo o conecta laboralmente.' : 'Agrega a tu casal o conecta con talleres y tiendas.')
+              : (esEmpleador ? 'Suma operarios a tu equipo o sigue a otros perfiles.' : 'Agrega a tu casal o sigue a otros perfiles.') }}
           </p>
         </div>
       </header>
@@ -76,7 +78,7 @@ type Accion = 'seguir' | 'conectar' | 'equipo' | 'casal';
         <div class="grid gap-2 sm:grid-cols-2">
 
           <!-- Seguir -->
-          <button type="button" (click)="alternarSeguir()" [disabled]="!!procesando()" [ngClass]="siguiendo() ? ui.btnSecundario : ui.btnOscuro">
+          <button *ngIf="!soloTrabajo" type="button" (click)="alternarSeguir()" [disabled]="!!procesando()" [ngClass]="siguiendo() ? ui.btnSecundario : ui.btnOscuro">
             <app-icon [nombre]="siguiendo() ? 'check' : 'plus'" clase="w-4 h-4" /> {{ procesando() === 'seguir' ? 'Un momento...' : (siguiendo() ? 'Siguiendo' : 'Seguir') }}
           </button>
 
@@ -150,6 +152,7 @@ export class AgregarPerfilComponent implements OnInit {
   @Input() set perfilId(v: string | null | undefined) { this.miIdSig.set(v ?? ''); }
   @Input() set rol(v: string | null | undefined) { this.rolSig.set(v ?? ''); }
   @Input() set codigoInvitacion(v: string | null | undefined) { this.codigoSig.set(v ?? ''); }
+  @Input() soloTrabajo = false;
   /** Avisa cuando algo cambió (equipo, seguidos, casal) para que el panel refresque sus contadores. */
   @Output() cambio = new EventEmitter<void>();
 

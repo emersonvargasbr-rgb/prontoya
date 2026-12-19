@@ -1,11 +1,13 @@
 import { Injectable } from '@angular/core';
 import { SupabaseService } from './supabase.service';
+import { codigoCorte, codigoLote } from '../utils/codigos';
 import { uno } from '../utils/helpers';
 
 const PERSONA = 'id, nombre_completo, verificado, telefono, avatar_svg_id, avatar_icono, avatar_color, avatar_marco';
 
 export interface LoteActivo {
   id: string;
+  codigo: string;
   estado: 'Aceptado' | 'En Proceso' | 'Terminado';
   titulo: string;
   descripcion_corte: string;
@@ -21,6 +23,7 @@ export interface LoteActivo {
 
 export interface FilaHistorial {
   id: string;
+  codigo: string;
   titulo: string;
   contraparte: any;
   piezas: number;
@@ -46,7 +49,7 @@ export class LotesService {
   /** Lotes en curso donde participo, sea como tienda o como oficina. */
   async activos(userId: string): Promise<LoteActivo[]> {
     const { data, error } = await this.db.from('postulaciones_lotes')
-      .select(`id, estado, created_at, descripcion_corte, cantidad_piezas, pago_por_pieza, taller_id, receptor_id,
+      .select(`id, codigo, estado, created_at, descripcion_corte, cantidad_piezas, pago_por_pieza, taller_id, receptor_id,
         publicacion:publicacion_id (id, titulo, tipo_publicacion, creador_id, creador:creador_id (${PERSONA})),
         emisor:taller_id (${PERSONA})`)
       .or(`taller_id.eq.${userId},receptor_id.eq.${userId}`)
@@ -61,6 +64,7 @@ export class LotesService {
         const delTienda = pub.tipo_publicacion === 'busco_oficina'; // anuncio de tienda: la oficina se postuló
         return {
           id: l.id,
+          codigo: codigoLote(l),
           estado: l.estado,
           titulo: pub.titulo,
           descripcion_corte: l.descripcion_corte || pub.titulo,
@@ -110,7 +114,7 @@ export class LotesService {
   /** Historial de tienda u oficina. */
   async historialEmpresa(userId: string): Promise<FilaHistorial[]> {
     const { data, error } = await this.db.from('historial_operaciones')
-      .select('id, descripcion_corte, cantidad_piezas, monto_total, fecha_cierre, tienda_id, tienda:tienda_id (id, nombre_completo), oficina:oficina_id (id, nombre_completo)')
+      .select('id, codigo, descripcion_corte, cantidad_piezas, monto_total, fecha_cierre, tienda_id, tienda:tienda_id (id, nombre_completo), oficina:oficina_id (id, nombre_completo)')
       .or(`tienda_id.eq.${userId},oficina_id.eq.${userId}`)
       .eq('estado_final', 'Completado')
       .order('fecha_cierre', { ascending: false })
@@ -119,6 +123,7 @@ export class LotesService {
 
     return (data ?? []).map((h: any) => ({
       id: h.id,
+      codigo: codigoLote(h),
       titulo: h.descripcion_corte,
       contraparte: h.tienda_id === userId ? uno(h.oficina) : uno(h.tienda),
       piezas: h.cantidad_piezas || 0,
@@ -131,7 +136,7 @@ export class LotesService {
   /** Historial del operario: cortes liquidados. */
   async historialOperario(userId: string): Promise<FilaHistorial[]> {
     const { data, error } = await this.db.from('asignaciones_funcionarios')
-      .select('id, descripcion_corte, operacion_maquina, cantidad_piezas, piezas_defectuosas, monto_total, monto_neto, monto_descuento, fecha_cierre, empleador:empleador_id (id, nombre_completo)')
+      .select('id, codigo, descripcion_corte, operacion_maquina, cantidad_piezas, piezas_defectuosas, monto_total, monto_neto, monto_descuento, fecha_cierre, empleador:empleador_id (id, nombre_completo)')
       .eq('funcionario_id', userId).eq('estado', 'Cerrado')
       .order('fecha_cierre', { ascending: false })
       .limit(500);
@@ -139,6 +144,7 @@ export class LotesService {
 
     return (data ?? []).map((a: any) => ({
       id: a.id,
+      codigo: codigoCorte(a),
       titulo: a.descripcion_corte,
       contraparte: uno(a.empleador),
       piezas: a.cantidad_piezas || 0,

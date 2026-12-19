@@ -19,6 +19,8 @@ export interface DenunciaItem {
   motivo: string;
   detalle?: string | null;
   estado: 'pendiente' | 'revisada' | 'desestimada' | 'sancionada' | string;
+  nota_admin?: string | null;
+  revisado_en?: string | null;
   created_at: string;
   denunciador?: any;
   denunciado?: any;
@@ -138,7 +140,7 @@ export class AdminDenunciasComponent implements OnInit {
       const { data, error } = await this.db
         .from('denuncias')
         .select(`
-          id, denunciador_id, denunciado_id, publicacion_id, motivo, detalle, estado, created_at,
+          id, denunciador_id, denunciado_id, publicacion_id, motivo, detalle, estado, nota_admin, revisado_en, created_at,
           denunciador:denunciador_id (id, nombre_completo, rol, zona_ubicacion, verificado),
           denunciado:denunciado_id (id, nombre_completo, rol, telefono, zona_ubicacion, verificado, estado_cuenta, total_denuncias, avatar_svg_id, avatar_icono, avatar_color, avatar_marco),
           publicacion:publicacion_id (id, titulo, tipo_publicacion)
@@ -173,12 +175,15 @@ export class AdminDenunciasComponent implements OnInit {
     this.procesando.set(d.id);
     try {
       const nota = (this.notaResolucion()[d.id] ?? '').trim() || null;
-      const { error } = await this.db
+      const { data, error } = await this.db
         .from('denuncias')
         .update({ estado: nuevoEstado, nota_admin: nota, revisado_en: new Date().toISOString() })
-        .eq('id', d.id);
+        .eq('id', d.id)
+        .select('id')
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) throw new Error('No se encontró la denuncia o RLS rechazó la actualización.');
       this.notificar(`Denuncia marcada como ${nuevoEstado}.`);
       await this.cargar();
     } catch (e: any) {
@@ -194,15 +199,18 @@ export class AdminDenunciasComponent implements OnInit {
 
     this.procesando.set(perfilId);
     try {
-      const { error } = await this.db
+      const { data, error } = await this.db
         .from('perfiles')
         .update({
           estado_cuenta: nuevoEstado,
           desactivada_en: nuevoEstado === 'activa' ? null : new Date().toISOString(),
         })
-        .eq('id', perfilId);
+        .eq('id', perfilId)
+        .select('id')
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) throw new Error('No se pudo confirmar la actualización de la cuenta.');
       this.notificar(`Estado de cuenta actualizado a ${nuevoEstado}.`);
       await this.cargar();
     } catch (e: any) {

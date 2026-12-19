@@ -1,6 +1,13 @@
 /* You can add global styles to this file, and also import other style files */
 @import "tailwindcss";
 
+:root {
+  --brand-primary: #183a28;
+  --brand-primary-hover: #132e20;
+  --brand-accent: #0f766e;
+  --surface-bg: #fafaf9;
+}
+
 @keyframes pulso-oro {
   0%, 100% {
     box-shadow: 0 0 0 2px #f59e0b, 0 0 12px rgba(245, 158, 11, 0.45);

@@ -107,49 +107,49 @@
           </div>
         </div>
 
-        <!-- CTAs sociales + WhatsApp en una sola fila -->
+        <!-- CTAs laborales + perfil + WhatsApp alineados (sin botones sueltos) -->
         <div class="pt-0.5">
-          <div class="flex flex-nowrap items-center gap-1.5 w-full min-w-0">
+          <div class="flex items-center gap-1.5 w-full min-w-0">
             <ng-container *ngIf="usuarioId && !esMio()">
-              <button type="button" (click)="alternarSeguir()"
-                      class="flex-1 min-w-0 inline-flex items-center justify-center gap-1 rounded-full px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold transition active:scale-[0.98] whitespace-nowrap"
-                      [ngClass]="siguiendo() ? 'bg-stone-100 text-slate-700 hover:bg-stone-200' : 'bg-slate-900 text-white hover:bg-slate-800'">
-                <app-icon [nombre]="siguiendo() ? 'check' : 'plus'" clase="w-3.5 h-3.5 shrink-0" />
-                <span class="truncate">{{ siguiendo() ? 'Siguiendo' : 'Seguir' }}</span>
-              </button>
-
               <ng-container [ngSwitch]="vinculo().estado">
                 <button *ngSwitchCase="'ninguno'" type="button" (click)="conectar()"
-                        class="flex-1 min-w-0 inline-flex items-center justify-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-slate-700 hover:bg-stone-50 whitespace-nowrap">
+                        class="flex-1 min-w-0 inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-stone-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-stone-50 whitespace-nowrap">
                   <app-icon nombre="user-plus" clase="w-3.5 h-3.5 shrink-0" />
                   <span class="truncate">Conectar</span>
                 </button>
                 <button *ngSwitchCase="'enviado'" type="button" (click)="cancelarConexion()"
-                        class="flex-1 min-w-0 inline-flex items-center justify-center gap-1 rounded-full bg-amber-50 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100 whitespace-nowrap">
+                        class="flex-1 min-w-0 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-amber-50 px-3 text-xs font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100 whitespace-nowrap">
                   <app-icon nombre="clock" clase="w-3.5 h-3.5 shrink-0" />
-                  <span class="truncate">Enviado</span>
+                  <span class="truncate">Solicitud enviada</span>
                 </button>
                 <a *ngSwitchCase="'recibido'" [routerLink]="['/perfil-usuario', autor()?.id]"
                    (pointerdown)="precargarAutor()"
-                   class="flex-1 min-w-0 inline-flex items-center justify-center gap-1 rounded-full bg-[#EEF9D3] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-slate-900 ring-1 ring-emerald-200 whitespace-nowrap">
+                   class="flex-1 min-w-0 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-[#EEF9D3] px-3 text-xs font-bold text-slate-900 ring-1 ring-emerald-200 whitespace-nowrap">
                   <app-icon nombre="inbox" clase="w-3.5 h-3.5 shrink-0 text-emerald-800" />
-                  <span class="truncate">Responder</span>
+                  <span class="truncate">Responder conexión</span>
                 </a>
                 <button *ngSwitchCase="'conectado'" type="button" (click)="desconectar()"
-                        class="flex-1 min-w-0 inline-flex items-center justify-center gap-1 rounded-full bg-emerald-50 px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 whitespace-nowrap">
+                        class="flex-1 min-w-0 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-emerald-50 px-3 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200 hover:bg-emerald-100 whitespace-nowrap">
                   <app-icon nombre="check" clase="w-3.5 h-3.5 shrink-0 text-emerald-700" />
                   <span class="truncate">Conectados</span>
                 </button>
               </ng-container>
             </ng-container>
 
-            <!-- Botón de WhatsApp SOLO ÍCONO (siempre visible) -->
+            <a [routerLink]="['/perfil-usuario', autor()?.id]"
+               (pointerdown)="precargarAutor()"
+               class="flex-1 min-w-0 inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-stone-100 px-3 text-xs font-bold text-slate-700 hover:bg-stone-200 whitespace-nowrap">
+              <app-icon nombre="user" clase="w-3.5 h-3.5 shrink-0" />
+              <span class="truncate">Ver perfil</span>
+            </a>
+
+            <!-- Botón de WhatsApp compacto -->
             <button type="button"
                     (click)="contactarWhatsApp()"
                     [disabled]="!whatsappEstado().habilitado"
                     [attr.title]="whatsappEstado().motivo || 'Contactar por WhatsApp'"
                     [attr.aria-label]="whatsappEstado().habilitado ? 'Contactar por WhatsApp' : (whatsappEstado().motivo || 'WhatsApp bloqueado')"
-                    class="ml-auto shrink-0 inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-full transition"
+                    class="shrink-0 inline-flex h-9 w-9 items-center justify-center rounded-full transition"
                     [ngClass]="whatsappEstado().habilitado
                       ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700 active:scale-[0.98]'
                       : 'bg-stone-200 text-slate-500 opacity-50 cursor-not-allowed'">
@@ -261,11 +261,17 @@
 
           <div *ngSwitchCase="'postular_lote'" class="rounded-xl sm:rounded-2xl bg-slate-900 p-3.5 sm:p-5 text-white">
             <h3 class="text-sm font-bold">¿Te interesa este lote?</h3>
-            <p class="mt-1 text-xs text-slate-300">Postula tu taller y la tienda decidirá.</p>
+            <p class="mt-1 text-xs text-slate-300">Postula tu taller aceptando las condiciones o envía una contraoferta (usa 1 cupo de tu plan).</p>
             <ng-container *ngTemplateOutlet="estadoPost"></ng-container>
-            <button *ngIf="!miPostulacion()" type="button" (click)="postularOficina()" [disabled]="enviando()" [ngClass]="ui.btnPrimario" class="mt-3 hidden md:inline-flex">
-              <app-icon nombre="inbox" clase="w-4 h-4" /> {{ enviando() ? 'Enviando...' : 'Postular mi taller' }}
-            </button>
+            <div *ngIf="!miPostulacion()" class="mt-3 hidden md:flex items-center gap-2">
+              <button type="button" (click)="postularOficina()" [disabled]="enviando()" [ngClass]="ui.btnPrimario">
+                <app-icon nombre="inbox" clase="w-4 h-4" /> {{ enviando() ? 'Enviando...' : 'Postular mi taller' }}
+              </button>
+              <button type="button" (click)="abrirModalContraoferta()" [disabled]="enviando()"
+                      class="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-white/20 disabled:opacity-50">
+                <app-icon nombre="pencil" clase="w-4 h-4" /> Contraofertar
+              </button>
+            </div>
           </div>
 
           <div *ngSwitchCase="'postular_empleo'" class="rounded-xl sm:rounded-2xl bg-slate-900 p-3.5 sm:p-5 text-white">
@@ -295,27 +301,20 @@
               {{ est.texto }}
             </p>
 
-            <div class="mt-3 hidden md:flex flex-wrap items-center gap-2">
+            <div class="mt-3 hidden md:flex items-center justify-center gap-2">
               <button type="button"
                       (click)="abrirModalOfertarTrabajo()"
                       [disabled]="!puedeOfertarTrabajo()"
                       [ngClass]="ui.btnPrimario"
-                      class="!px-4 !py-2 !text-xs">
+                      class="flex-1 max-w-xs !px-4 !py-2.5 !text-xs">
                 <app-icon nombre="briefcase" clase="w-3.5 h-3.5 shrink-0" />
                 <span>{{ miPropuestaEmpleo() ? 'Oferta pendiente' : (propuestaEmpleoAceptada() ? 'Oferta aceptada' : (horasCooldownEmpleo() > 0 ? 'Disponible en ' + horasCooldownEmpleo() + 'h' : 'Ofertar trabajo')) }}</span>
               </button>
-              <a [routerLink]="['/perfil-usuario', autor()?.id]"
-                 (pointerdown)="precargarAutor()"
-                 [ngClass]="ui.btnSecundario"
-                 class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap !px-3.5 !py-2 !text-xs">
-                <app-icon nombre="user" clase="w-3.5 h-3.5 shrink-0" />
-                <span>Ver perfil</span>
-              </a>
               <button type="button"
                       (click)="contactarWhatsApp()"
                       [disabled]="!whatsappEstado().habilitado"
                       [attr.title]="whatsappEstado().motivo || 'Contactar por WhatsApp'"
-                      class="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-semibold transition"
+                      class="inline-flex h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-4 text-xs font-bold transition"
                       [ngClass]="whatsappEstado().habilitado
                         ? 'bg-emerald-600 text-white hover:bg-emerald-700'
                         : 'bg-stone-200 text-slate-500 opacity-50 cursor-not-allowed'">
@@ -339,8 +338,11 @@
         </section>
 
         <ng-template #estadoPost>
-          <p *ngIf="miPostulacion() as p" class="mt-2.5 inline-flex items-center gap-2 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs">
+          <p *ngIf="miPostulacion() as p" class="mt-2.5 inline-flex flex-wrap items-center gap-2 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs">
             <span class="rounded px-1.5 py-0.5" [ngClass]="claseEstado(p.estado)">{{ p.estado }}</span>
+            <span *ngIf="p.es_contraoferta" class="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+              Contraoferta ({{ moneda(p.pago_por_pieza) }}/pza · {{ p.cantidad_piezas | number }} pzas)
+            </span>
             {{ textoEstado(p.estado) }}
           </p>
         </ng-template>
@@ -374,11 +376,18 @@
             </ng-container>
 
             <ng-container *ngSwitchCase="'postular_lote'">
-              <button *ngIf="!miPostulacion(); else yaPostuladoBar" type="button" (click)="postularOficina()" [disabled]="enviando()"
-                      class="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-3 text-xs font-extrabold text-white active:scale-[0.99] disabled:opacity-50">
-                <app-icon nombre="inbox" clase="w-4 h-4 shrink-0" />
-                <span>{{ enviando() ? 'Enviando...' : 'Postular mi taller' }}</span>
-              </button>
+              <ng-container *ngIf="!miPostulacion(); else yaPostuladoBar">
+                <button type="button" (click)="postularOficina()" [disabled]="enviando()"
+                        class="flex h-10 min-w-0 flex-1 items-center justify-center gap-1 rounded-xl bg-[#183a28] px-2.5 text-xs font-extrabold text-white active:scale-[0.99] disabled:opacity-50">
+                  <app-icon nombre="inbox" clase="w-3.5 h-3.5 shrink-0" />
+                  <span class="truncate">{{ enviando() ? 'Enviando...' : 'Postular' }}</span>
+                </button>
+                <button type="button" (click)="abrirModalContraoferta()" [disabled]="enviando()"
+                        class="flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 text-xs font-bold text-slate-800 active:scale-[0.99] disabled:opacity-50">
+                  <app-icon nombre="pencil" clase="w-3.5 h-3.5 shrink-0 text-teal-700" />
+                  <span>Contraofertar</span>
+                </button>
+              </ng-container>
             </ng-container>
 
             <ng-container *ngSwitchCase="'postular_empleo'">
@@ -477,8 +486,14 @@
       <div class="w-full max-w-md space-y-4 rounded-2xl bg-white p-4 sm:p-6 shadow-xl">
         <div class="flex items-start justify-between">
           <div>
-            <h3 id="titulo-oferta" class="text-base font-bold">Proponer lote de confección</h3>
-            <p class="text-xs text-slate-500">El taller evaluará las condiciones.</p>
+            <h3 id="titulo-oferta" class="text-base font-bold">
+              {{ modoOferta() === 'contraofertar' ? 'Contraofertar condiciones del lote' : 'Proponer lote de confección' }}
+            </h3>
+            <p class="text-xs text-slate-500">
+              {{ modoOferta() === 'contraofertar'
+                ? 'Ajusta tarifa, piezas o logística. Consume 1 cupo de postulación de tu plan.'
+                : 'El taller evaluará las condiciones.' }}
+            </p>
           </div>
           <button type="button" (click)="mostrarModalOferta.set(false)" aria-label="Cerrar" [ngClass]="ui.btnSecundario" class="!px-2 !py-1.5"><app-icon nombre="x" clase="w-4 h-4" /></button>
         </div>
@@ -502,10 +517,15 @@
                 <option value="acuerdo_mutuo">A combinar</option>
               </select></label>
           </div>
+          <label *ngIf="modoOferta() === 'contraofertar'" [ngClass]="ui.etiqueta">Nota breve para la tienda (opcional)
+            <input type="text" [(ngModel)]="datosOferta.mensaje" name="mensaje" maxlength="200" placeholder="Ej: Podemos retirar mañana si ajustamos la tarifa" [ngClass]="ui.inputGrande">
+          </label>
           <p class="text-xs text-slate-500">Total estimado: <strong class="text-slate-900">{{ datosOferta.cantidad_piezas * datosOferta.pago_por_pieza | number:'1.2-2' }} R$</strong></p>
           <div class="flex gap-3 pt-1">
             <button type="button" (click)="mostrarModalOferta.set(false)" [ngClass]="ui.btnSecundario" class="flex-1">Cancelar</button>
-            <button type="submit" [disabled]="enviando()" [ngClass]="ui.btnPrimario" class="flex-1">{{ enviando() ? 'Enviando...' : 'Confirmar propuesta' }}</button>
+            <button type="submit" [disabled]="enviando()" [ngClass]="ui.btnPrimario" class="flex-1">
+              {{ enviando() ? 'Enviando...' : (modoOferta() === 'contraofertar' ? 'Enviar contraoferta' : 'Confirmar propuesta') }}
+            </button>
           </div>
         </form>
       </div>

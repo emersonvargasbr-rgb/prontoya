@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { CatalogoService } from '../../../core/services/catalogo.service';
 import { ROL_ETIQUETA, ROL_PANEL, UI, mensajeAmigable } from '../../../core/utils/helpers';
 import { ETIQUETAS_EVALUACION, Rol, calcularGamificacion } from '../../../core/utils/gamificacion';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
@@ -67,10 +68,15 @@ export class DejarEvaluacionComponent implements OnInit {
 
   textoEstrellas = computed(() => TEXTOS_ESTRELLAS[this.hover() || this.estrellas()]);
   etiquetasDisponibles = computed(() => ETIQUETAS_EVALUACION[(this.evaluado()?.rol ?? 'funcionario') as Rol] ?? []);
-  g = computed(() => (this.evaluado() ? calcularGamificacion(this.evaluado()) : null));
+  g = computed(() => (this.evaluado() ? calcularGamificacion(this.evaluado(), this.catalogo.logros()) : null));
   editando = computed(() => !!this.evaluacionId());
 
-  constructor(private route: ActivatedRoute, private router: Router, private supabaseService: SupabaseService) {}
+  constructor(
+    private route: ActivatedRoute,
+    private router: Router,
+    private supabaseService: SupabaseService,
+    private catalogo: CatalogoService,
+  ) {}
 
   private get db() { return this.supabaseService.supabase; }
 
@@ -83,10 +89,11 @@ export class DejarEvaluacionComponent implements OnInit {
     if (!this.evaluadoId) { this.error.set('Falta indicar a quién quieres calificar.'); this.cargando.set(false); return; }
     if (this.usuarioActualId === this.evaluadoId) { this.error.set('No puedes calificarte a ti mismo.'); this.cargando.set(false); return; }
 
+    void this.catalogo.cargar();
     try {
       const [perfil, yo, permiso, previa] = await Promise.all([
-        this.db.from('perfiles')
-          .select('id, nombre_completo, rol, verificado, zona_ubicacion, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, promedio_estrellas, total_evaluaciones')
+        this.db.from('perfiles_publicos')
+          .select('id, nombre_completo, rol, verificado, documento_verificado, zona_ubicacion, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, promedio_estrellas, total_evaluaciones, operaciones_cerradas, operaciones_sin_defectos, piezas_totales, seguidores_count, conexiones_count, equipo_count, maquinas_maneja, created_at')
           .eq('id', this.evaluadoId).maybeSingle(),
         this.db.from('perfiles').select('rol').eq('id', user.id).maybeSingle(),
         this.db.rpc('puede_evaluar', {

@@ -1,100 +1,258 @@
-import { Component, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
+import { AuthService } from '../../../core/services/auth.service';
+import { SesionService } from '../../../core/services/sesion.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import {
+  ESPECIALIDADES_POR_ROL, PUESTOS_Y_OFICIOS, ZONAS_CATALOGO,
+} from '../../../core/utils/catalogos';
+import { mensajeAmigable } from '../../../core/utils/helpers';
+
+type RolProntoYA = 'funcionario' | 'oficina' | 'tienda';
+
+interface OpcionRol {
+  id: RolProntoYA;
+  titulo: string;
+  sub: string;
+}
 
 @Component({
   selector: 'app-onboarding',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   template: `
-    <div class="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div class="sm:mx-auto sm:w-full sm:max-w-md">
-        <h2 class="text-center text-3xl font-extrabold text-gray-900">Completa tu Perfil Profesional</h2>
-        <p class="mt-2 text-center text-sm text-gray-600">Ayúdanos a conectarte con los mejores talleres y tiendas en São Paulo.</p>
-      </div>
+    <div class="flex min-h-screen items-center justify-center bg-stone-50 p-4 text-slate-900">
+      <div class="w-full max-w-md space-y-5 rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm sm:p-7">
 
-      <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div class="bg-white py-8 px-4 shadow sm:rounded-lg sm:px-10">
-          <form (ngSubmit)="guardarOnboarding()" class="space-y-6">
-            
-            <div>
-              <label class="block text-sm font-medium text-gray-700">Zona o Barrio en São Paulo</label>
-              <input type="text" [(ngModel)]="perfil.zona_ubicacion" name="zona" placeholder="Ej: Brás, Bom Retiro, Pari" required
-                class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 focus:ring-blue-500 focus:border-blue-500">
-            </div>
+        <div class="flex items-center gap-3">
+          <div class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-teal-100 text-sm font-bold text-teal-900">
+            <img *ngIf="avatarUrl() && !avatarFallido()" [src]="avatarUrl()" alt="" (error)="avatarFallido.set(true)" class="h-full w-full object-cover" />
+            <span *ngIf="!avatarUrl() || avatarFallido()">{{ iniciales() }}</span>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-lg font-bold text-slate-900">Completa tu perfil</h1>
+            <p class="truncate text-xs text-stone-500">Elige tu rol para empezar sin volver a ingresar correo ni clave.</p>
+          </div>
+        </div>
 
-            <div>
-              <label class="block text-sm font-medium text-gray-700">Especialidad Principal</label>
-              <select [(ngModel)]="perfil.especialidad" name="especialidad" class="mt-1 block w-full border border-gray-300 rounded-md shadow-sm p-2 bg-white">
-                <option value="Ropa Infantil">Ropa Infantil</option>
-                <option value="Moda Femenina / Vestidos">Moda Femenina / Vestidos</option>
-                <option value="Jeans / Denim">Jeans / Denim</option>
-                <option value="Ropa Deportiva">Ropa Deportiva</option>
-              </select>
-            </div>
+        <div *ngIf="mensajeError()" class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+          {{ mensajeError() }}
+        </div>
 
-            <div *ngIf="mensajeError" class="text-red-600 text-sm font-medium">
-              {{ mensajeError }}
-            </div>
+        <form (ngSubmit)="guardarOnboarding()" #onbForm="ngForm" class="space-y-4">
 
-            <div>
-              <button type="submit" [disabled]="cargando"
-                class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none">
-                {{ cargando ? 'Guardando...' : 'Guardar y Continuar' }}
+          <div>
+            <p class="mb-2 text-xs font-semibold text-stone-700">¿Cómo vas a usar ProntoYA?</p>
+            <div class="space-y-2" role="radiogroup" aria-label="Selecciona tu rol">
+              <button
+                *ngFor="let r of rolesOpciones"
+                type="button"
+                role="radio"
+                [attr.aria-checked]="rol === r.id"
+                (click)="cambiarRol(r.id)"
+                class="w-full rounded-xl border px-3.5 py-2.5 text-left transition"
+                [ngClass]="rol === r.id
+                  ? 'border-[#183a28] bg-[#183a28]/5 ring-2 ring-[#183a28]/15'
+                  : 'border-stone-200 bg-white hover:bg-stone-50'"
+              >
+                <span class="block text-sm font-bold text-slate-900">{{ r.titulo }}</span>
+                <span class="block text-[11px] text-stone-500">{{ r.sub }}</span>
               </button>
             </div>
-          </form>
-        </div>
+          </div>
+
+          <div>
+            <label for="onb-nombre" class="mb-1 block text-xs font-semibold text-stone-700">
+              Nombre completo o nombre del taller/marca
+            </label>
+            <input
+              id="onb-nombre"
+              type="text"
+              [(ngModel)]="nombreCompleto"
+              name="nombre_completo"
+              required
+              minlength="2"
+              maxlength="120"
+              placeholder="Ej: Taller Brás Moda o Juan Pérez"
+              class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#183a28] focus:ring-2 focus:ring-[#183a28]/15"
+            />
+          </div>
+
+          <div>
+            <label for="onb-zona" class="mb-1 block text-xs font-semibold text-stone-700">
+              Zona / Barrio / Ciudad
+            </label>
+            <input
+              id="onb-zona"
+              type="text"
+              [(ngModel)]="zonaUbicacion"
+              name="zona_ubicacion"
+              list="zonas-onboarding"
+              required
+              placeholder="Ej: Brás, Bom Retiro, Pari..."
+              class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#183a28] focus:ring-2 focus:ring-[#183a28]/15"
+            />
+            <datalist id="zonas-onboarding">
+              <option *ngFor="let z of zonas" [value]="z"></option>
+            </datalist>
+          </div>
+
+          <div>
+            <label for="onb-esp" class="mb-1 block text-xs font-semibold text-stone-700">
+              Especialidad principal
+            </label>
+            <select
+              id="onb-esp"
+              [(ngModel)]="especialidadPrincipal"
+              name="especialidad_principal"
+              required
+              class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-[#183a28] focus:ring-2 focus:ring-[#183a28]/15"
+            >
+              <option *ngFor="let esp of especialidadesDisponibles" [value]="esp">{{ esp }}</option>
+            </select>
+          </div>
+
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs text-slate-700">
+            <input
+              type="checkbox"
+              [(ngModel)]="aceptoTerminos"
+              name="aceptoTerminos"
+              required
+              class="mt-0.5 h-4 w-4 shrink-0 accent-[#183a28]"
+            />
+            <span>
+              Acepto los Términos de Uso y reconozco que ProntoYA es una plataforma informativa y de contacto directo sin intermediación laboral ni financiera.
+            </span>
+          </label>
+
+          <button
+            type="submit"
+            [disabled]="!onbForm.form.valid || !aceptoTerminos || cargando()"
+            class="w-full rounded-xl bg-[#183a28] px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {{ cargando() ? 'Configurando tu cuenta…' : 'Guardar y entrar' }}
+          </button>
+        </form>
       </div>
     </div>
-  `
+  `,
 })
 export class OnboardingComponent implements OnInit {
-  usuarioId = '';
-  cargando = false;
-  mensajeError = '';
+  private readonly esNavegador = isPlatformBrowser(inject(PLATFORM_ID));
 
-  perfil = {
-    zona_ubicacion: '',
-    especialidad: 'Moda Femenina / Vestidos'
-  };
+  readonly zonas = ZONAS_CATALOGO;
+  readonly rolesOpciones: OpcionRol[] = [
+    { id: 'funcionario', titulo: 'Costurero / Operario', sub: 'Busco empleo, propuestas directas o turnos de voladoras.' },
+    { id: 'oficina', titulo: 'Oficina / Taller de Costura', sub: 'Recibo lotes, reparto cortes y gestiono mi equipo.' },
+    { id: 'tienda', titulo: 'Tienda / Marca de Moda', sub: 'Publico lotes, contrato talleres y operarios.' },
+  ];
 
-  constructor(private supabaseService: SupabaseService, private router: Router) {}
+  rol: RolProntoYA = 'funcionario';
+  nombreCompleto = '';
+  zonaUbicacion = '';
+  especialidadPrincipal = PUESTOS_Y_OFICIOS[0];
+  aceptoTerminos = false;
 
-  async ngOnInit() {
+  avatarUrl = signal('');
+  avatarFallido = signal(false);
+  cargando = signal(false);
+  mensajeError = signal('');
+
+  get especialidadesDisponibles(): string[] {
+    return ESPECIALIDADES_POR_ROL[this.rol] ?? PUESTOS_Y_OFICIOS;
+  }
+
+  constructor(
+    private supabaseService: SupabaseService,
+    private authService: AuthService,
+    private sesion: SesionService,
+    private router: Router,
+  ) {}
+
+  async ngOnInit(): Promise<void> {
+    if (!this.esNavegador) return;
+
     const { data: { user } } = await this.supabaseService.supabase.auth.getUser();
-    if (user) {
-      this.usuarioId = user.id;
-    } else {
-      this.router.navigate(['/login']);
+    if (!user) {
+      await this.router.navigate(['/login']);
+      return;
+    }
+
+    const meta = (user.user_metadata ?? {}) as Record<string, any>;
+    const perfil = await this.authService.cargarPerfil(user.id);
+
+    if (perfil && perfil.terminos_aceptados && perfil.zona_ubicacion) {
+      await this.router.navigate([this.authService.rutaParaRol(perfil.rol)], { replaceUrl: true });
+      return;
+    }
+
+    const metaNombre = String(meta['full_name'] || meta['name'] || '').trim();
+    const metaAvatar = String(meta['avatar_url'] || meta['picture'] || '').trim();
+
+    this.nombreCompleto = (perfil?.nombre_completo && perfil.nombre_completo !== 'Usuario')
+      ? perfil.nombre_completo
+      : metaNombre;
+
+    if (metaAvatar && /^https:\/\//i.test(metaAvatar)) {
+      this.avatarUrl.set(metaAvatar);
+    } else if (perfil?.avatar_svg_id && /^https:\/\//i.test(perfil.avatar_svg_id)) {
+      this.avatarUrl.set(perfil.avatar_svg_id);
+    }
+
+    if (perfil?.rol && ['funcionario', 'oficina', 'tienda'].includes(perfil.rol)) {
+      this.cambiarRol(perfil.rol as RolProntoYA);
+    }
+    if (perfil?.zona_ubicacion) this.zonaUbicacion = perfil.zona_ubicacion;
+  }
+
+  cambiarRol(nuevoRol: RolProntoYA): void {
+    this.rol = nuevoRol;
+    if (!this.especialidadesDisponibles.includes(this.especialidadPrincipal)) {
+      this.especialidadPrincipal = this.especialidadesDisponibles[0] ?? '';
     }
   }
 
-  async guardarOnboarding() {
-    this.cargando = true;
-    this.mensajeError = '';
+  iniciales(): string {
+    const partes = (this.nombreCompleto || 'PY').trim().split(/\s+/).slice(0, 2);
+    return partes.map(p => p[0]?.toUpperCase() || '').join('') || 'PY';
+  }
 
+  async guardarOnboarding(): Promise<void> {
+    if (!this.aceptoTerminos) {
+      this.mensajeError.set('Acepta los Términos de Uso para continuar.');
+      return;
+    }
+    if (this.nombreCompleto.trim().length < 2) {
+      this.mensajeError.set('Ingresa tu nombre o el nombre de tu taller/marca.');
+      return;
+    }
+    if (!this.zonaUbicacion.trim()) {
+      this.mensajeError.set('Indica tu zona o barrio en São Paulo.');
+      return;
+    }
+
+    this.cargando.set(true);
+    this.mensajeError.set('');
     try {
-      const { error } = await this.supabaseService.supabase
-        .from('perfiles')
-        .update({
-          zona_ubicacion: this.perfil.zona_ubicacion,
-          especialidades: [this.perfil.especialidad] // Guardado como arreglo compatible con tu tabla SQL
-        })
-        .eq('id', this.usuarioId);
+      const perfil = await this.authService.completarOnboardingOAuth({
+        rol: this.rol,
+        nombre_completo: this.nombreCompleto.trim(),
+        zona_ubicacion: this.zonaUbicacion.trim(),
+        especialidad_principal: this.especialidadPrincipal,
+        avatar_url: this.avatarUrl() || null,
+      });
 
-      if (error) throw error;
-
-      alert('¡Perfil configurado con éxito!');
-      this.router.navigate(['/feed']);
-
-    } catch (error: any) {
-      this.mensajeError = 'Error al guardar los datos. Intenta de nuevo.';
-      console.error(error);
+      await this.sesion.recargar();
+      if (perfil?.rol) {
+        localStorage.setItem('rol_usuario', perfil.rol);
+      }
+      await this.router.navigate([this.authService.rutaParaRol(perfil?.rol ?? this.rol)], { replaceUrl: true });
+    } catch (e: any) {
+      this.mensajeError.set(mensajeAmigable(e, 'No pudimos guardar tu perfil. Intenta de nuevo.'));
     } finally {
-      this.cargando = false;
+      this.cargando.set(false);
     }
   }
 }

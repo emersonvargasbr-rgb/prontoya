@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { SupabaseService } from './supabase.service';
+import { NotificacionesService } from './notificaciones.service';
 import { uno } from '../utils/helpers';
 import {
   CondicionesPropuesta,
@@ -49,6 +50,8 @@ export interface WhatsappPropuestaInfo {
 
 @Injectable({ providedIn: 'root' })
 export class PropuestasService {
+  private notifs = inject(NotificacionesService);
+
   constructor(private supabaseService: SupabaseService) {}
 
   private get db() {
@@ -174,7 +177,18 @@ export class PropuestasService {
       .single();
 
     if (error) throw error;
-    return this.mapearPropuesta(data, params.emisorId);
+    const item = this.mapearPropuesta(data, params.emisorId);
+    const desc = params.condiciones?.puesto_trabajo || params.condiciones?.descripcion_corte || params.tipo;
+    void this.notifs.emitir({
+      receptorId: params.receptorId,
+      actorId: params.emisorId,
+      ambito: 'trabajo',
+      seccion: 'propuestas',
+      entidadTipo: 'propuesta',
+      entidadId: item.id,
+      resumen: `Recibiste una nueva propuesta (${desc}).`,
+    });
+    return item;
   }
 
   async toggleWhatsappReceptor(propuestaId: string, habilitar: boolean): Promise<void> {
@@ -185,7 +199,11 @@ export class PropuestasService {
     if (error) throw error;
   }
 
-  async pedirAjuste(propuestaId: string, contraoferta: ContraofertaPropuesta): Promise<void> {
+  async pedirAjuste(
+    propuestaId: string,
+    contraoferta: ContraofertaPropuesta,
+    emisorId?: string,
+  ): Promise<void> {
     const { error } = await this.db
       .from('propuestas')
       .update({
@@ -196,12 +214,23 @@ export class PropuestasService {
       })
       .eq('id', propuestaId);
     if (error) throw error;
+    if (emisorId) {
+      void this.notifs.emitir({
+        receptorId: emisorId,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'propuesta',
+        entidadId: propuestaId,
+        resumen: 'Solicitaron un ajuste o contraoferta en tu propuesta.',
+      });
+    }
   }
 
   async actualizarCondiciones(
     propuestaId: string,
     condiciones: CondicionesPropuesta,
     mensaje?: string | null,
+    receptorId?: string,
   ): Promise<void> {
     const { error } = await this.db
       .from('propuestas')
@@ -212,9 +241,19 @@ export class PropuestasService {
       })
       .eq('id', propuestaId);
     if (error) throw error;
+    if (receptorId) {
+      void this.notifs.emitir({
+        receptorId,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'propuesta',
+        entidadId: propuestaId,
+        resumen: 'Actualizaron las condiciones de una propuesta pendiente.',
+      });
+    }
   }
 
-  async retirar(propuestaId: string, motivo?: string): Promise<void> {
+  async retirar(propuestaId: string, motivo?: string, receptorId?: string): Promise<void> {
     const { error } = await this.db
       .from('propuestas')
       .update({
@@ -223,9 +262,19 @@ export class PropuestasService {
       })
       .eq('id', propuestaId);
     if (error) throw error;
+    if (receptorId) {
+      void this.notifs.emitir({
+        receptorId,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'propuesta',
+        entidadId: propuestaId,
+        resumen: 'Retiraron una propuesta pendiente.',
+      });
+    }
   }
 
-  async rechazar(propuestaId: string, motivo?: string): Promise<void> {
+  async rechazar(propuestaId: string, motivo?: string, emisorId?: string): Promise<void> {
     const { error } = await this.db
       .from('propuestas')
       .update({
@@ -234,14 +283,36 @@ export class PropuestasService {
       })
       .eq('id', propuestaId);
     if (error) throw error;
+    if (emisorId) {
+      void this.notifs.emitir({
+        receptorId: emisorId,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'propuesta',
+        entidadId: propuestaId,
+        resumen: 'Tu propuesta fue rechazada.',
+      });
+    }
   }
 
-  async aceptar(propuestaId: string, pausarAnuncio = false): Promise<any> {
+  async aceptar(propuestaId: string, pausarAnuncio = false, emisorId?: string, tipo?: TipoPropuesta): Promise<any> {
     const { data, error } = await this.db.rpc('aceptar_propuesta', {
       p_propuesta_id: propuestaId,
       p_pausar_anuncio: pausarAnuncio,
     });
     if (error) throw error;
+    if (emisorId) {
+      void this.notifs.emitir({
+        receptorId: emisorId,
+        ambito: tipo === 'lote' ? 'produccion' : 'trabajo',
+        seccion: tipo === 'lote' ? 'produccion' : 'propuestas',
+        entidadTipo: 'propuesta',
+        entidadId: propuestaId,
+        resumen: tipo === 'lote'
+          ? 'Aceptaron tu propuesta de lote y pasó a producción.'
+          : '¡Aceptaron tu propuesta de empleo!',
+      });
+    }
     return data;
   }
 
@@ -257,23 +328,5 @@ export class PropuestasService {
       nombre: null,
       motivo: 'No se pudo verificar el contacto.',
     }) as WhatsappPropuestaInfo;
-  }
-
-  async reportar(params: {
-    denunciadorId: string;
-    denunciadoId: string;
-    publicacionId?: string | null;
-    motivo: string;
-    detalle?: string | null;
-  }): Promise<void> {
-    const { error } = await this.db.from('denuncias').insert({
-      denunciador_id: params.denunciadorId,
-      denunciado_id: params.denunciadoId,
-      publicacion_id: params.publicacionId ?? null,
-      motivo: params.motivo.trim(),
-      detalle: params.detalle?.trim() || null,
-      estado: 'pendiente',
-    });
-    if (error) throw error;
   }
 }

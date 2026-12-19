@@ -51,7 +51,7 @@ export class SidebarDashboardComponent implements OnInit {
   items = computed<NavItem[]>(() => {
     const lista: NavItem[] = [{ ruta: '/feed', txt: 'Inicio', corto: 'Inicio', icono: 'home' }];
     const panel = PANEL[this.sesion.rol()];
-    if (panel) lista.push({ ruta: panel.ruta, txt: panel.txt, corto: 'Panel', icono: panel.icono, badge: this.sesion.pendientes() });
+    if (panel) lista.push({ ruta: panel.ruta, txt: panel.txt, corto: 'Panel', icono: panel.icono });
     const u = this.usuario();
     if (u) lista.push({ ruta: [RUTA_PERFIL, u.id], txt: 'Mi perfil', corto: 'Perfil', icono: 'user' });
     return lista;

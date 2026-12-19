@@ -51,6 +51,11 @@
                     [icono]="l.contraparte?.avatar_icono" [svgId]="l.contraparte?.avatar_svg_id" [color]="l.contraparte?.avatar_color" [marco]="l.contraparte?.avatar_marco" />
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" (click)="copiarCodigo(l.codigo)"
+                    title="Copiar código del lote"
+                    class="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-extrabold text-white hover:bg-slate-700">
+              <app-icon nombre="copy" clase="h-2.5 w-2.5" /> {{ l.codigo }}
+            </button>
             <h3 class="truncate text-sm font-bold">{{ l.descripcion_corte }}</h3>
             <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold" [ngClass]="claseEstado(l.estado)">{{ etiquetaEstado(l) }}</span>
           </div>

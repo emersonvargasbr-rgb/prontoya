@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { User } from '@supabase/supabase-js';
-import { SupabaseService } from './supabase.service';
+import { SupabaseService, guardarPreferenciaMantenerSesion } from './supabase.service';
+import { ROL_PANEL } from '../utils/helpers';
 
 export interface PerfilActual {
   id: string;
@@ -11,6 +12,8 @@ export interface PerfilActual {
   es_aspirante?: boolean;
   especialidad_principal?: string | null;
   zona_ubicacion?: string | null;
+  avatar_svg_id?: string | null;
+  terminos_aceptados?: boolean;
   verificado?: boolean | null;
   created_at?: string | null;
   plan?: string | null;
@@ -53,7 +56,7 @@ export class AuthService {
   async cargarPerfil(userId: string): Promise<PerfilActual | null> {
     const { data, error } = await this.sb
       .from('perfiles')
-      .select('id, nombre_completo, rol, apodo, es_aspirante, especialidad_principal, zona_ubicacion, verificado, created_at, plan')
+      .select('id, nombre_completo, rol, apodo, es_aspirante, especialidad_principal, zona_ubicacion, avatar_svg_id, terminos_aceptados, verificado, created_at, plan')
       .eq('id', userId)
       .maybeSingle();
 
@@ -62,6 +65,48 @@ export class AuthService {
       return data;
     }
     return null;
+  }
+
+  rutaParaRol(rol?: string | null): string {
+    return (rol && ROL_PANEL[rol]) || '/feed';
+  }
+
+  /** Inicia flujo OAuth con Google redirigiendo al callback configurado en la app. */
+  async loginConGoogle(): Promise<void> {
+    guardarPreferenciaMantenerSesion(true);
+    const redirectTo = typeof window !== 'undefined'
+      ? `${window.location.origin}/auth/callback`
+      : undefined;
+
+    const { error } = await this.sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    });
+
+    if (error) throw error;
+  }
+
+  async completarOnboardingOAuth(datos: {
+    rol: 'funcionario' | 'oficina' | 'tienda';
+    nombre_completo?: string | null;
+    zona_ubicacion: string;
+    especialidad_principal?: string | null;
+    avatar_url?: string | null;
+    terminos_version?: string;
+  }): Promise<PerfilActual | null> {
+    const { error } = await this.sb.rpc('completar_onboarding_oauth', {
+      p_rol: datos.rol,
+      p_nombre_completo: datos.nombre_completo ?? null,
+      p_zona_ubicacion: datos.zona_ubicacion,
+      p_especialidad_principal: datos.especialidad_principal ?? null,
+      p_avatar_url: datos.avatar_url ?? null,
+      p_terminos_version: datos.terminos_version ?? '1.0-2026',
+    });
+    if (error) throw error;
+
+    const { data: { user } } = await this.sb.auth.getUser();
+    if (!user) return null;
+    return await this.cargarPerfil(user.id);
   }
 
   // Registro completo con Turnstile + sincronización en "perfiles"

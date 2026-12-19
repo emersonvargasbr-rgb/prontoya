@@ -1,16 +1,22 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { Router, ActivatedRoute, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
 import { PropuestasService } from '../../../core/services/propuestas.service';
-import { AnunciosAutoeliminacionService } from '../../../core/services/anuncios-autoeliminacion.service';
-import { PersonaRed, RedService, TipoLista } from '../../../core/services/red.service';
+import { NotificacionesService } from '../../../core/services/notificaciones.service';
+import {
+  AnunciosAutoeliminacionService, EstadoOperativoAnuncio, resumenEstadoOperativoAnuncio,
+} from '../../../core/services/anuncios-autoeliminacion.service';
+import { RedService, TipoLista } from '../../../core/services/red.service';
 import { OPERACIONES, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
-import { fechaCorta, serieMensual, ultimoMes, variacion } from '../../../core/utils/series';
+import { codigoCorte, codigoLote, compartirComprobante, copiarTexto } from '../../../core/utils/codigos';
+import {
+  claveMesDeFecha, extraerMesesDisponibles, fechaCorta, serieMensual, ultimoMes, variacion,
+} from '../../../core/utils/series';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { AnuncioCuentaRegresivaComponent } from '../../../shared/components/anuncio-cuenta-regresiva.component';
@@ -26,9 +32,10 @@ import { ControlLiquidacionCarritoComponent } from '../../../shared/control-liqu
 import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
 import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
 import { BandejaPropuestasComponent } from '../../../shared/components/bandeja-propuestas/bandeja-propuestas.component';
+import { OnboardingChecklistComponent, PasoOnboarding } from '../../../shared/components/onboarding-checklist.component';
 
 type Seccion =
-  | 'inicio' | 'propuestas' | 'produccion' | 'equipo' | 'red'
+  | 'inicio' | 'propuestas' | 'produccion' | 'equipo'
   | 'anuncios' | 'historial' | 'finanzas' | 'cortes';
 
 const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verificado, promedio_estrellas, es_aspirante, especialidad_principal, avatar_svg_id, avatar_icono, avatar_color, avatar_marco';
@@ -53,6 +60,7 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     InformeCuentasComponent,
     AnuncioCuentaRegresivaComponent,
     BandejaPropuestasComponent,
+    OnboardingChecklistComponent,
   ],
   templateUrl: './panel-oficina.component.html',
 })
@@ -81,12 +89,9 @@ export class PanelOficinaComponent implements OnInit {
   perfil = signal<any>(null);
   suscripcionActiva = signal<any>(null);
   planesCatalogo = signal<Record<string, string>>({});
-  stats = signal({ seguidores: 0, siguiendo: 0 });
   conexionesTotal = signal(0);
-  amigosTotal = signal(0);
-  listaAmigos = signal<PersonaRed[]>([]);
-  solicitudesAmistad = signal<any[]>([]);
-  procesandoAmistad = signal(false);
+  anuncioMenuId = signal<string | null>(null);
+  equipoMenuId = signal<string | null>(null);
 
   lotes = signal<any[]>([]);              // todas las postulaciones donde participo
   propuestasPendientes = signal(0);
@@ -95,6 +100,7 @@ export class PanelOficinaComponent implements OnInit {
   equipo = signal<any[]>([]);
   misPublicaciones = signal<any[]>([]);
   publicacionesConProceso = signal<Set<string> | null>(null);
+  estadoOperativoAnuncios = signal<Map<string, EstadoOperativoAnuncio> | null>(null);
   historial = signal<any[]>([]);
   totalCortesManuales = signal(0);
 
@@ -104,9 +110,7 @@ export class PanelOficinaComponent implements OnInit {
 
   // ------------------------------------------------------------- derivados
   statsRed = computed(() => ({
-    ...this.stats(),
     conexiones: this.conexionesTotal(),
-    amigos: this.amigosTotal(),
   }));
 
   totalGanadoPlataforma = computed(() =>
@@ -140,6 +144,30 @@ export class PanelOficinaComponent implements OnInit {
     pago: this.infoPlan().esPago,
     vence: this.infoPlan().vence,
   }));
+
+  pasosOnboarding = computed<PasoOnboarding[]>(() => {
+    const p = this.perfil();
+    return [
+      {
+        id: 'perfil',
+        titulo: 'Completa zona y especialidades de tu taller',
+        completo: Boolean(p?.zona_ubicacion?.trim() && (p?.maquinas?.length || p?.especialidad)),
+        ruta: ['/editar-perfil'],
+      },
+      {
+        id: 'equipo',
+        titulo: 'Arma tu equipo de operarios',
+        completo: this.equipoActivo().length > 0,
+        seccion: 'equipo',
+      },
+      {
+        id: 'lotes',
+        titulo: 'Postula o contraoferta a un lote en el Feed',
+        completo: this.lotes().length > 0 || this.historial().length > 0,
+        ruta: ['/feed'],
+      },
+    ];
+  });
 
   /** Lo que la oficina está produciendo ahora (excluye vacantes de empleo). */
   produccion = computed(() =>
@@ -200,10 +228,10 @@ export class PanelOficinaComponent implements OnInit {
 
   acciones = computed<AccionRapida[]>(() => [
     { icono: 'plus', txt: 'Anuncio', ruta: ['/crear-publicacion'], destacada: true },
-    { icono: 'briefcase', txt: 'Propuestas', evento: 'propuestas', badge: this.propuestasInboxBadge() },
-    { icono: 'layers', txt: 'Producción', evento: 'produccion', badge: this.produccion().length },
-    { icono: 'users', txt: 'Equipo', evento: 'equipo', badge: this.equipoActivo().length },
-    { icono: 'user-plus', txt: 'Mi red', evento: 'red', badge: this.solicitudesAmistad().length },
+    { icono: 'briefcase', txt: 'Propuestas', evento: 'propuestas', badge: this.notifs.porSeccion('propuestas') || undefined },
+    { icono: 'layers', txt: 'Producción', evento: 'produccion', badge: this.notifs.porSeccion('produccion') || undefined },
+    { icono: 'users', txt: 'Equipo', evento: 'equipo', badge: (this.notifs.porSeccion('equipo') + this.notifs.porSeccion('red')) || undefined },
+    { icono: 'scissors', txt: 'Cortes manuales', evento: 'cortes', badge: this.notifs.porSeccion('cortes') || undefined },
   ]);
 
   actividad = computed<ItemActividad[]>(() =>
@@ -216,16 +244,24 @@ export class PanelOficinaComponent implements OnInit {
     }))
   );
 
+  private badgeTab(id: Seccion, baseCount?: number): { n?: number; alerta?: boolean } {
+    const sinLeer = id === 'equipo'
+      ? this.notifs.porSeccion('equipo') + this.notifs.porSeccion('red')
+      : this.notifs.porSeccion(id);
+    if (sinLeer > 0) return { n: sinLeer, alerta: true };
+    if (baseCount && baseCount > 0) return { n: baseCount, alerta: false };
+    return {};
+  }
+
   tabs = computed<TabItem[]>(() => [
     { id: 'inicio',      txt: 'Inicio',          icono: 'user' },
-    { id: 'propuestas',  txt: 'Propuestas',      icono: 'briefcase', n: this.propuestasInboxBadge(), alerta: true },
-    { id: 'produccion',  txt: 'Producción',      icono: 'layers',    n: this.produccion().length },
-    { id: 'equipo',      txt: 'Equipo',          icono: 'users',     n: this.equipoActivo().length },
-    { id: 'red',         txt: 'Red',             icono: 'user-plus', n: this.solicitudesAmistad().length, alerta: this.solicitudesAmistad().length > 0 },
+    { id: 'propuestas',  txt: 'Propuestas',      icono: 'briefcase', ...this.badgeTab('propuestas', this.propuestasInboxBadge()) },
+    { id: 'produccion',  txt: 'Producción',      icono: 'layers',    ...this.badgeTab('produccion', this.produccion().length) },
+    { id: 'equipo',      txt: 'Equipo',          icono: 'users',     ...this.badgeTab('equipo', this.equipoActivo().length) },
     { id: 'anuncios',    txt: 'Anuncios',        icono: 'megaphone', n: this.misPublicaciones().length },
-    { id: 'historial',   txt: 'Historial',       icono: 'archive',   n: this.historial().length },
+    { id: 'historial',   txt: 'Historial',       icono: 'archive',   ...this.badgeTab('historial', this.historial().length) },
     { id: 'finanzas',    txt: 'Finanzas',        icono: 'coin' },
-    { id: 'cortes',      txt: 'Cortes manuales', icono: 'scissors' },
+    { id: 'cortes',      txt: 'Cortes manuales', icono: 'scissors',  ...this.badgeTab('cortes') },
   ]);
 
   constructor(
@@ -233,9 +269,11 @@ export class PanelOficinaComponent implements OnInit {
     private social: SocialService,
     private red: RedService,
     private router: Router,
+    private route: ActivatedRoute,
     readonly plan: PlanService,
     private estadoAnuncios: AnunciosAutoeliminacionService,
     private propuestasService: PropuestasService,
+    readonly notifs: NotificacionesService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -244,100 +282,37 @@ export class PanelOficinaComponent implements OnInit {
     const { data: { session } } = await this.db.auth.getSession();
     if (!session?.user) { this.router.navigate(['/login']); return; }
     this.usuarioId = session.user.id;
-    await Promise.all([this.cargar(), this.plan.cargar()]);
+    const secInicial = this.route.snapshot.queryParamMap.get('seccion');
+    if (secInicial) this.irA(secInicial);
+    this.route.queryParamMap.subscribe(pm => {
+      const s = pm.get('seccion');
+      if (s) this.irA(s);
+    });
+    await Promise.all([this.cargar(), this.plan.cargar(), this.notifs.cargar(this.usuarioId)]);
   }
 
-  async cargarAmigos(perfilId = this.usuarioId): Promise<void> {
-    if (!perfilId) return;
-    try {
-      const [total, listado] = await Promise.all([
-        this.red.contarAmigos(perfilId),
-        this.red.amigos(perfilId),
-      ]);
-      this.amigosTotal.set(total);
-      this.listaAmigos.set(listado);
-    } catch {
-      this.amigosTotal.set(0);
-      this.listaAmigos.set([]);
-    }
-  }
-
-  async cargarSolicitudesAmistad(perfilId = this.usuarioId): Promise<void> {
-    if (!perfilId) return;
-    try {
-      const { data, error } = await this.db
-        .from('amistades')
-        .select(`id, created_at,
-          solicitante:solicitante_id (${PERFIL_MIN})`)
-        .eq('destinatario_id', perfilId)
-        .eq('estado', 'Pendiente')
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      this.solicitudesAmistad.set(
-        (data ?? []).map((item: any) => ({
-          ...item,
-          solicitante: uno(item.solicitante),
-        }))
-      );
-    } catch (e) {
-      console.error('Error cargando solicitudes de amistad:', e);
-      this.solicitudesAmistad.set([]);
-    }
-  }
-
-  async responderSolicitudAmistad(amistadId: string, aceptar: boolean): Promise<void> {
-    if (!amistadId || this.procesandoAmistad()) return;
-    this.procesandoAmistad.set(true);
-    try {
-      const { error } = await this.db
-        .from('amistades')
-        .update({
-          estado: aceptar ? 'Aceptada' : 'Rechazada',
-          respondido_en: new Date().toISOString(),
-        })
-        .eq('id', amistadId);
-
-      if (error) throw error;
-
-      this.solicitudesAmistad.update(lista => lista.filter(item => item.id !== amistadId));
-      await this.cargarAmigos(this.usuarioId);
-      this.notificar(aceptar ? 'Solicitud aceptada. Ahora son amigos.' : 'Solicitud de amistad rechazada.');
-    } catch (e: any) {
-      this.notificar(mensajeAmigable(e, 'No se pudo responder la solicitud.'), 'error');
-    } finally {
-      this.procesandoAmistad.set(false);
-    }
-  }
-
-  async alAbrirLista(tipo: TipoLista): Promise<void> {
-    if (tipo === 'amigos') {
-      await this.cargarAmigos(this.usuarioId);
-    }
-    this.listaTipo.set(tipo);
+  async alAbrirLista(_tipo: TipoLista): Promise<void> {
+    this.listaTipo.set('conexiones');
   }
 
   async alCerrarLista(): Promise<void> {
-    const eraAmigos = this.listaTipo() === 'amigos';
     this.listaTipo.set(null);
-    if (eraAmigos) {
-      await this.cargarAmigos(this.usuarioId);
-    }
   }
 
   // ===================================================================== CARGA
   async cargar() {
     this.cargando.set(true);
     this.publicacionesConProceso.set(null);
+    this.estadoOperativoAnuncios.set(null);
     const id = this.usuarioId;
     try {
-      const [perf, pubs, lotes, hist, emp, asig, stats, sus, pls, nConexiones, nAmigos, nPropuestas] = await Promise.all([
+      const [perf, pubs, lotes, hist, emp, asig, sus, pls, nConexiones, nPropuestas] = await Promise.all([
         this.db.from('perfiles_publicos').select('*').eq('id', id).single(),
         this.db.from('publicaciones').select('*').eq('creador_id', id).order('created_at', { ascending: false }),
         this.db
           .from('postulaciones_lotes')
           .select(`
-            id, estado, created_at, descripcion_corte, cantidad_piezas, pago_por_pieza,
+            id, codigo, estado, created_at, descripcion_corte, cantidad_piezas, pago_por_pieza,
             taller_id, receptor_id, publicacion_id,
             publicacion:publicacion_id (id, titulo, tipo_publicacion, creador_id,
               creador:creador_id (${PERFIL_MIN})),
@@ -362,7 +337,6 @@ export class PanelOficinaComponent implements OnInit {
           .eq('empleador_id', id)
           .order('fecha_inicio', { ascending: false })
           .limit(500),
-        this.social.contar(id),
         this.db
           .from('suscripciones')
           .select('plan_id, ciclo, estado, inicia_el, expira_el')
@@ -372,7 +346,6 @@ export class PanelOficinaComponent implements OnInit {
           .maybeSingle(),
         this.db.from('planes').select('id, nombre'),
         this.red.contarConexiones(id).catch(() => 0),
-        this.red.contarAmigos(id).catch(() => 0),
         this.propuestasService.contarPendientesRecibidas(id).catch(() => 0),
       ]);
       this.propuestasPendientes.set(nPropuestas);
@@ -392,18 +365,19 @@ export class PanelOficinaComponent implements OnInit {
 
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);
+      const estadosAnuncios = await this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id));
+      this.estadoOperativoAnuncios.set(estadosAnuncios);
       this.publicacionesConProceso.set(
-        await this.estadoAnuncios.obtenerPublicacionesConProceso(publicaciones.map((p: any) => p.id)),
+        estadosAnuncios
+          ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
+          : null,
       );
       this.historial.set(hist.data ?? []);
       this.equipo.set((emp.data ?? []).map((e: any) => ({ ...e, funcionario: uno(e.funcionario) })));
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, funcionario: uno(a.funcionario) })));
-      this.stats.set(stats);
       this.conexionesTotal.set(nConexiones);
-      this.amigosTotal.set(nAmigos);
       await Promise.all([
         this.plan.cargarUso(id),
-        this.cargarSolicitudesAmistad(id),
         this.social.solicitudesRecibidas().then(d => this.vinculosPendientes.set(d.length)).catch(() => this.vinculosPendientes.set(0)),
       ]);
 
@@ -429,16 +403,21 @@ export class PanelOficinaComponent implements OnInit {
     }
   }
 
-  puedeMostrarCuentaRegresiva(publicacion: { id: string; created_at?: string | null }): boolean {
-    return this.estadoAnuncios.puedeMostrarCuentaRegresiva(
-      publicacion.id,
-      publicacion.created_at,
-      this.publicacionesConProceso(),
-    );
+  puedeMostrarCuentaRegresiva(publicacion: { id: string; created_at?: string | null; destacado_en?: string | null }): boolean {
+    return this.estadoAnuncios.tieneFechaValida(publicacion) && this.estadoOperativoAnuncios() !== null;
   }
 
   anuncioEsVip(p: any): boolean { return !!(p?.es_vip || p?.destacado); }
-  anuncioEnProduccion(p: any): boolean { return this.publicacionesConProceso()?.has(p?.id) ?? false; }
+  anuncioEstadoOperativo(p: any): EstadoOperativoAnuncio | null {
+    return this.estadoOperativoAnuncios()?.get(p?.id) ?? null;
+  }
+  anuncioProtegido(p: any): boolean {
+    return this.anuncioEstadoOperativo(p)?.protegido ?? (this.publicacionesConProceso()?.has(p?.id) ?? false);
+  }
+  anuncioEnProduccion(p: any): boolean { return this.anuncioProtegido(p); }
+  anuncioResumenOperativo(p: any): string {
+    return resumenEstadoOperativoAnuncio(this.anuncioEstadoOperativo(p), p?.tipo_publicacion);
+  }
   tipoAnuncio(p: any): string {
     return p?.tipo_publicacion === 'busco_funcionario'
       ? 'Vacante'
@@ -459,6 +438,18 @@ export class PanelOficinaComponent implements OnInit {
       aceptar ? 'Lote aceptado. Ya puedes asignarlo a tu equipo.' : 'Propuesta rechazada.',
       'No pudimos actualizar la respuesta del lote. Intenta nuevamente.'
     );
+    if (l.contraparte?.id) {
+      void this.notifs.emitir({
+        receptorId: l.contraparte.id,
+        ambito: aceptar ? 'produccion' : 'trabajo',
+        seccion: aceptar ? 'produccion' : 'propuestas',
+        entidadTipo: 'lote',
+        entidadId: l.id,
+        resumen: aceptar
+          ? `El taller aceptó tu lote (${l.descripcion_corte || 'producción'}).`
+          : `El taller rechazó el lote (${l.descripcion_corte || 'producción'}).`,
+      });
+    }
   }
 
   async aprobarCandidato(c: any) {
@@ -490,6 +481,16 @@ export class PanelOficinaComponent implements OnInit {
         );
       if (e2) throw e2;
 
+      if (c.contraparte?.id) {
+        void this.notifs.emitir({
+          receptorId: c.contraparte.id,
+          ambito: 'trabajo',
+          seccion: 'trabajos',
+          entidadTipo: 'empleado',
+          entidadId: c.id,
+          resumen: `Fuiste incorporado al equipo de ${this.perfil()?.nombre_completo || 'un taller'}.`,
+        });
+      }
       this.notificar(`${nombre} ya forma parte de tu equipo.`);
       await this.cargar();
     } catch (e: any) {
@@ -510,11 +511,22 @@ export class PanelOficinaComponent implements OnInit {
       'Postulación rechazada.',
       'No pudimos rechazar la postulación. Intenta nuevamente.'
     );
+    if (c.contraparte?.id) {
+      void this.notifs.emitir({
+        receptorId: c.contraparte.id,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'lote',
+        entidadId: c.id,
+        resumen: `Tu postulación a "${c.publicacion?.titulo || 'la vacante'}" fue rechazada.`,
+      });
+    }
   }
 
   async quitarDelEquipo(e: any) {
     const nombre = e.funcionario?.nombre_completo || 'este operario';
     if (!confirm(`¿Quitar a ${nombre} de tu equipo activo?`)) return;
+    this.equipoMenuId.set(null);
     await this.actualizar(
       'empleados',
       e.id,
@@ -522,6 +534,16 @@ export class PanelOficinaComponent implements OnInit {
       `${nombre} fue retirado de tu equipo.`,
       'No pudimos retirar al operario del equipo.'
     );
+    if (e.funcionario?.id) {
+      void this.notifs.emitir({
+        receptorId: e.funcionario.id,
+        ambito: 'trabajo',
+        seccion: 'equipo',
+        entidadTipo: 'empleado',
+        entidadId: e.id,
+        resumen: `Tu vínculo laboral con ${this.perfil()?.nombre_completo || 'el taller'} pasó a inactivo.`,
+      });
+    }
   }
 
   // ============================================================ PRODUCCIÓN / CADENA
@@ -579,6 +601,14 @@ export class PanelOficinaComponent implements OnInit {
       });
       if (error) throw error;
 
+      void this.notifs.emitir({
+        receptorId: f.funcionario_id,
+        ambito: 'produccion',
+        seccion: 'trabajos',
+        entidadTipo: 'subcorte',
+        entidadId: lote.id,
+        resumen: `Te delegaron un sub-corte: ${f.operacion_maquina} (${piezas} pzas · R$ ${tarifa.toFixed(2)}).`,
+      });
       this.loteConFormulario.set(null);
       this.notificar('Operación asignada al operario.');
       await this.cargar();
@@ -603,6 +633,18 @@ export class PanelOficinaComponent implements OnInit {
       terminar ? 'Operación marcada como terminada.' : 'Operación reabierta.',
       'No pudimos cambiar el estado de la operación.'
     );
+    if (s.funcionario?.id) {
+      void this.notifs.emitir({
+        receptorId: s.funcionario.id,
+        ambito: 'produccion',
+        seccion: 'trabajos',
+        entidadTipo: 'subcorte',
+        entidadId: s.id,
+        resumen: terminar
+          ? `Tu operación "${s.operacion_maquina}" fue marcada como terminada.`
+          : `Tu operación "${s.operacion_maquina}" fue reabierta.`,
+      });
+    }
   }
 
   mesAnteriorClave = computed(() => {
@@ -670,6 +712,16 @@ export class PanelOficinaComponent implements OnInit {
       'Operación liquidada.',
       'No pudimos liquidar la operación. Intenta nuevamente.'
     );
+    if (s.funcionario?.id) {
+      void this.notifs.emitir({
+        receptorId: s.funcionario.id,
+        ambito: 'produccion',
+        seccion: 'trabajos',
+        entidadTipo: 'subcorte',
+        entidadId: s.id,
+        resumen: `Liquidaron tu operación "${s.operacion_maquina}" por ${moneda(this.neto(s))}.`,
+      });
+    }
   }
 
   async terminarLote(l: any) {
@@ -683,6 +735,16 @@ export class PanelOficinaComponent implements OnInit {
       'Lote marcado como terminado. Ahora la tienda debe confirmar la recepción.',
       'No pudimos marcar el lote como terminado.'
     );
+    if (l.contraparte?.id) {
+      void this.notifs.emitir({
+        receptorId: l.contraparte.id,
+        ambito: 'produccion',
+        seccion: 'produccion',
+        entidadTipo: 'lote',
+        entidadId: l.id,
+        resumen: `El taller terminó el lote "${l.descripcion_corte || l.publicacion?.titulo || ''}" y espera tu confirmación.`,
+      });
+    }
   }
 
   // ================================================================== ANUNCIOS
@@ -766,7 +828,69 @@ export class PanelOficinaComponent implements OnInit {
     }
   }
 
+  mesHistorial = signal<string>('todos');
+  mesesHistorial = computed(() => extraerMesesDisponibles(this.historial(), h => h.fecha_cierre));
+  historialFiltrado = computed(() => {
+    const mes = this.mesHistorial();
+    const base = this.historial();
+    return mes === 'todos' ? base : base.filter(h => claveMesDeFecha(h.fecha_cierre) === mes);
+  });
+  resumenHistorialMes = computed(() =>
+    this.historialFiltrado().reduce(
+      (acc, h) => ({
+        cantidad: acc.cantidad + 1,
+        piezas: acc.piezas + (Number(h.cantidad_piezas) || 0),
+        monto: acc.monto + (Number(h.monto_total) || 0),
+      }),
+      { cantidad: 0, piezas: 0, monto: 0 },
+    ),
+  );
+
+  codigoLoteDe(l: any): string {
+    return codigoLote(l);
+  }
+
+  codigoCorteDe(c: any, lote?: any, idx?: number): string {
+    return codigoCorte(c, lote, idx);
+  }
+
+  async copiarCodigo(codigo: string, ev?: Event) {
+    ev?.stopPropagation();
+    const ok = await copiarTexto(codigo);
+    this.notificar(ok ? `Código ${codigo} copiado.` : `No se pudo copiar ${codigo}.`, ok ? 'ok' : 'error');
+  }
+
+  async enviarComprobante(item: any, tipo: 'lote' | 'corte', lote?: any, idx?: number, ev?: Event) {
+    ev?.stopPropagation();
+    const bruto = Number(item?.monto_total ?? item?.monto_neto ?? 0);
+    const neto = Number(item?.monto_neto ?? item?.monto_total ?? 0);
+    const res = await compartirComprobante({
+      codigo: tipo === 'lote' ? this.codigoLoteDe(item) : this.codigoCorteDe(item, lote, idx),
+      titulo: item?.descripcion_corte || item?.operacion_maquina || 'Liquidación',
+      piezas: Number(item?.cantidad_piezas ?? 0),
+      bruto,
+      descuento: Number(item?.monto_descuento ?? 0),
+      neto,
+      contraparte: tipo === 'lote' ? item?.tienda?.nombre_completo : item?.funcionario?.nombre_completo,
+      fecha: item?.fecha_cierre || item?.fecha_terminado || item?.fecha_inicio,
+      motivoDescuento: item?.motivo_descuento ?? null,
+    });
+    if (res === 'copiado') this.notificar('Comprobante copiado para compartir por WhatsApp.');
+    else if (res === 'error') this.notificar('No se pudo compartir el comprobante.', 'error');
+  }
+
   irA(seccion: string) {
-    this.seccion.set((seccion === 'solicitudes' ? 'propuestas' : seccion) as Seccion);
+    const destino = (
+      seccion === 'solicitudes'
+        ? 'propuestas'
+        : seccion === 'red' || seccion === 'contactos'
+          ? 'equipo'
+          : seccion
+    ) as Seccion;
+    this.seccion.set(destino);
+    this.anuncioMenuId.set(null);
+    this.equipoMenuId.set(null);
+    void this.notifs.marcarSeccionLeida(destino);
+    if (destino === 'equipo') void this.notifs.marcarSeccionLeida('red');
   }
 }

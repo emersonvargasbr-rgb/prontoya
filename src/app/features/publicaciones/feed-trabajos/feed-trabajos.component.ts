@@ -16,6 +16,8 @@ import { AvatarComponent } from '../../../shared/components/avatar.component';
 
 import { TarjetaTrabajoComponent } from '../../../shared/components/tarjeta-trabajo/tarjeta-trabajo.component';
 import { FeedCacheService } from '../../../core/services/feed-cache.service';
+import { BannerPatrocinado, BannersService } from '../../../core/services/banners.service';
+import { MarqueeBannersComponent } from '../../../shared/components/marquee-banners.component';
 import { VipSlideComponent } from './vip-slide.component';
 
 
@@ -98,7 +100,10 @@ const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_
 @Component({
   selector: 'app-feed-trabajos',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TarjetaTrabajoComponent, VipSlideComponent],
+  imports: [
+    CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent,
+    TarjetaTrabajoComponent, VipSlideComponent, MarqueeBannersComponent,
+  ],
   templateUrl: './feed-trabajos.component.html',
 })
 export class FeedTrabajosComponent implements OnInit, OnDestroy {
@@ -214,6 +219,8 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
 
   private readonly platformId = inject(PLATFORM_ID);
   private readonly feedCache = inject(FeedCacheService);
+  private readonly bannersService = inject(BannersService);
+  bannersPatrocinados = signal<BannerPatrocinado[]>([]);
   private authSubscription?: { unsubscribe: () => void };
 
   constructor(
@@ -249,6 +256,7 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
   private get db() { return this.supabaseService.supabase; }
 
   private async inicializarDatos() {
+    void this.bannersService.listarVigentes().then(b => this.bannersPatrocinados.set(b));
     try {
       const { data: { session }, error: sessionError } = await this.db.auth.getSession();
       if (sessionError || !session?.user) {

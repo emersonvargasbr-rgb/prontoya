@@ -3,7 +3,14 @@ import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
-import { SupabaseService } from '../../../core/services/supabase.service';
+import {
+  SupabaseService,
+  guardarPreferenciaMantenerSesion,
+  guardarUltimoCorreoRecordado,
+  obtenerPreferenciaMantenerSesion,
+  obtenerUltimoCorreoRecordado,
+} from '../../../core/services/supabase.service';
+import { mensajeAmigable } from '../../../core/utils/helpers';
 import { environment } from '../../../../enviroments/enviroment';
 
 
@@ -27,9 +34,12 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
   @ViewChild('turnstileContainer') turnstileContainer!: ElementRef<HTMLElement>;
 
   credenciales = { email: '', password: '' };
+  mantenerSesion = true;
+  recordarCorreo = false;
   captchaToken = '';
   mensajeError = '';
   cargando = false;
+  cargandoGoogle = false;
 
   private widgetId?: string;
   private intervaloScript?: ReturnType<typeof setInterval>;
@@ -45,7 +55,14 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     if (this.esNavegador) {
+      this.mantenerSesion = obtenerPreferenciaMantenerSesion();
+      const ultimoCorreo = obtenerUltimoCorreoRecordado();
+      if (ultimoCorreo) {
+        this.credenciales.email = ultimoCorreo;
+        this.recordarCorreo = true;
+      }
       this.iniciarTurnstile();
+      this.cdr.detectChanges();
     }
   }
 
@@ -96,6 +113,21 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  async continuarConGoogle(): Promise<void> {
+    if (this.cargando || this.cargandoGoogle) return;
+    this.cargandoGoogle = true;
+    this.mensajeError = '';
+    this.cdr.detectChanges();
+
+    try {
+      await this.authService.loginConGoogle();
+    } catch (e: any) {
+      this.mensajeError = mensajeAmigable(e, 'No se pudo iniciar sesión con Google. Intenta nuevamente.');
+      this.cargandoGoogle = false;
+      this.cdr.detectChanges();
+    }
+  }
+
   async onSubmit() {
     if (!this.captchaToken) {
       this.mensajeError = 'Completa la verificación de seguridad antes de continuar.';
@@ -107,6 +139,11 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
     this.cdr.detectChanges();
 
     try {
+      guardarPreferenciaMantenerSesion(this.mantenerSesion);
+      guardarUltimoCorreoRecordado(
+        this.mantenerSesion || this.recordarCorreo ? this.credenciales.email : null,
+      );
+
       const authData = await this.authService.login(
         this.credenciales.email,
         this.credenciales.password,
@@ -117,29 +154,22 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
 
       const { data: perfil, error } = await this.supabaseService.supabase
         .from('perfiles')
-        .select('rol, zona_ubicacion')
+        .select('rol, zona_ubicacion, terminos_aceptados')
         .eq('id', authData.user.id)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
+
+      if (!perfil || !perfil.terminos_aceptados || !perfil.zona_ubicacion) {
+        await this.router.navigate(['/onboarding-perfil']);
+        return;
+      }
 
       if (perfil?.rol) {
         localStorage.setItem('rol_usuario', perfil.rol);
       }
 
-      switch (perfil?.rol) {
-        case 'tienda':
-          await this.router.navigate(['/panel-tienda']);
-          break;
-        case 'oficina':
-          await this.router.navigate(['/panel-oficina']);
-          break;
-        case 'funcionario':
-          await this.router.navigate(['/panel-funcionario']);
-          break;
-        default:
-          await this.router.navigate(['/feed']);
-      }
+      await this.router.navigate([this.authService.rutaParaRol(perfil?.rol)]);
     } catch (error: any) {
       this.mensajeError = 'Correo, contraseña o verificación incorrectos. Intenta de nuevo.';
       this.reiniciarCaptcha();

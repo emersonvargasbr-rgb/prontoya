@@ -7,6 +7,7 @@ import { EstadoVinculo, SocialService } from '../../../core/services/social.serv
 import { PlanService } from '../../../core/services/plan.service';
 import { CatalogoService } from '../../../core/services/catalogo.service';
 import { PropuestaItem, PropuestasService, WhatsappPropuestaInfo } from '../../../core/services/propuestas.service';
+import { NotificacionesService } from '../../../core/services/notificaciones.service';
 import { ROL_ETIQUETA, ROL_PANEL, TIPO_PUBLICACION, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
@@ -30,6 +31,7 @@ const CAMPOS_CREADOR = `id, nombre_completo, rol, verificado, documento_verifica
 })
 export class DetalleTrabajoComponent implements OnInit {
   readonly ui = UI;
+  readonly moneda = moneda;
   readonly tipos = TIPO_PUBLICACION;
   readonly roles = ROL_ETIQUETA;
   readonly claseEstado = claseEstado;
@@ -49,12 +51,20 @@ export class DetalleTrabajoComponent implements OnInit {
   aviso = signal<Aviso | null>(null);
   trabajo = signal<any>(null);
   vipImagenUrl = signal<string | null>(null);
-  miPostulacion = signal<{ id: string; estado: string } | null>(null);
+  miPostulacion = signal<{
+    id: string;
+    estado: string;
+    es_contraoferta?: boolean;
+    pago_por_pieza?: number | null;
+    cantidad_piezas?: number | null;
+    mensaje?: string | null;
+  } | null>(null);
   telefono = signal<string | null>(null);
   vinculo = signal<{ estado: EstadoVinculo; id?: string }>({ estado: 'ninguno' });
   siguiendo = signal(false);
 
   mostrarModalOferta = signal(false);
+  modoOferta = signal<'proponer' | 'contraofertar'>('proponer');
   mostrarModalEmpleo = signal(false);
   miPropuestaEmpleo = signal<PropuestaItem | null>(null);
   ultimoRechazoEmpleo = signal<PropuestaItem | null>(null);
@@ -62,7 +72,14 @@ export class DetalleTrabajoComponent implements OnInit {
   whatsappPropuesta = signal<WhatsappPropuestaInfo | null>(null);
   visorVip = signal(false);
   nivelZoomVip = signal(1);
-  datosOferta = { descripcion_corte: '', cantidad_piezas: 500, pago_por_pieza: 2.5, tipo_tejido: '', logistica_entrega: 'acuerdo_mutuo' };
+  datosOferta = {
+    descripcion_corte: '',
+    cantidad_piezas: 500,
+    pago_por_pieza: 2.5,
+    tipo_tejido: '',
+    logistica_entrega: 'acuerdo_mutuo',
+    mensaje: '',
+  };
 
   abrirVisorVip() {
     if (!this.vipImagenUrl()) return;
@@ -217,6 +234,7 @@ export class DetalleTrabajoComponent implements OnInit {
     private supabaseService: SupabaseService, private social: SocialService,
     private planService: PlanService, private catalogo: CatalogoService,
     private propuestasService: PropuestasService,
+    private notifs: NotificacionesService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -275,7 +293,8 @@ export class DetalleTrabajoComponent implements OnInit {
   }
 
   private async cargarMiPostulacion() {
-    const { data } = await this.db.from('postulaciones_lotes').select('id, estado')
+    const { data } = await this.db.from('postulaciones_lotes')
+      .select('id, estado, es_contraoferta, pago_por_pieza, cantidad_piezas, mensaje')
       .eq('publicacion_id', this.trabajoId).eq('taller_id', this.usuarioId).maybeSingle();
     this.miPostulacion.set(data ?? null);
   }
@@ -423,44 +442,107 @@ export class DetalleTrabajoComponent implements OnInit {
 
   abrirModalOferta() {
     const t = this.trabajo();
+    this.modoOferta.set('proponer');
     this.datosOferta = {
       descripcion_corte: `Lote para ${t?.titulo ?? 'taller'}`,
-      cantidad_piezas: 500, pago_por_pieza: 2.5,
-      tipo_tejido: t?.tipo_tejido ?? '', logistica_entrega: t?.logistica_entrega ?? 'acuerdo_mutuo',
+      cantidad_piezas: 500,
+      pago_por_pieza: 2.5,
+      tipo_tejido: t?.tipo_tejido ?? '',
+      logistica_entrega: t?.logistica_entrega ?? 'acuerdo_mutuo',
+      mensaje: '',
     };
     this.mostrarModalOferta.set(true);
   }
 
-  /** Tienda -> taller libre. */
+  abrirModalContraoferta() {
+    const t = this.trabajo();
+    this.modoOferta.set('contraofertar');
+    this.datosOferta = {
+      descripcion_corte: t?.titulo ?? 'Lote de confección',
+      cantidad_piezas: Number(t?.cantidad_piezas) > 0 ? Number(t.cantidad_piezas) : 100,
+      pago_por_pieza: Number(t?.pago_por_pieza) > 0 ? Number(t.pago_por_pieza) : 2.5,
+      tipo_tejido: t?.tipo_tejido ?? '',
+      logistica_entrega: t?.logistica_entrega ?? 'acuerdo_mutuo',
+      mensaje: '',
+    };
+    this.mostrarModalOferta.set(true);
+  }
+
+  /** Tienda -> taller libre OR Oficina -> lote de tienda (contraoferta). */
   async enviarOferta() {
     const d = this.datosOferta;
     if (!d.descripcion_corte.trim() || !(d.cantidad_piezas > 0) || !(d.pago_por_pieza > 0)) {
       return this.notificar('Completa descripción, piezas y precio por pieza.', 'error');
     }
+    const esContra = this.modoOferta() === 'contraofertar';
     const ok = await this.crearPostulacion({
-      descripcion_corte: d.descripcion_corte.trim(), cantidad_piezas: d.cantidad_piezas,
-      pago_por_pieza: d.pago_por_pieza, tipo_tejido: d.tipo_tejido || null, logistica_entrega: d.logistica_entrega,
-    }, 'Propuesta enviada. El taller la revisará.');
-    if (ok) this.mostrarModalOferta.set(false);
+      descripcion_corte: d.descripcion_corte.trim(),
+      cantidad_piezas: d.cantidad_piezas,
+      pago_por_pieza: d.pago_por_pieza,
+      tipo_tejido: d.tipo_tejido || null,
+      logistica_entrega: d.logistica_entrega,
+      es_contraoferta: esContra,
+      mensaje: d.mensaje.trim() || null,
+    }, esContra
+      ? 'Contraoferta enviada. La tienda revisará tus condiciones.'
+      : 'Propuesta enviada. El taller la revisará.');
+    if (ok) {
+      this.mostrarModalOferta.set(false);
+      const autorId = this.autor()?.id;
+      if (autorId) {
+        void this.notifs.emitir({
+          receptorId: autorId,
+          ambito: 'trabajo',
+          seccion: 'propuestas',
+          entidadTipo: 'lote',
+          entidadId: this.trabajoId,
+          resumen: esContra
+            ? `Un taller contraofertó tu lote "${this.trabajo()?.titulo}" (R$ ${Number(d.pago_por_pieza).toFixed(2)}/pza · ${d.cantidad_piezas} pzas).`
+            : `Recibiste una propuesta de lote para "${this.trabajo()?.titulo}".`,
+        });
+      }
+    }
   }
 
-  /** Oficina -> lote de tienda. */
+  /** Oficina -> lote de tienda (acepta condiciones publicadas). */
   async postularOficina() {
     const t = this.trabajo();
-    if (!confirm('Postular tu taller a este lote?')) return;
-    await this.crearPostulacion({
+    if (!confirm('¿Postular tu taller a este lote?')) return;
+    const ok = await this.crearPostulacion({
       descripcion_corte: t.titulo, cantidad_piezas: t.cantidad_piezas || 0, pago_por_pieza: t.pago_por_pieza || 0,
       tipo_tejido: t.tipo_tejido || null, logistica_entrega: t.logistica_entrega || 'acuerdo_mutuo',
+      es_contraoferta: false,
     }, 'Postulación enviada. Esperando aprobación de la tienda.');
+    if (ok && this.autor()?.id) {
+      void this.notifs.emitir({
+        receptorId: this.autor().id,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'lote',
+        entidadId: this.trabajoId,
+        resumen: `Un taller se postuló a tu lote "${t.titulo}".`,
+      });
+    }
   }
 
   /** Operario -> vacante. */
   async postularEmpleo() {
     const t = this.trabajo();
-    if (!confirm('Postularte a esta vacante?')) return;
-    await this.crearPostulacion({
+    if (!confirm('¿Postularte a esta vacante?')) return;
+    const ok = await this.crearPostulacion({
       descripcion_corte: t.titulo, cantidad_piezas: 0, pago_por_pieza: t.pago_por_pieza || 0,
+      es_contraoferta: false,
     }, 'Postulación enviada. El anunciante la revisará.');
+    if (ok && this.autor()?.id) {
+      void this.notifs.emitir({
+        receptorId: this.autor().id,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'lote',
+        entidadId: this.trabajoId,
+        resumen: `Un operario se postuló a tu vacante "${t.titulo}".`,
+      });
+    }
   }
 
   private async crearPostulacion(extra: object, mensajeOk: string): Promise<boolean> {
@@ -474,7 +556,7 @@ export class DetalleTrabajoComponent implements OnInit {
       }
       const { data, error } = await this.db.from('postulaciones_lotes')
         .insert([{ publicacion_id: this.trabajoId, taller_id: this.usuarioId, estado: 'Pendiente', ...extra }])
-        .select('id, estado').single();
+        .select('id, estado, es_contraoferta, pago_por_pieza, cantidad_piezas, mensaje').single();
       if (error) {
         if (error.code === '23505') { 
           this.notificar('Ya te postulaste a este anuncio.', 'error'); 

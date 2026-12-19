@@ -5,6 +5,8 @@ import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 
 import { UI, moneda } from '../../../core/utils/helpers';
+import { copiarTexto } from '../../../core/utils/codigos';
+import { claveMesDeFecha, extraerMesesDisponibles } from '../../../core/utils/series';
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { FilaHistorial, LotesService } from '../../../core/services/lotes.service';
@@ -25,17 +27,26 @@ export class HistorialLotesComponent implements OnInit {
   cargando = signal(true);
   error = signal('');
   filas = signal<FilaHistorial[]>([]);
-  anio = signal<number>(0); // 0 = todos
+  mes = signal<string>('todos'); // 'todos' o 'YYYY-MM'
+  copiado = signal<string | null>(null);
 
   esOperario = computed(() => this.rol() === 'funcionario');
 
-  anios = computed(() =>
-    [...new Set(this.filas().map(f => new Date(f.fecha).getFullYear()).filter(a => !isNaN(a)))].sort((a, b) => b - a));
+  meses = computed(() => extraerMesesDisponibles(this.filas(), f => f.fecha));
 
   visibles = computed(() => {
-    const a = this.anio();
-    return a ? this.filas().filter(f => new Date(f.fecha).getFullYear() === a) : this.filas();
+    const m = this.mes();
+    return m === 'todos'
+      ? this.filas()
+      : this.filas().filter(f => claveMesDeFecha(f.fecha) === m);
   });
+
+  async copiarCodigo(codigo: string) {
+    if (await copiarTexto(codigo)) {
+      this.copiado.set(codigo);
+      setTimeout(() => this.copiado.set(null), 2000);
+    }
+  }
 
   totales = computed(() => ({
     trabajos: this.visibles().length,
@@ -81,16 +92,16 @@ export class HistorialLotesComponent implements OnInit {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const filas = this.visibles();
     const lineas = [
-      ['Fecha', 'Trabajo', this.esOperario() ? 'Empleador' : 'Contraparte', 'Piezas', 'Monto (R$)'].map(esc).join(';'),
+      ['Código', 'Fecha', 'Trabajo', this.esOperario() ? 'Empleador' : 'Contraparte', 'Piezas', 'Monto (R$)'].map(esc).join(';'),
       ...filas.map(f => [
-        new Date(f.fecha).toLocaleDateString('pt-BR'), f.titulo, f.contraparte?.nombre_completo ?? '', f.piezas, f.monto.toFixed(2).replace('.', ','),
+        f.codigo, new Date(f.fecha).toLocaleDateString('pt-BR'), f.titulo, f.contraparte?.nombre_completo ?? '', f.piezas, f.monto.toFixed(2).replace('.', ','),
       ].map(esc).join(';')),
     ];
     const blob = new Blob(['\ufeff' + lineas.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `historial-${this.anio() || 'completo'}.csv`;
+    a.download = `historial-${this.mes() === 'todos' ? 'completo' : this.mes()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

@@ -73,6 +73,7 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
   mensajeError = '';
   avisoInfo = '';
   cargando = false;
+  cargandoGoogle = false;
 
   private widgetId?: string;
   private intervaloScript?: any;
@@ -190,6 +191,22 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
     const { data, error } = await this.db.rpc('telefono_ya_registrado', { p_telefono: telefono });
     if (error) throw error;
     return data === true;
+  }
+
+  async continuarConGoogle(): Promise<void> {
+    if (this.cargando || this.cargandoGoogle) return;
+    this.cargandoGoogle = true;
+    this.mensajeError = '';
+    this.avisoInfo = '';
+    this.cdr.detectChanges();
+
+    try {
+      await this.authService.loginConGoogle();
+    } catch (error: any) {
+      this.mensajeError = mensajeAmigable(error, 'No se pudo continuar con Google. Intenta de nuevo.');
+      this.cargandoGoogle = false;
+      this.cdr.detectChanges();
+    }
   }
 
   async onSubmit() {

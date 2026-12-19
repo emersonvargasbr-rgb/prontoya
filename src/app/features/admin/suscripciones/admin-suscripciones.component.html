@@ -5,10 +5,11 @@
 
     <div>
       <h1 class="text-xl font-bold">Administración</h1>
-      <p class="text-sm text-slate-500">Pagos, denuncias, planes, apariencia y medallas: todo se cambia aquí, sin tocar el código.</p>
+      <p class="text-sm text-slate-500">Pagos, anuncios patrocinados, denuncias, planes, apariencia y medallas: todo se cambia aquí, sin tocar el código.</p>
     </div>
     <app-tabs [items]="seccionesTabs()" [activo]="seccion()" (cambio)="seccion.set($any($event))" />
 
+    <app-admin-banners *ngIf="seccion() === 'banners'" />
     <app-admin-denuncias *ngIf="seccion() === 'denuncias'" />
     <app-admin-planes *ngIf="seccion() === 'planes'" />
     <app-admin-apariencia *ngIf="seccion() === 'apariencia'" />
@@ -40,15 +41,54 @@
         <h2 class="text-lg font-bold">Pagos de suscripciones</h2>
         <p class="text-sm text-slate-500">Revisa los comprobantes, verifica el pago y activa los planes.</p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <div class="relative">
           <app-icon nombre="search" clase="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input type="search" [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)" placeholder="Nombre, código o plan"
                  class="w-52 rounded-lg border border-stone-300 bg-white py-2 pl-9 pr-3 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20">
         </div>
+        <button type="button" (click)="mostrarConfigCobro.set(!mostrarConfigCobro())" [ngClass]="ui.btnSecundario">
+          <app-icon nombre="cog" clase="w-4 h-4" /> Binance Pay
+        </button>
         <button type="button" (click)="cargar()" [ngClass]="ui.btnSecundario" aria-label="Actualizar la lista">Actualizar</button>
       </div>
     </header>
+
+    <!-- Configuración real de config_cobro -->
+    <section *ngIf="mostrarConfigCobro()" [ngClass]="ui.card" class="space-y-3 border-[#183a28]/25 p-4">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Configuración de cobro (Binance Pay)</h3>
+          <p class="text-xs text-slate-500">Se guarda en <span class="font-mono">public.config_cobro</span> y alimenta el checkout.</p>
+        </div>
+        <button type="button" (click)="mostrarConfigCobro.set(false)" class="rounded-lg p-1 text-slate-400 hover:bg-stone-100">
+          <app-icon nombre="x" clase="w-4 h-4" />
+        </button>
+      </div>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label [ngClass]="ui.etiqueta">Binance Pay ID receptor
+          <input type="text" [(ngModel)]="cobroForm.receptor_binance_id" [ngClass]="ui.input" placeholder="413148004" />
+        </label>
+        <label [ngClass]="ui.etiqueta">Nombre receptor
+          <input type="text" [(ngModel)]="cobroForm.receptor_nombre" [ngClass]="ui.input" placeholder="ProntoYA" />
+        </label>
+        <label [ngClass]="ui.etiqueta">Tasa ref. USDT / BRL
+          <input type="number" step="0.01" min="0.01" [(ngModel)]="cobroForm.tasa_usdt_brl" [ngClass]="ui.input" />
+        </label>
+        <label [ngClass]="ui.etiqueta">Tolerancia USDT
+          <input type="number" step="0.01" min="0" [(ngModel)]="cobroForm.tolerancia" [ngClass]="ui.input" />
+        </label>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
+          <input type="checkbox" [(ngModel)]="cobroForm.auto_aprobar" />
+          Auto-aprobar si Binance confirma coincidencia exacta
+        </label>
+        <button type="button" (click)="guardarConfigCobro()" [disabled]="guardandoCobro()" [ngClass]="ui.btnPrimario" class="!text-xs">
+          {{ guardandoCobro() ? 'Guardando...' : 'Guardar configuración' }}
+        </button>
+      </div>
+    </section>
 
     <!-- Resumen -->
     <dl class="grid grid-cols-3 gap-3">

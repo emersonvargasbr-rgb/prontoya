@@ -8,6 +8,7 @@ import { EstadoVinculo, SocialService } from '../../../core/services/social.serv
 import { RedService, TipoLista } from '../../../core/services/red.service';
 import { SesionService } from '../../../core/services/sesion.service';
 import { CatalogoService } from '../../../core/services/catalogo.service';
+import { NotificacionesService } from '../../../core/services/notificaciones.service';
 import { ROL_ETIQUETA, ROL_PANEL, TIPO_PUBLICACION, abrirWhatsApp, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
 import { nombreMaquina } from '../../../core/utils/catalogos';
 import { calcularGamificacion, estiloPortada } from '../../../core/utils/gamificacion';
@@ -21,6 +22,7 @@ import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
 import { ModalConfirmacionComponent } from '../../../shared/components/modal-confirmacion/modal-confirmacion';
+import { ModalDenunciaComponent } from '../../../shared/components/modal-denuncia.component';
 
 type Seccion = 'resumen' | 'info' | 'insignias' | 'anuncios' | 'resenas' | 'red';
 export type EstadoAmistad = 'ninguno' | 'enviada' | 'recibida' | 'amigos';
@@ -60,13 +62,6 @@ interface ContextoPerfil {
   solicitudes_pendientes: number;
 }
 
-const MOTIVOS_DENUNCIA = [
-  'Insultos, acoso o falta de respeto',
-  'Spam, cuentas falsas o estafa',
-  'Incumplimiento grave o retención indebida',
-  'Contenido inapropiado o engañoso',
-];
-
 const INDICADORES_BASE: { clave: string; etiqueta: string }[] = [
   { clave: 'puntualidad', etiqueta: 'Puntualidad' },
   { clave: 'higiene', etiqueta: 'Higiene y orden' },
@@ -88,7 +83,7 @@ const PAGINA_RESENAS = 15;
   imports: [
     NgClass, NgStyle, DecimalPipe, DatePipe, FormsModule, RouterModule,
     IconComponent, AvatarComponent, TabsComponent, ToastComponent,
-    GamificacionComponent, ListaPersonasComponent, ModalConfirmacionComponent,
+    GamificacionComponent, ListaPersonasComponent, ModalConfirmacionComponent, ModalDenunciaComponent,
   ],
   templateUrl: './vista-perfil.component.html',
 })
@@ -98,7 +93,6 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   readonly moneda = moneda;
   readonly nombreMaquina = nombreMaquina;
   readonly nombreDePlan = nombreDePlan;
-  readonly motivosDenuncia = MOTIVOS_DENUNCIA;
   readonly esqueleto = [1, 2, 3];
 
   private sub?: Subscription;
@@ -165,9 +159,6 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   solicitudesPendientes = signal(0);
   cargandoAmistades = signal(false);
   mostrarModalDenuncia = signal(false);
-  motivoDenuncia = signal(MOTIVOS_DENUNCIA[0]);
-  detalleDenuncia = signal('');
-  enviandoDenuncia = signal(false);
 
   // ============================================================ DERIVADOS
   esMio = computed(() => !!this.yoId && this.yoId === this.perfilId);
@@ -291,7 +282,15 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     { id: 'insignias', txt: 'Insignias', icono: 'verified', n: this.g()?.desbloqueados ?? 0 },
     { id: 'anuncios', txt: 'Anuncios', icono: 'megaphone', n: this.anunciosCargados() ? this.anuncios().length : this.anunciosActivos() },
     { id: 'resenas', txt: 'Reseñas', icono: 'star', n: this.perfil()?.total_evaluaciones ?? 0 },
-    { id: 'red', txt: 'Conexiones', icono: 'users', n: this.puedeVerConexionesPublicas() ? (this.perfil()?.conexiones_count ?? 0) : 0 },
+    {
+      id: 'red',
+      txt: 'Conexiones',
+      icono: 'users',
+      n: this.esMio() && this.notifs.noLeidasSocial() > 0
+        ? this.notifs.noLeidasSocial()
+        : (this.puedeVerConexionesPublicas() ? (this.perfil()?.conexiones_count ?? 0) : 0),
+      alerta: this.esMio() && this.notifs.noLeidasSocial() > 0,
+    },
   ] as TabItem[]);
 
   /** Ficha técnica según el tipo de perfil. */
@@ -346,6 +345,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     private route: ActivatedRoute, private router: Router,
     private supabaseService: SupabaseService, private social: SocialService,
     private red: RedService, private sesion: SesionService, private catalogo: CatalogoService,
+    private notifs: NotificacionesService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -544,7 +544,10 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     this.seccion.set(s);
     if (s === 'anuncios') void this.cargarAnuncios();
     else if (s === 'resenas') void this.cargarResenas();
-    else if (s === 'red') void this.cargarRed();
+    else if (s === 'red') {
+      void this.cargarRed();
+      if (this.esMio()) void this.notifs.marcarSeccionLeida('perfil', 'social');
+    }
   }
 
   async cargarAnuncios() {
@@ -667,6 +670,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     if (!this.exigirSesion()) return;
     this.mostrarModalAmistades.set(true);
     void this.cargarSolicitudesAmistad();
+    if (this.esMio()) void this.notifs.marcarSeccionLeida('perfil', 'social');
   }
   cerrarModalAmistades() { this.mostrarModalAmistades.set(false); }
 
@@ -680,25 +684,17 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   abrirDenuncia() {
     this.menuAcciones.set(false);
     if (!this.exigirSesion() || this.esMio()) return;
-    this.motivoDenuncia.set(MOTIVOS_DENUNCIA[0]);
-    this.detalleDenuncia.set('');
     this.mostrarModalDenuncia.set(true);
   }
-  cerrarDenuncia() { if (!this.enviandoDenuncia()) this.mostrarModalDenuncia.set(false); }
+  cerrarDenuncia() { this.mostrarModalDenuncia.set(false); }
 
-  async enviarDenuncia() {
-    if (!this.exigirSesion() || this.esMio() || this.enviandoDenuncia()) return;
-    this.enviandoDenuncia.set(true);
-    try {
-      const { error } = await this.db.from('denuncias').insert({
-        denunciador_id: this.yoId, denunciado_id: this.perfilId,
-        motivo: this.motivoDenuncia(), detalle: this.detalleDenuncia().trim() || null, estado: 'pendiente',
-      });
-      if (error) throw error;
-      this.mostrarModalDenuncia.set(false);
-      this.notificar('Denuncia enviada. Será revisada por moderación.');
-    } catch (e: any) { this.notificar(mensajeAmigable(e, 'No se pudo enviar la denuncia.'), 'error'); }
-    finally { this.enviandoDenuncia.set(false); }
+  onDenunciaEnviada(msg: string) {
+    this.mostrarModalDenuncia.set(false);
+    this.notificar(msg);
+  }
+
+  onDenunciaError(msg: string) {
+    this.notificar(msg, 'error');
   }
 
   async alternarSeguir() {
@@ -744,6 +740,16 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
         .select('id').single();
       if (error) throw error;
       this.amistad.set({ estado: 'enviada', id: data?.id });
+      const nombreYo = this.sesion.usuario()?.nombre_completo || 'Alguien';
+      void this.notifs.emitir({
+        receptorId: this.perfilId,
+        actorId: this.yoId,
+        ambito: 'social',
+        seccion: 'perfil',
+        entidadTipo: 'amistad',
+        entidadId: data?.id ?? null,
+        resumen: `${nombreYo} te envió una solicitud de amistad.`,
+      });
       this.notificar('Solicitud de amistad enviada.');
     } catch (e: any) {
       const actual = await this.social.estadoAmistad(this.perfilId).catch(() => null);
@@ -765,10 +771,25 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
       const { error } = await this.db.from('amistades')
         .update({ estado: aceptar ? 'Aceptada' : 'Rechazada', respondido_en: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
+      const sol = this.solicitudesAmistad().find(s => s.id === id);
+      const receptorAmistad = this.esMio() ? sol?.solicitante?.id : this.perfilId;
       this.notificar(aceptar ? 'Ahora son amigos.' : 'Solicitud de amistad rechazada.');
+      if (aceptar && receptorAmistad) {
+        const nombreYo = this.sesion.usuario()?.nombre_completo || 'Tu contacto';
+        void this.notifs.emitir({
+          receptorId: receptorAmistad,
+          actorId: this.yoId,
+          ambito: 'social',
+          seccion: 'perfil',
+          entidadTipo: 'amistad',
+          entidadId: id,
+          resumen: `${nombreYo} aceptó tu solicitud de amistad.`,
+        });
+      }
       if (this.esMio()) {
         this.solicitudesAmistad.update(l => l.filter(s => s.id !== id));
         this.solicitudesPendientes.set(this.solicitudesAmistad().length);
+        void this.notifs.marcarSeccionLeida('perfil', 'social');
       } else {
         this.amistad.set(aceptar ? { estado: 'amigos', id } : { estado: 'ninguno' });
         this.refrescarContexto();                             // por si ahora se puede ver el teléfono
@@ -814,7 +835,18 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     this.vinculo.set({ estado: 'enviado' });                  // optimista
     try {
       await this.social.solicitarVinculo(this.perfilId);
-      this.vinculo.set(await this.social.estadoVinculo(this.perfilId));
+      const estadoV = await this.social.estadoVinculo(this.perfilId);
+      this.vinculo.set(estadoV);
+      const nombreYo = this.sesion.usuario()?.nombre_completo || 'Alguien';
+      void this.notifs.emitir({
+        receptorId: this.perfilId,
+        actorId: this.yoId,
+        ambito: 'trabajo',
+        seccion: 'propuestas',
+        entidadTipo: 'vinculo',
+        entidadId: estadoV.id ?? null,
+        resumen: `${nombreYo} te envió una solicitud de conexión laboral.`,
+      });
       this.notificar('Solicitud de conexión enviada.');
     } catch (e: any) {
       const actual = await this.social.estadoVinculo(this.perfilId).catch(() => null);
@@ -834,7 +866,19 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     this.vinculo.set(aceptar ? { estado: 'conectado', id } : { estado: 'ninguno' });
     try {
       await this.social.responderVinculo(id, aceptar);
-      if (aceptar) this.perfil.update(p => ({ ...p, conexiones_count: (p.conexiones_count || 0) + 1 }));
+      if (aceptar) {
+        this.perfil.update(p => ({ ...p, conexiones_count: (p.conexiones_count || 0) + 1 }));
+        const nombreYo = this.sesion.usuario()?.nombre_completo || 'Tu contacto';
+        void this.notifs.emitir({
+          receptorId: this.perfilId,
+          actorId: this.yoId,
+          ambito: 'trabajo',
+          seccion: 'red',
+          entidadTipo: 'vinculo',
+          entidadId: id,
+          resumen: `${nombreYo} aceptó tu conexión laboral.`,
+        });
+      }
       cachePerfiles.delete(this.perfilId);
       this.refrescarContexto();                               // sin recargar toda la pantalla
       this.notificar(aceptar ? 'Ahora están conectados.' : 'Solicitud rechazada.');

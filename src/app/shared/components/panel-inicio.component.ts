@@ -37,7 +37,8 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
                   class="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 shadow-sm transition hover:bg-teal-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
             <app-icon nombre="user-plus" clase="w-3.5 h-3.5" />Agregar
           </button>
-          <a routerLink="/vista-perfil" class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+          <a [routerLink]="perfil?.id ? ['/perfil-usuario', perfil.id] : '/feed'"
+             class="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:bg-stone-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
             <app-icon nombre="pencil" clase="w-3.5 h-3.5" />Ver perfil
           </a>
         </div>
@@ -70,30 +71,27 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
             <p *ngIf="principal.sub" class="mt-1 text-xs text-teal-100">{{ principal.sub }}</p>
           </div>
 
-          <div class="mt-5 grid grid-cols-4 divide-x divide-white/15 overflow-hidden rounded-2xl bg-white/10 backdrop-blur-sm" role="group" aria-label="Tu red">
-            <button type="button" (click)="abrirLista.emit('seguidores')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
-              <span class="block text-lg font-bold">{{ stats.seguidores }}</span><span class="block text-[11px] text-teal-100">Seguidores</span>
+          <div class="mt-5 grid grid-cols-2 divide-x divide-white/15 overflow-hidden rounded-2xl bg-white/10 backdrop-blur-sm" role="group" aria-label="Red laboral">
+            <button type="button" (click)="abrirLista.emit('conexiones')" class="px-2 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
+              <span class="block text-lg font-bold">{{ stats.conexiones }}</span><span class="block text-[11px] text-teal-100">Conexiones laborales</span>
             </button>
-            <button type="button" (click)="abrirLista.emit('siguiendo')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
-              <span class="block text-lg font-bold">{{ stats.siguiendo }}</span><span class="block text-[11px] text-teal-100">Siguiendo</span>
-            </button>
-            <button type="button" (click)="abrirLista.emit('conexiones')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
-              <span class="block text-lg font-bold">{{ stats.conexiones }}</span><span class="block text-[11px] text-teal-100">Conexiones</span>
-            </button>
-            <button type="button" (click)="abrirLista.emit('amigos')" class="px-1.5 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
-              <span class="block text-lg font-bold">{{ stats.amigos ?? 0 }}</span><span class="block text-[11px] text-teal-100">Amigos</span>
+            <button type="button" (click)="accion.emit('equipo')" class="px-2 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
+              <span class="block text-lg font-bold">{{ equipoResumen ?? 0 }}</span><span class="block text-[11px] text-teal-100">{{ rolTxt === 'Operario de confección' ? 'Empleadores' : 'Equipo activo' }}</span>
             </button>
           </div>
         </div>
       </section>
 
       <!-- Acciones rápidas -->
-      <nav *ngIf="acciones.length" aria-label="Acciones rápidas" class="grid grid-cols-5 gap-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-sm sm:gap-4 sm:p-4">
+      <nav *ngIf="acciones.length" aria-label="Acciones rápidas"
+           class="flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-sm sm:gap-5 sm:p-4">
         <ng-container *ngFor="let a of acciones">
-          <a *ngIf="a.ruta" [routerLink]="a.ruta" class="group flex flex-col items-center gap-1.5 rounded-xl py-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+          <a *ngIf="a.ruta" [routerLink]="a.ruta" [attr.aria-label]="a.txt" [attr.title]="a.txt"
+             class="group flex shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl py-0.5 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
             <ng-container *ngTemplateOutlet="contenidoAccion; context: { $implicit: a }" />
           </a>
-          <button *ngIf="!a.ruta" type="button" (click)="accion.emit(a.evento ?? '')" class="group flex flex-col items-center gap-1.5 rounded-xl py-1 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
+          <button *ngIf="!a.ruta" type="button" (click)="accion.emit(a.evento ?? '')" [attr.aria-label]="a.txt" [attr.title]="a.txt"
+                  class="group flex shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl py-0.5 text-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600">
             <ng-container *ngTemplateOutlet="contenidoAccion; context: { $implicit: a }" />
           </button>
         </ng-container>
@@ -194,6 +192,7 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
           <app-icon nombre="x" clase="w-4 h-4" />
         </button>
         <app-agregar-perfil
+          [soloTrabajo]="true"
           [perfilId]="perfil?.id"
           [rol]="perfil?.rol"
           [codigoInvitacion]="perfil?.codigo_invitacion"
@@ -209,12 +208,10 @@ export class PanelInicioComponent {
   @Input() rolTxt = '';
   @Input() plan: PlanResumen | null = null;
   @Input() principal: { etq: string; valor: string; sub?: string } = { etq: '', valor: '' };
-  @Input() stats: { seguidores: number; siguiendo: number; conexiones: number; amigos?: number } = {
-    seguidores: 0,
-    siguiendo: 0,
+  @Input() stats: { seguidores?: number; siguiendo?: number; conexiones: number; amigos?: number } = {
     conexiones: 0,
-    amigos: 0,
   };
+  @Input() equipoResumen: number | null = null;
   /** En escritorio la tarjeta de perfil ya está en la columna lateral; por defecto se oculta ahí. */
   @Input() heroEnEscritorio = false;
 

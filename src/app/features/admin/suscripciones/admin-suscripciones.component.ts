@@ -14,9 +14,10 @@ import { AdminPlanesComponent } from '../admin-planes/admin-planes.component';
 import { AdminAparienciaComponent } from '../admin-apariencia/admin-apariencia.component';
 import { AdminMedallasComponent } from '../admin-medallas/admin-medallas.component';
 import { AdminDenunciasComponent } from '../admin-denuncias/admin-denuncias.component';
+import { AdminBannersComponent } from '../admin-banners/admin-banners.component';
 
 type Pestana = 'pendientes' | 'activas' | 'historial';
-type Seccion = 'pagos' | 'planes' | 'apariencia' | 'medallas' | 'denuncias';
+type Seccion = 'pagos' | 'planes' | 'apariencia' | 'medallas' | 'banners' | 'denuncias';
 
 interface Verificacion {
   estado: 'coincide' | 'no_coincide' | 'no_encontrado' | 'no_disponible';
@@ -35,7 +36,7 @@ interface Verificacion {
   standalone: true,
   imports: [
     CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, TabsComponent, ToastComponent,
-    AdminPlanesComponent, AdminAparienciaComponent, AdminMedallasComponent, AdminDenunciasComponent,
+    AdminPlanesComponent, AdminAparienciaComponent, AdminMedallasComponent, AdminDenunciasComponent, AdminBannersComponent,
   ],
   templateUrl: './admin-suscripciones.component.html',
 })
@@ -60,6 +61,15 @@ export class AdminSuscripcionesComponent implements OnInit {
   rechazando = signal<string | null>(null);
   motivo = '';
   copiado = signal('');
+  mostrarConfigCobro = signal(false);
+  guardandoCobro = signal(false);
+  cobroForm = {
+    receptor_binance_id: '',
+    receptor_nombre: '',
+    tasa_usdt_brl: 5.8,
+    tolerancia: 0.01,
+    auto_aprobar: false,
+  };
 
   private filtradas = computed(() => {
     const q = this.busqueda().toLowerCase().trim();
@@ -87,6 +97,7 @@ export class AdminSuscripcionesComponent implements OnInit {
 
   seccionesTabs = computed<TabItem[]>(() => [
     { id: 'pagos',      txt: 'Pagos',      icono: 'wallet',      n: this.pendientes().length, alerta: true },
+    { id: 'banners',    txt: 'Anuncios',   icono: 'megaphone' },
     { id: 'denuncias',  txt: 'Denuncias',  icono: 'alert',       n: this.cuentasAlerta().length, alerta: this.cuentasAlerta().length > 0 },
     { id: 'planes',     txt: 'Planes',     icono: 'layers' },
     { id: 'apariencia', txt: 'Apariencia', icono: 'avatar-pato' },
@@ -102,7 +113,7 @@ export class AdminSuscripcionesComponent implements OnInit {
   async cargar() {
     this.cargando.set(true);
     try {
-      const [{ data, error }, { data: alertasData, error: alertasError }] = await Promise.all([
+      const [{ data, error }, { data: alertasData, error: alertasError }, { data: cobroData, error: cobroError }] = await Promise.all([
         this.db
           .from('suscripciones')
           .select(`
@@ -119,9 +130,15 @@ export class AdminSuscripcionesComponent implements OnInit {
           .or(`total_denuncias.gte.${this.umbralAlertaDenuncias},estado_cuenta.in.(restringida,suspendida)`)
           .order('total_denuncias', { ascending: false })
           .limit(50),
+        this.db
+          .from('config_cobro')
+          .select('receptor_binance_id, receptor_nombre, tasa_usdt_brl, tolerancia, auto_aprobar')
+          .eq('id', true)
+          .maybeSingle(),
       ]);
 
       if (error) throw error;
+      if (cobroError) throw cobroError;
 
       this.lista.set(
         (data ?? []).map((s: any) => ({
@@ -131,8 +148,22 @@ export class AdminSuscripcionesComponent implements OnInit {
         }))
       );
 
-      // Si la columna total_denuncias o estado_cuenta aún no existe tras limpiar el esquema, no rompe la carga
-      this.cuentasAlerta.set(alertasError ? [] : (alertasData ?? []));
+      if (cobroData) {
+        this.cobroForm = {
+          receptor_binance_id: cobroData.receptor_binance_id ?? '',
+          receptor_nombre: cobroData.receptor_nombre ?? '',
+          tasa_usdt_brl: Number(cobroData.tasa_usdt_brl) || 5.8,
+          tolerancia: Number(cobroData.tolerancia) || 0.01,
+          auto_aprobar: !!cobroData.auto_aprobar,
+        };
+      }
+
+      if (alertasError) {
+        this.cuentasAlerta.set([]);
+        this.notificar(mensajeAmigable(alertasError, 'No se pudieron cargar las cuentas en alerta.'), 'error');
+      } else {
+        this.cuentasAlerta.set(alertasData ?? []);
+      }
     } catch (e: any) {
       console.error(e);
       this.notificar(mensajeAmigable(e, 'No se pudieron cargar las suscripciones.'), 'error');
@@ -230,6 +261,42 @@ export class AdminSuscripcionesComponent implements OnInit {
       this.copiado.set(etiqueta);
       setTimeout(() => this.copiado.set(''), 1800);
     } catch { /* sin permiso de portapapeles */ }
+  }
+
+  async guardarConfigCobro() {
+    if (this.guardandoCobro()) return;
+    const binanceId = this.cobroForm.receptor_binance_id.trim();
+    const receptorNombre = this.cobroForm.receptor_nombre.trim();
+    const tasa = Number(this.cobroForm.tasa_usdt_brl);
+    const tol = Number(this.cobroForm.tolerancia);
+
+    if (!binanceId) return this.notificar('Indica el Binance ID receptor.', 'error');
+    if (!(tasa > 0)) return this.notificar('La tasa USDT/BRL debe ser mayor que 0.', 'error');
+    if (!(tol >= 0)) return this.notificar('La tolerancia debe ser 0 o mayor.', 'error');
+
+    this.guardandoCobro.set(true);
+    try {
+      const { data, error } = await this.db
+        .from('config_cobro')
+        .upsert({
+          id: true,
+          receptor_binance_id: binanceId,
+          receptor_nombre: receptorNombre || null,
+          tasa_usdt_brl: tasa,
+          tolerancia: tol,
+          auto_aprobar: !!this.cobroForm.auto_aprobar,
+        }, { onConflict: 'id' })
+        .select('id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('No se pudo confirmar la actualización de config_cobro.');
+      this.notificar('Configuración de cobro actualizada en Supabase.');
+      this.mostrarConfigCobro.set(false);
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar la configuración de cobro.'), 'error');
+    } finally {
+      this.guardandoCobro.set(false);
+    }
   }
 
   private async ejecutar(id: string, accion: () => PromiseLike<{ error: any }>, ok: string) {
