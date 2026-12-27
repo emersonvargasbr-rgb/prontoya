@@ -1,9 +1,10 @@
-import { Component, HostListener, OnInit, computed, signal } from '@angular/core';
+import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { PlanService } from '../../../core/services/plan.service';
+import { PlantillaRapida, PlantillasService } from '../../../core/services/plantillas.service';
 import { ROL_PANEL, mensajeAmigable } from '../../../core/utils/helpers';
 import {
   BENEFICIOS_CONDICIONES, ESPECIALIDADES_TALLER, MAQUINARIA, OPCIONES_ALOJAMIENTO,
@@ -13,6 +14,7 @@ import {
   nombreMaquina, normalizarTextoBusqueda, pareceSpamOTextoBasura, validarTextoLibreCatalogo,
 } from '../../../core/utils/catalogos';
 import { IconComponent } from '../../../shared/components/icon.component';
+import { ChipsPlantillasComponent } from '../../../shared/components/chips-plantillas/chips-plantillas.component';
 import { comprimirImagen, validarImagen } from '../../../core/utils/imagenes';
 
 // Compatibilidad: otros archivos importaban estos nombres desde este componente.
@@ -47,7 +49,7 @@ const DIAS_VIGENCIA = 7;
 @Component({
   selector: 'app-crear-publicacion',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, ChipsPlantillasComponent],
   templateUrl: './crear-publicacion.component.html',
 })
 export class CrearPublicacionComponent implements OnInit {
@@ -87,6 +89,9 @@ export class CrearPublicacionComponent implements OnInit {
   idCreado = '';
   textoGenerado = '';
   maquinaPropia = '';
+  guardarComoModelo = false;
+  nombreModelo = '';
+  avisoModelo = signal('');
   vipImagenArchivo = signal<File | null>(null);
   vipImagenPreview = signal('');
   vipSlot = signal<number | null>(null);
@@ -108,6 +113,8 @@ export class CrearPublicacionComponent implements OnInit {
   vipDisponible = computed(() => this.plan.puedeDestacarVip().ok);
   limiteAnuncios = computed(() => this.plan.puedePublicarAnuncio());
   puedeDestacar = computed(() => this.rolUsuario === 'tienda' || this.rolUsuario === 'oficina');
+  tienePlanPago = computed(() => this.plan.tienePlanPago());
+  readonly plantillas = inject(PlantillasService);
 
   constructor(
     private supabaseService: SupabaseService,
@@ -139,6 +146,15 @@ export class CrearPublicacionComponent implements OnInit {
       this.opciones = OPCIONES_POR_ROL[rol] ?? OPCIONES_POR_ROL['oficina'];
       this.publicacion = this.nuevaPublicacion(this.opciones[0]?.id ?? 'busco_oficina');
       this.aplicarZonaDePerfil(miPerfil.zona_ubicacion);
+
+      if (typeof window !== 'undefined' && this.tienePlanPago()) {
+        const st = window.history.state as any;
+        if (st?.duplicarPublicacion) {
+          this.precargarDesdeDatos(st.duplicarPublicacion, true);
+        } else if (st?.plantillaPublicacion?.datos) {
+          this.precargarDesdeDatos(st.plantillaPublicacion.datos, false);
+        }
+      }
     } catch (e) {
       console.error('Error cargando formulario de publicación:', e);
       this.mensajeError.set('No pudimos cargar los datos necesarios para publicar. Intenta de nuevo.');
@@ -192,6 +208,67 @@ export class CrearPublicacionComponent implements OnInit {
       compartir_whatsapp: false,
       destacado: false,
     };
+  }
+
+  aplicarPlantilla(p: PlantillaRapida) {
+    this.precargarDesdeDatos(p.datos ?? {}, false);
+    this.avisoModelo.set(`Modelo "${p.nombre_corto}" aplicado. Ajusta piezas o pago si necesitas.`);
+  }
+
+  private precargarDesdeDatos(d: any, incluirCantidades: boolean) {
+    const tipoPermitido = this.opciones.some(o => o.id === d?.tipo_publicacion)
+      ? (d.tipo_publicacion as Tipo)
+      : (this.opciones[0]?.id ?? this.publicacion.tipo_publicacion);
+
+    const base = this.nuevaPublicacion(tipoPermitido);
+    base.titulo = incluirCantidades && d?.titulo ? `${String(d.titulo).trim()} (copia)`.slice(0, 120) : String(d?.titulo ?? '');
+    base.descripcion = String(d?.descripcion ?? '');
+    base.logistica_entrega = d?.logistica_entrega || 'acuerdo_mutuo';
+    base.modalidad_trabajo = d?.modalidad_trabajo || 'Ambos';
+    base.capacidad_produccion = String(d?.capacidad_produccion ?? '');
+    base.modalidad_pago = d?.modalidad_pago || 'por_pieza';
+    base.modalidad_alojamiento = d?.modalidad_alojamiento || 'cama_fuera';
+    base.modalidad_contratacion = d?.modalidad_contratacion || 'individual';
+    base.ofrece_alojamiento = !!d?.ofrece_alojamiento;
+    base.ofrece_comida = !!d?.ofrece_comida;
+    base.ofrece_wifi = !!d?.ofrece_wifi;
+    base.ofrece_banio_privado = !!d?.ofrece_banio_privado;
+    base.cantidad_hijos_permitidos = Number(d?.cantidad_hijos_permitidos) || 0;
+    base.compartir_whatsapp = !!d?.compartir_whatsapp;
+    base.maquinas_requeridas = Array.isArray(d?.maquinas_requeridas) ? [...d.maquinas_requeridas] : [];
+
+    if (incluirCantidades) {
+      base.cantidad_piezas = d?.cantidad_piezas ? Number(d.cantidad_piezas) : null;
+      base.pago_por_pieza = d?.pago_por_pieza ? Number(d.pago_por_pieza) : null;
+    }
+
+    this.publicacion = base;
+    this.aplicarZonaDePerfil(d?.zona_ubicacion);
+
+    if (d?.especialidad_taller) {
+      if (this.especialidadesTaller.includes(d.especialidad_taller)) {
+        this.publicacion.especialidad_taller = d.especialidad_taller;
+      } else {
+        this.publicacion.especialidad_taller = OTRO;
+        this.publicacion.especialidad_otro = d.especialidad_taller;
+      }
+    }
+    if (d?.tipo_tejido) {
+      if (this.tiposTejido.includes(d.tipo_tejido)) {
+        this.publicacion.tipo_tejido = d.tipo_tejido;
+      } else {
+        this.publicacion.tipo_tejido = OTRO;
+        this.publicacion.tejido_otro = d.tipo_tejido;
+      }
+    }
+    if (d?.puesto_trabajo) {
+      if (this.puestosYOficios.includes(d.puesto_trabajo)) {
+        this.publicacion.puesto_trabajo = d.puesto_trabajo;
+      } else {
+        this.publicacion.puesto_trabajo = OTRO;
+        this.publicacion.puesto_otro = d.puesto_trabajo;
+      }
+    }
   }
 
   elegirTipo(id: Tipo) {
@@ -705,6 +782,26 @@ export class CrearPublicacionComponent implements OnInit {
           await Promise.all([this.plan.cargar(), this.plan.cargarUso(this.usuarioId)]);
           this.idCreado = '';
           return;
+        }
+      }
+
+      if (this.guardarComoModelo && this.tienePlanPago()) {
+        const nombre = (this.nombreModelo.trim() || p.titulo.trim()).slice(0, 40);
+        try {
+          await this.plantillas.crear(
+            'publicacion',
+            nombre,
+            this.plantillas.snapshotPublicacion({
+              ...p,
+              zona_ubicacion: this.zonaFinal,
+              especialidad_taller: this.especialidadFinal,
+              tipo_tejido: this.tejidoFinal,
+              puesto_trabajo: this.puestoFinal,
+            }),
+            this.usuarioId,
+          );
+        } catch (errMod: any) {
+          console.warn('No se pudo guardar modelo de anuncio:', errMod?.message);
         }
       }
 

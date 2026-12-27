@@ -8,6 +8,7 @@ import {
   calcularPrecioCiclo,
   Plan,
   PlanId,
+  esPlanPagoId,
   maxCompanerosCorteDePlan,
   nombreDePlan,
   planVigente,
@@ -144,6 +145,11 @@ export class PlanService {
 
   /** El informe de cuentas es sólo para quien tiene un plan de pago vigente (el servidor lo vuelve a comprobar). */
   readonly puedeGenerarInforme = computed<boolean>(() => this.estado()?.estado === 'activo');
+  readonly tienePlanPago = computed<boolean>(() => this.estado()?.estado === 'activo' && esPlanPagoId(this.estado()?.plan_id));
+  readonly plantillasMax = computed<number | null>(() => {
+    const v = (this.limites() as Record<string, any>)['plantillas_max'];
+    return typeof v === 'number' && v >= 0 ? v : null;
+  });
   readonly erpCompleto = computed<boolean>(() => !!this.limites().erp_completo);
   readonly registroManual = computed<boolean>(() => !!this.limites().registro_manual);
   readonly reportes = computed<boolean>(() => !!this.limites().reportes);

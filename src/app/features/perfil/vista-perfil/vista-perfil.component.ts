@@ -93,6 +93,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   readonly moneda = moneda;
   readonly nombreMaquina = nombreMaquina;
   readonly nombreDePlan = nombreDePlan;
+  readonly planVigente = planVigente;
   readonly esqueleto = [1, 2, 3];
 
   private sub?: Subscription;
@@ -168,7 +169,12 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     !this.esMio() && !!this.yoId && ['tienda', 'oficina'].includes(this.yoRol()) && this.perfil()?.rol === 'funcionario'
   );
   g = computed(() => (this.perfil() ? calcularGamificacion(this.perfil(), this.catalogo.logros()) : null));
-  portada = computed(() => { const p = this.perfil(); return p ? estiloPortada(p.color_portada, p.patron_portada) : {}; });
+  portada = computed(() => {
+    const p = this.perfil();
+    if (!p) return {};
+    const eff = this.catalogo.portadaEfectiva(p);
+    return estiloPortada(eff.color, eff.patron);
+  });
 
   /** Seguidores sale de la fila del perfil (ya cargada); sólo "siguiendo" viene del contexto. */
   stats = computed(() => ({ seguidores: this.perfil()?.seguidores_count ?? 0, siguiendo: this.siguiendoCount() }));

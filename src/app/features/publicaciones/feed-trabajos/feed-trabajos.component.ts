@@ -95,7 +95,7 @@ const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_
   cantidad_hijos_permitidos, modalidad_trabajo, capacidad_produccion, logistica_entrega, compartir_whatsapp,
   puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado, destacado_en,
   vip_imagen:vip_imagenes(publicacion_id,ruta),
-  creador:creador_id (id, nombre_completo, verificado, es_aspirante, especialidad_principal, zona_ubicacion, promedio_estrellas, maquinas_maneja, trabaja_en_casal, busca_alojamiento, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
+  creador:creador_id (id, nombre_completo, verificado, es_aspirante, especialidad_principal, zona_ubicacion, promedio_estrellas, maquinas_maneja, trabaja_en_casal, busca_alojamiento, plan, plan_vigente_hasta, seguidores_count, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`;
 
 @Component({
   selector: 'app-feed-trabajos',

@@ -1,14 +1,16 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { PlanService } from '../../core/services/plan.service';
 import { NotificacionesService } from '../../core/services/notificaciones.service';
+import { PlantillaRapida, PlantillasService } from '../../core/services/plantillas.service';
 import { UI, abrirWhatsApp, mensajeAmigable, moneda, uno } from '../../core/utils/helpers';
 import { AvatarComponent } from '../../shared/components/avatar.component';
 import { IconComponent } from '../../shared/components/icon.component';
 import { Aviso, ToastComponent } from '../../shared/components/toast.component';
+import { ChipsPlantillasComponent } from '../../shared/components/chips-plantillas/chips-plantillas.component';
 
 export interface VoladoraItem {
   id: string;
@@ -124,7 +126,7 @@ type VigenciaTurno = '12h' | '24h' | '5d';
 @Component({
   selector: 'app-voladoras',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, ToastComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, AvatarComponent, ToastComponent, ChipsPlantillasComponent],
   templateUrl: './voladoras.component.html',
 })
 export class VoladorasComponent implements OnInit {
@@ -180,8 +182,12 @@ export class VoladorasComponent implements OnInit {
   readonly rubrosDisponibles = Object.keys(ICONO_RUBRO);
 
   voladora = this.nuevaVoladora();
+  guardarComoModelo = false;
+  nombreModelo = '';
+  @ViewChild('chipsVoladora') chipsVoladora?: ChipsPlantillasComponent;
 
   // --------------------------------------------------------------- reglas del plan
+  tienePlanPago = computed(() => this.plan.tienePlanPago());
   limitePostular = computed(() => this.plan.puedePostularse());
   limitePublicar = computed(() => this.plan.puedePublicarVoladora());
   medidorPostulaciones = computed(() => this.plan.medidores().find(m => m.id === 'postulaciones') ?? null);
@@ -228,6 +234,7 @@ export class VoladorasComponent implements OnInit {
     private supabaseService: SupabaseService,
     readonly plan: PlanService,
     private notifs: NotificacionesService,
+    readonly plantillas: PlantillasService,
   ) {}
 
   private get db() {
@@ -481,6 +488,10 @@ export class VoladorasComponent implements OnInit {
   }
 
   repetirTurno(origen: VoladoraItem) {
+    if (!this.tienePlanPago()) {
+      this.notificar('Renueva tu plan para duplicar turnos y reactivar tus modelos guardados.', 'error');
+      return;
+    }
     this.voladora = {
       titulo: origen.titulo,
       rubro: origen.rubro || 'Acabados y limpieza',
@@ -513,6 +524,46 @@ export class VoladorasComponent implements OnInit {
     this.mostrarFormulario.set(true);
     this.notificar('Datos del turno cargados. Revisa y pulsa Publicar en 1 toque.');
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  aplicarPlantillaVoladora(p: PlantillaRapida) {
+    const d = p.datos ?? {};
+    this.voladora = {
+      titulo: String(d['titulo'] || ''),
+      rubro: String(d['rubro'] || 'Acabados y limpieza'),
+      descripcion: String(d['descripcion'] || ''),
+      horario: String(d['horario'] || 'Sáb 13h–19h / Dom 08h–17h'),
+      pago_monto: d['pago_monto'] != null ? Number(d['pago_monto']) : null,
+      modalidad_pago: String(d['modalidad_pago'] || 'por_dia'),
+      pago_en_el_acto: d['pago_en_el_acto'] !== false,
+      incluye_transporte: !!d['incluye_transporte'],
+      tipo_lugar: String(d['tipo_lugar'] || 'local_comercial'),
+      cep: String(d['cep'] || ''),
+      logradouro: String(d['logradouro'] || ''),
+      bairro: String(d['bairro'] || ''),
+      cidade: String(d['cidade'] || 'São Paulo'),
+      uf: String(d['uf'] || 'SP'),
+      numero: String(d['numero'] || ''),
+      punto_referencia: String(d['punto_referencia'] || ''),
+      vacantes: Math.max(1, Number(d['vacantes'] || 1)),
+    };
+    const diasArr: string[] = Array.isArray(d['dias_disponibles']) ? d['dias_disponibles'] : ['sabado_tarde', 'domingo'];
+    const diasSet = new Set(diasArr);
+    this.diasForm = {
+      hoy_urgente: diasSet.has('hoy_urgente'),
+      viernes: diasSet.has('viernes'),
+      sabado_tarde: diasSet.has('sabado_tarde'),
+      domingo: diasSet.has('domingo'),
+      feriado: diasSet.has('feriado'),
+    };
+    this.vigenciaForm = (d['vigencia'] as VigenciaTurno) || '5d';
+    this.mostrarFormulario.set(true);
+    this.notificar(`Modelo "${p.nombre_corto}" aplicado. Ajusta fecha o pago si necesitas y publica.`);
+  }
+
+  guardarVoladoraComoModelo(item: VoladoraItem) {
+    const snap = this.plantillas.snapshotVoladora(item, item.dias_disponibles, item.urgente ? '24h' : '5d');
+    this.chipsVoladora?.abrirGuardarModal(item.titulo, snap);
   }
 
   async crearVoladora() {
@@ -566,8 +617,24 @@ export class VoladorasComponent implements OnInit {
       }]);
       if (error) throw error;
 
+      if (this.guardarComoModelo && this.tienePlanPago()) {
+        const nombre = (this.nombreModelo.trim() || v.titulo.trim()).slice(0, 40);
+        try {
+          await this.plantillas.crear(
+            'voladora',
+            nombre,
+            this.plantillas.snapshotVoladora(v, dias, this.vigenciaForm),
+            this.usuarioId,
+          );
+        } catch (errMod: any) {
+          console.warn('No se pudo guardar el modelo de voladora:', errMod?.message);
+        }
+      }
+
       this.notificar(`Voladora publicada (${vacantes} ${vacantes === 1 ? 'cupo' : 'cupos'}).`);
       this.mostrarFormulario.set(false);
+      this.guardarComoModelo = false;
+      this.nombreModelo = '';
       this.voladora = this.nuevaVoladora();
       this.diasForm = { hoy_urgente: false, viernes: false, sabado_tarde: true, domingo: true, feriado: false };
       this.vigenciaForm = '5d';

@@ -6,6 +6,7 @@ import {
   OnInit,
   Output,
   SimpleChanges,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -17,11 +18,13 @@ import { SupabaseService } from '../../../core/services/supabase.service';
 import { SesionService } from '../../../core/services/sesion.service';
 import { PlanService } from '../../../core/services/plan.service';
 import { NotificacionesService } from '../../../core/services/notificaciones.service';
+import { PlantillaRapida, PlantillasService } from '../../../core/services/plantillas.service';
 import { UI, mensajeAmigable } from '../../../core/utils/helpers';
 import { codigoManual, codigoSubcorte, compartirComprobante, copiarTexto } from '../../../core/utils/codigos';
 import { etiquetaMesCorto } from '../../../core/utils/series';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
+import { ChipsPlantillasComponent } from '../../../shared/components/chips-plantillas/chips-plantillas.component';
 
 export type EstadoTrabajo = 'en_proceso' | 'acabado';
 export type EstadoPago = 'en_espera_de_pago' | 'parcial' | 'pagado';
@@ -129,7 +132,7 @@ interface PresetOperacion {
 @Component({
   selector: 'app-cortes-manuales',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, IconComponent, ToastComponent],
+  imports: [CommonModule, FormsModule, RouterModule, IconComponent, ToastComponent, ChipsPlantillasComponent],
   templateUrl: './mis-ingresos.component.html',
 })
 export class CortesManualesComponent implements OnInit, OnChanges {
@@ -147,14 +150,21 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   private sesion = inject(SesionService);
   private planService = inject(PlanService);
   private notifs = inject(NotificacionesService);
+  readonly plantillas = inject(PlantillasService);
+  @ViewChild('chipsCorte') chipsCorte?: ChipsPlantillasComponent;
 
   private get db() {
     return this.supabaseService.supabase;
   }
 
   private uidCargado = '';
+  usuarioIdSignal = signal('');
   private inicializado = false;
   private ultimoTotalEmitido: number | null = null;
+
+  guardarComoModelo = false;
+  nombreModeloNuevo = '';
+  operacionesModeloPendientes: { maquina: string; operacion: string; pago_por_pieza: number }[] = [];
 
   cargando = signal(true);
   guardando = signal(false);
@@ -212,6 +222,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   ];
 
   bloqueadoPorPlan = computed(() => !this.planService.registroManual());
+  tienePlanPago = computed(() => this.planService.tienePlanPago());
 
   topeCompanerosTexto = computed(() =>
     this.planService.tope(this.planService.maxCompanerosCorte())
@@ -487,6 +498,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         return;
       }
       this.uidCargado = uid;
+      this.usuarioIdSignal.set(uid);
 
       const [cortesRes, opsRes, divRes, empRes, segRes] = await Promise.all([
         this.db
@@ -696,7 +708,44 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
   abrirNuevoCorte() {
     if (this.bloqueadoPorPlan()) return;
+    this.operacionesModeloPendientes = [];
+    this.guardarComoModelo = false;
+    this.nombreModeloNuevo = '';
     this.mostrarFormNuevoCorte.set(true);
+  }
+
+  aplicarPlantillaCorte(p: PlantillaRapida) {
+    const d = p.datos ?? {};
+    this.nuevoCorte.descripcion = String(d['descripcion'] || p.nombre_corto || '');
+    this.nuevoCorte.taller_nombre = String(d['taller_nombre'] || '');
+    this.nuevoCorte.cantidad_piezas = Math.max(1, Number(d['cantidad_piezas'] || 50));
+    this.operacionesModeloPendientes = Array.isArray(d['operaciones']) ? d['operaciones'] : [];
+    this.guardarComoModelo = false;
+    this.mostrarFormNuevoCorte.set(true);
+    this.notificar(`Modelo "${p.nombre_corto}" cargado. Ajusta piezas o etapas y confirma.`);
+  }
+
+  duplicarCorteExistente(item: CorteVista) {
+    if (!this.tienePlanPago()) {
+      this.notificar('Renueva tu plan para duplicar cortes y reactivar tus modelos guardados.', 'error');
+      return;
+    }
+    this.nuevoCorte.descripcion = `${item.corte.descripcion} (copia)`.slice(0, 80);
+    this.nuevoCorte.taller_nombre = item.corte.taller_nombre ?? '';
+    this.nuevoCorte.cantidad_piezas = Math.max(1, Number(item.corte.cantidad_piezas || 50));
+    this.operacionesModeloPendientes = (item.corte.operaciones ?? []).map(op => ({
+      maquina: op.maquina,
+      operacion: op.operacion || '',
+      pago_por_pieza: Number(op.pago_por_pieza || 0),
+    }));
+    this.guardarComoModelo = false;
+    this.mostrarFormNuevoCorte.set(true);
+    this.notificar('Corte duplicado en el formulario. Ajusta y confirma.');
+  }
+
+  guardarCorteComoModelo(item: CorteVista) {
+    const snap = this.plantillas.snapshotCorteManual(item.corte);
+    this.chipsCorte?.abrirGuardarModal(item.corte.descripcion, snap);
   }
 
   intentarEditarCorte(item: CorteVista) {
@@ -1033,6 +1082,52 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         divisiones: [],
       };
 
+      if (this.operacionesModeloPendientes.length > 0) {
+        const opsPayload = this.operacionesModeloPendientes.map(op => ({
+          corte_id: nuevo.id,
+          usuario_id: uid,
+          maquina: op.maquina || 'Overlock',
+          operacion: op.operacion || '',
+          cantidad_piezas: nuevo.cantidad_piezas || 0,
+          piezas_defecto: 0,
+          pago_por_pieza: Math.max(0, Number(op.pago_por_pieza || 0)),
+          completada: false,
+          completada_en: null,
+        }));
+        const { data: opsInsertadas } = await this.db
+          .from('cortes_manuales_operaciones')
+          .insert(opsPayload)
+          .select('*');
+        if (Array.isArray(opsInsertadas)) {
+          nuevo.operaciones = opsInsertadas as RamaOperacion[];
+          const totOps = nuevo.operaciones.reduce((a, o) => a + (Number(o.cantidad_piezas || 0) * Number(o.pago_por_pieza || 0)), 0);
+          if (totOps > 0) {
+            nuevo.monto_total = Number(totOps.toFixed(2));
+            await this.db.from('cortes_manuales').update({ monto_total: nuevo.monto_total }).eq('id', nuevo.id);
+          }
+        }
+      }
+
+      if (this.guardarComoModelo && this.tienePlanPago()) {
+        const nombreModelo = (this.nombreModeloNuevo.trim() || desc).slice(0, 40);
+        try {
+          await this.plantillas.crear(
+            'corte_manual',
+            nombreModelo,
+            this.plantillas.snapshotCorteManual({
+              descripcion: desc,
+              taller_nombre: payload.taller_nombre,
+              cantidad_piezas: payload.cantidad_piezas,
+              operaciones: nuevo.operaciones,
+              monto_total: nuevo.monto_total,
+            }),
+            uid,
+          );
+        } catch (errMod: any) {
+          console.warn('No se pudo guardar modelo rápido:', errMod?.message);
+        }
+      }
+
       this.cortes.update(prev => {
         const actualizada = [nuevo, ...prev];
         this.emitirTotalGlobal(actualizada);
@@ -1042,6 +1137,9 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       this.mostrarFormNuevoCorte.set(false);
       this.nuevoCorte.descripcion = '';
       this.nuevoCorte.taller_nombre = '';
+      this.operacionesModeloPendientes = [];
+      this.guardarComoModelo = false;
+      this.nombreModeloNuevo = '';
       this.notificar(`Corte "${nuevo.descripcion}" creado.`);
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo crear el corte.'), 'error');
@@ -1323,7 +1421,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       .eq('id', corteId);
   }
 
-  private notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {
+  notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {
     this.aviso.set({ texto, tipo });
     setTimeout(() => this.aviso.set(null), 3500);
   }

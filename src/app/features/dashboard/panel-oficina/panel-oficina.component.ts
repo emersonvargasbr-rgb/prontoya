@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
+import { Component, OnInit, ViewChild, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterModule } from '@angular/router';
@@ -7,6 +7,7 @@ import { SocialService } from '../../../core/services/social.service';
 import { PlanService } from '../../../core/services/plan.service';
 import { PropuestasService } from '../../../core/services/propuestas.service';
 import { NotificacionesService } from '../../../core/services/notificaciones.service';
+import { PlantillaRapida, PlantillasService } from '../../../core/services/plantillas.service';
 import {
   AnunciosAutoeliminacionService, EstadoOperativoAnuncio, resumenEstadoOperativoAnuncio,
 } from '../../../core/services/anuncios-autoeliminacion.service';
@@ -33,6 +34,7 @@ import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.
 import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
 import { BandejaPropuestasComponent } from '../../../shared/components/bandeja-propuestas/bandeja-propuestas.component';
 import { OnboardingChecklistComponent, PasoOnboarding } from '../../../shared/components/onboarding-checklist.component';
+import { ChipsPlantillasComponent } from '../../../shared/components/chips-plantillas/chips-plantillas.component';
 
 type Seccion =
   | 'inicio' | 'propuestas' | 'produccion' | 'equipo'
@@ -61,6 +63,7 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     AnuncioCuentaRegresivaComponent,
     BandejaPropuestasComponent,
     OnboardingChecklistComponent,
+    ChipsPlantillasComponent,
   ],
   templateUrl: './panel-oficina.component.html',
 })
@@ -92,6 +95,7 @@ export class PanelOficinaComponent implements OnInit {
   conexionesTotal = signal(0);
   anuncioMenuId = signal<string | null>(null);
   equipoMenuId = signal<string | null>(null);
+  @ViewChild('chipsAnuncio') chipsAnuncio?: ChipsPlantillasComponent;
 
   lotes = signal<any[]>([]);              // todas las postulaciones donde participo
   propuestasPendientes = signal(0);
@@ -274,6 +278,7 @@ export class PanelOficinaComponent implements OnInit {
     private estadoAnuncios: AnunciosAutoeliminacionService,
     private propuestasService: PropuestasService,
     readonly notifs: NotificacionesService,
+    readonly plantillas: PlantillasService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -745,6 +750,24 @@ export class PanelOficinaComponent implements OnInit {
         resumen: `El taller terminó el lote "${l.descripcion_corte || l.publicacion?.titulo || ''}" y espera tu confirmación.`,
       });
     }
+  }
+
+  tienePlanPago = computed(() => this.plan.tienePlanPago());
+
+  usarPlantillaAnuncio(pl: PlantillaRapida) {
+    this.router.navigate(['/crear-publicacion'], { state: { plantillaPublicacion: pl } });
+  }
+
+  duplicarAnuncio(p: any) {
+    if (!this.tienePlanPago()) {
+      this.notificar('Renueva tu plan para duplicar anuncios y reactivar tus modelos guardados.', 'error');
+      return;
+    }
+    this.router.navigate(['/crear-publicacion'], { state: { duplicarPublicacion: p } });
+  }
+
+  guardarAnuncioComoModelo(p: any) {
+    this.chipsAnuncio?.abrirGuardarModal(p.titulo || '', this.plantillas.snapshotPublicacion(p));
   }
 
   // ================================================================== ANUNCIOS

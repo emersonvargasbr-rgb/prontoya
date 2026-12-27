@@ -54,7 +54,7 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
         <div class="relative">
           <div class="flex items-center gap-3">
             <span class="rounded-full ring-2 ring-white/40">
-              <app-avatar [nombre]="perfil?.nombre_completo" tamano="md" [verificado]="!!perfil?.verificado" [icono]="perfil?.avatar_icono" [color]="perfil?.avatar_color" [marco]="perfil?.avatar_marco" />
+              <app-avatar [perfil]="perfil" [nombre]="perfil?.nombre_completo" tamano="md" [verificado]="!!perfil?.verificado" [icono]="perfil?.avatar_icono" [color]="perfil?.avatar_color" [marco]="perfil?.avatar_marco" />
             </span>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-semibold">{{ perfil?.nombre_completo }}</p>

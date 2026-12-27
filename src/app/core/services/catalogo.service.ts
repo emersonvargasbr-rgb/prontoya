@@ -8,8 +8,10 @@ import {
   LOGROS,
   LogroDef,
   PATRONES_PORTADA,
+  cosmeticoDesbloqueado,
   logroDesdeFila,
 } from '../utils/gamificacion';
+import { PLANES, planVigente, rangoCosmeticos as calcularRango } from '../utils/planes';
 import { ICONOS_DINAMICOS } from '../../shared/components/icon.component';
 import { validarAvatarSvg } from '../utils/svg-seguro';
 
@@ -208,4 +210,54 @@ export class CatalogoService {
       .forEach(f => { const d = logroDesdeFila(f); if (d) salida.push(d); });
     return salida;
   });
+
+  /** Rango efectivo de cosméticos de un perfil (1 = gratis/vencido, 2 = pro, 3 = gold). */
+  rangoDePerfil(p: { plan?: string | null; plan_vigente_hasta?: string | null } | null | undefined): number {
+    const vigente = planVigente(p?.plan, p?.plan_vigente_hasta);
+    if (!vigente) return 1;
+    const planLocal = PLANES.find(x => x.id === vigente);
+    if (planLocal) return calcularRango(planLocal.limites);
+    return String(vigente).includes('gold') || String(vigente).includes('elite') ? 3 : 2;
+  }
+
+  /** Valida si un cosmético puede renderizarse para un perfil según plan vigente y seguidores. */
+  esCosmeticoPermitido(
+    tipo: TipoCosmetico,
+    id: string | null | undefined,
+    rango: number,
+    seguidores = 0,
+  ): boolean {
+    if (!id) return true;
+    const norm = id.toLowerCase();
+    if (tipo === 'color') {
+      const c = this.colores().find(x => x.hex.toLowerCase() === norm || x.id.toLowerCase() === norm);
+      return c ? rango >= c.nivelMin : norm === '#134e4a';
+    }
+    if (tipo === 'patron') {
+      const pat = this.patrones().find(x => x.id.toLowerCase() === norm);
+      return pat ? rango >= pat.nivelMin : norm === 'liso';
+    }
+    if (tipo === 'marco') {
+      const m = this.marcos().find(x => x.id.toLowerCase() === norm);
+      return m ? rango >= m.nivelMin : norm === 'nivel';
+    }
+    const il = this.ilustraciones().find(x => x.id.toLowerCase() === norm);
+    return il ? cosmeticoDesbloqueado(il, rango, seguidores) : true;
+  }
+
+  /** Color y patrón efectivos de portada: si el plan venció usa el fallback gratuito sin borrar los de BD. */
+  portadaEfectiva(
+    p: { color_portada?: string | null; patron_portada?: string | null; plan?: string | null; plan_vigente_hasta?: string | null; seguidores_count?: number | null } | null | undefined,
+  ): { color: string; patron: string } {
+    if (!p) return { color: '#134e4a', patron: 'liso' };
+    const rango = this.rangoDePerfil(p);
+    const seg = Number(p.seguidores_count) || 0;
+    const color = p.color_portada && this.esCosmeticoPermitido('color', p.color_portada, rango, seg)
+      ? p.color_portada
+      : '#134e4a';
+    const patron = p.patron_portada && this.esCosmeticoPermitido('patron', p.patron_portada, rango, seg)
+      ? p.patron_portada
+      : 'liso';
+    return { color, patron };
+  }
 }

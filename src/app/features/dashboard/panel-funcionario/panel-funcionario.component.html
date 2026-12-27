@@ -279,6 +279,16 @@
 
       <!-- ================================================== ANUNCIOS -->
       <section *ngIf="seccion() === 'anuncios'" class="space-y-2 max-sm:space-y-1">
+        <div class="rounded-2xl border border-stone-200/80 bg-white p-3 shadow-sm">
+          <app-chips-plantillas
+            #chipsAnuncio
+            ambito="publicacion"
+            [usuarioId]="usuarioId"
+            titulo="Modelos de anuncios"
+            [planPago]="tienePlanPago()"
+            (aplicar)="usarPlantillaAnuncio($event)"
+            (guardadoOk)="notificar('Modelo «' + $event.nombre_corto + '» guardado.')" />
+        </div>
         <div *ngIf="misPublicaciones().length === 0" class="rounded-3xl border border-dashed border-emerald-300/80 bg-white px-4 py-8 text-center shadow-xs max-sm:px-2 max-sm:py-4">
           <app-icon nombre="megaphone" clase="mx-auto h-9 w-9 text-emerald-700" />
           <p class="mt-2.5 text-sm font-extrabold text-slate-900 sm:text-base max-sm:mt-1.5">No has publicado anuncios</p>
@@ -349,6 +359,18 @@
 
           <div *ngIf="anuncioMenuId() === p.id"
                class="flex flex-wrap items-center justify-end gap-2 rounded-xl border border-stone-200 bg-stone-50/90 p-2">
+            <button type="button"
+                    (click)="anuncioMenuId.set(null); duplicarAnuncio(p)"
+                    class="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-stone-200 hover:bg-stone-100">
+              <app-icon [nombre]="tienePlanPago() ? 'copy' : 'lock'" clase="w-3.5 h-3.5 shrink-0 text-[#183a28]" />
+              <span>Duplicar</span>
+            </button>
+            <button type="button"
+                    (click)="anuncioMenuId.set(null); guardarAnuncioComoModelo(p)"
+                    class="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-stone-200 hover:bg-stone-100">
+              <app-icon [nombre]="tienePlanPago() ? 'star' : 'lock'" clase="w-3.5 h-3.5 shrink-0 text-amber-600" />
+              <span>Guardar modelo</span>
+            </button>
             <button type="button"
                     (click)="anuncioMenuId.set(null); alternarAnuncio(p)"
                     class="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-700 ring-1 ring-stone-200 hover:bg-stone-100">

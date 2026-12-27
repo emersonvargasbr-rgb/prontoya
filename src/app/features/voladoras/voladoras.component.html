@@ -80,6 +80,17 @@
     <!-- ===================================================== FORMULARIO -->
     <form *ngIf="mostrarFormulario()" (ngSubmit)="crearVoladora()" class="space-y-5 rounded-3xl border border-teal-200 bg-white p-4 shadow-sm sm:p-6">
 
+      <div class="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3">
+        <app-chips-plantillas
+          #chipsVoladora
+          ambito="voladora"
+          [usuarioId]="usuarioId"
+          titulo="Modelos de turnos"
+          [planPago]="tienePlanPago()"
+          (aplicar)="aplicarPlantillaVoladora($event)"
+          (guardadoOk)="notificar('Modelo «' + $event.nombre_corto + '» guardado.')" />
+      </div>
+
       <div *ngIf="!limitePublicar().ok" role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-900">
         <p class="flex items-center gap-2 font-medium"><app-icon nombre="alert" clase="w-4 h-4 shrink-0" /> {{ limitePublicar().motivo }}</p>
         <a routerLink="/planes" [ngClass]="ui.btnOscuro" class="!px-3 !py-1.5 !text-xs">Mejorar plan</a>
@@ -171,6 +182,22 @@
           <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-stone-200 px-3 py-2 text-xs font-medium">
             <input type="checkbox" [(ngModel)]="voladora.incluye_transporte" name="incluye_transporte" class="h-4 w-4 accent-teal-700"> Incluye transporte
           </label>
+        </div>
+
+        <div class="mt-3 space-y-2 rounded-2xl bg-stone-50 p-3">
+          <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+            <input type="checkbox" [(ngModel)]="guardarComoModelo" name="guardarComoModeloVoladora" [disabled]="!tienePlanPago()" class="h-4 w-4 accent-[#183a28]">
+            <span>Guardar este turno como modelo rápido</span>
+            <app-icon *ngIf="!tienePlanPago()" nombre="lock" clase="h-3.5 w-3.5 text-amber-700" />
+            <a *ngIf="!tienePlanPago()" routerLink="/planes" class="ml-auto font-bold text-[#183a28] underline">Ver planes</a>
+          </label>
+          <input *ngIf="guardarComoModelo && tienePlanPago()"
+                 type="text"
+                 maxlength="40"
+                 [(ngModel)]="nombreModelo"
+                 name="nombreModeloVoladora"
+                 placeholder="Nombre corto (ej: Sáb Brás acabados)"
+                 class="h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-xs outline-none focus:border-[#183a28]" />
         </div>
       </div>
 
@@ -364,8 +391,14 @@
 
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" (click)="repetirTurno(item)"
-                      class="inline-flex items-center gap-1 rounded-xl border border-teal-200 bg-teal-50 px-3 py-1.5 text-xs font-bold text-teal-800 hover:bg-teal-100">
-                <app-icon nombre="copy" clase="w-3.5 h-3.5" /> Repetir turno
+                      class="inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold"
+                      [ngClass]="tienePlanPago() ? 'border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100' : 'border-stone-200 bg-stone-100 text-slate-500'">
+                <app-icon [nombre]="tienePlanPago() ? 'copy' : 'lock'" clase="w-3.5 h-3.5" /> Repetir turno
+              </button>
+              <button type="button" (click)="guardarVoladoraComoModelo(item)"
+                      class="inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold"
+                      [ngClass]="tienePlanPago() ? 'border-[#183a28]/25 bg-[#183a28]/10 text-[#183a28]' : 'border-stone-200 bg-stone-100 text-slate-500'">
+                <app-icon [nombre]="tienePlanPago() ? 'star' : 'lock'" clase="w-3.5 h-3.5" /> Modelo
               </button>
               <button type="button" (click)="bandejaAbiertaId.set(bandejaAbiertaId() === item.id ? null : item.id)"
                       class="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-stone-50">

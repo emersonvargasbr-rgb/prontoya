@@ -176,6 +176,19 @@
         </div>
       </section>
 
+      <!-- ============ MODELOS RÁPIDOS DE CORTE ============ -->
+      <section *ngIf="!bloqueadoPorPlan() || plantillas.listaDe('corte_manual').length > 0"
+               class="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3">
+        <app-chips-plantillas
+          #chipsCorte
+          ambito="corte_manual"
+          [usuarioId]="usuarioIdSignal()"
+          titulo="Modelos rápidos de corte"
+          [planPago]="tienePlanPago()"
+          (aplicar)="aplicarPlantillaCorte($event)"
+          (guardadoOk)="notificar('Modelo «' + $event.nombre_corto + '» guardado.')" />
+      </section>
+
       <!-- ============ FORMULARIO NUEVO CORTE ============ -->
       <section *ngIf="mostrarFormNuevoCorte()" class="space-y-3 rounded-3xl border border-emerald-100 p-4">
         <div class="flex items-center justify-between">
@@ -218,6 +231,28 @@
             placeholder="Piezas"
             [ngClass]="inputCls"
           />
+        </div>
+
+        <p *ngIf="operacionesModeloPendientes.length > 0"
+           class="rounded-xl bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+          Incluye {{ operacionesModeloPendientes.length }} etapa(s) sugerida(s) del modelo al guardar.
+        </p>
+
+        <div class="space-y-2 rounded-2xl bg-stone-50 p-3">
+          <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+            <input type="checkbox"
+                   [(ngModel)]="guardarComoModelo"
+                   [disabled]="!tienePlanPago()"
+                   class="h-4 w-4 rounded accent-[#183a28]" />
+            <span>Guardar como modelo rápido</span>
+            <app-icon *ngIf="!tienePlanPago()" nombre="lock" clase="h-3.5 w-3.5 text-amber-700" />
+          </label>
+          <input *ngIf="guardarComoModelo && tienePlanPago()"
+                 type="text"
+                 maxlength="40"
+                 [(ngModel)]="nombreModeloNuevo"
+                 placeholder="Nombre corto (opcional, ej: Regata ribana)"
+                 class="h-10 w-full rounded-xl border border-stone-200 bg-white px-3 text-xs outline-none focus:border-[#183a28]" />
         </div>
 
         <div class="flex gap-2">
@@ -337,6 +372,26 @@
               >
                 <app-icon nombre="copy" clase="h-3.5 w-3.5" />
                 <span class="hidden sm:inline">Comprobante</span>
+              </button>
+              <button
+                type="button"
+                (click)="duplicarCorteExistente(item)"
+                aria-label="Duplicar corte"
+                title="Duplicar corte"
+                class="flex h-9 items-center gap-1 rounded-full bg-stone-100 px-2.5 text-xs font-bold text-slate-700 active:bg-stone-200"
+              >
+                <app-icon [nombre]="tienePlanPago() ? 'copy' : 'lock'" clase="h-3.5 w-3.5" />
+                <span class="hidden sm:inline">Duplicar</span>
+              </button>
+              <button
+                type="button"
+                (click)="guardarCorteComoModelo(item)"
+                aria-label="Guardar como modelo"
+                title="Guardar como modelo rápido"
+                class="flex h-9 items-center gap-1 rounded-full bg-[#183a28]/10 px-2.5 text-xs font-bold text-[#183a28] active:bg-[#183a28]/20"
+              >
+                <app-icon [nombre]="tienePlanPago() ? 'star' : 'lock'" clase="h-3.5 w-3.5" />
+                <span class="hidden sm:inline">Modelo</span>
               </button>
               <button
                 type="button"

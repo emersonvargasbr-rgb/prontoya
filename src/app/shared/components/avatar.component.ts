@@ -1,7 +1,8 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ICONOS_DINAMICOS, ICONOS_DISPONIBLES, IconComponent } from './icon.component';
 import { FuenteAvatar, normalizarAvatar, resolverImagenAvatar } from '../../core/utils/avatar';
+import { CatalogoService } from '../../core/services/catalogo.service';
 
 export const AVATAR_PALETAS = [
   { id: 'teal',   nombre: 'Verde',    clase: 'bg-teal-100 text-teal-800' },
@@ -56,7 +57,9 @@ const TAMANOS = {
     </span>
   `,
 })
-export class AvatarComponent {
+export class AvatarComponent implements OnInit {
+  private catalogo = inject(CatalogoService, { optional: true });
+
   @Input() perfil?: FuenteAvatar | null;
   @Input() nombre: string | null | undefined = '';
   @Input() tamano: keyof typeof TAMANOS = 'md';
@@ -68,12 +71,19 @@ export class AvatarComponent {
   @Input() anillo?: string | null;    // Clase ring-* del nivel
   @Input() marco?: string | null;     // 'gold' para marco dorado animado de planes élite
   @Input() insignia: 'auto' | 'ninguna' = 'auto';
+  @Input() plan?: string | null;
+  @Input() planVigenteHasta?: string | null;
+  @Input() seguidores?: number | null;
 
   imagenFallida = false;
   private ultimaRutaImagen: string | null = null;
 
+  ngOnInit(): void {
+    void this.catalogo?.cargar();
+  }
+
   private get normalizado() {
-    return normalizarAvatar({
+    const base = normalizarAvatar({
       ...(this.perfil ?? {}),
       nombre_completo: this.nombre || this.perfil?.nombre_completo,
       avatar_icono: this.icono ?? this.perfil?.avatar_icono,
@@ -83,6 +93,27 @@ export class AvatarComponent {
       avatar_url: this.imagen ?? this.perfil?.avatar_url,
       verificado: this.verificado || this.perfil?.verificado,
     });
+
+    const pObj = (this.perfil ?? {}) as any;
+    const tieneMetaPlan = this.plan !== undefined || (this.perfil != null && 'plan' in pObj);
+    if (!tieneMetaPlan || !this.catalogo) return base;
+
+    const rango = this.catalogo.rangoDePerfil({
+      plan: this.plan ?? pObj.plan,
+      plan_vigente_hasta: this.planVigenteHasta ?? pObj.plan_vigente_hasta,
+    });
+    const seg = Number(this.seguidores ?? pObj.seguidores_count ?? 0);
+
+    const iconoRaw = base.icono || base.svgId;
+    const iconoOk = iconoRaw ? this.catalogo.esCosmeticoPermitido('icono', iconoRaw, rango, seg) : true;
+    const marcoOk = base.marco ? this.catalogo.esCosmeticoPermitido('marco', base.marco, rango, seg) : true;
+
+    return {
+      ...base,
+      icono: iconoOk ? base.icono : null,
+      svgId: iconoOk ? base.svgId : null,
+      marco: marcoOk ? base.marco : null,
+    };
   }
 
   get tam() { return TAMANOS[this.tamano] || TAMANOS.md; }
