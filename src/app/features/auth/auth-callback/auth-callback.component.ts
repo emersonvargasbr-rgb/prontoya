@@ -1,9 +1,10 @@
-import { Component, OnDestroy, OnInit, PLATFORM_ID, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, PLATFORM_ID, inject, isDevMode, signal } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { SesionService } from '../../../core/services/sesion.service';
+import { mensajeAmigable } from '../../../core/utils/helpers';
 
 @Component({
   selector: 'app-auth-callback',
@@ -51,45 +52,89 @@ export class AuthCallbackComponent implements OnInit, OnDestroy {
   async ngOnInit(): Promise<void> {
     if (!this.esNavegador) return;
 
-    const errDesc =
-      this.route.snapshot.queryParamMap.get('error_description') ||
-      this.route.snapshot.queryParamMap.get('error');
-    if (errDesc) {
-      this.errorMsg.set('El inicio de sesión con Google fue cancelado o rechazado.');
+    const qp = this.route.snapshot.queryParamMap;
+    const hashRaw = window.location.hash || '';
+    const hashParams = new URLSearchParams(hashRaw.startsWith('#') ? hashRaw.slice(1) : hashRaw);
+
+    const oauthError = qp.get('error') || hashParams.get('error');
+    const oauthErrorDesc = qp.get('error_description') || hashParams.get('error_description');
+    const code = qp.get('code');
+
+    if (isDevMode() || oauthError || oauthErrorDesc) {
+      console.debug('[OAuth Callback]', {
+        origin: window.location.origin,
+        pathname: window.location.pathname,
+        hasCode: !!code,
+        hasHash: !!hashRaw,
+        error: oauthError,
+        error_description: oauthErrorDesc,
+      });
+    }
+
+    if (oauthError || oauthErrorDesc) {
+      const detalle = oauthErrorDesc ? decodeURIComponent(oauthErrorDesc.replace(/\+/g, ' ')) : '';
+      this.errorMsg.set(
+        detalle
+          ? `Google/Auth devolvió un error: ${detalle}`
+          : 'El inicio de sesión con Google fue cancelado o rechazado.'
+      );
       return;
     }
 
+    let userId: string | null = null;
+
+    // 1. Validación / intercambio de sesión Auth
     try {
       const sb = this.supabaseService.supabase;
-      const { data: { session }, error } = await sb.auth.getSession();
+      await this.authService.esperarSesionHidratada();
+
+      let { data: { session }, error } = await sb.auth.getSession();
       if (error) throw error;
 
-      if (session?.user) {
-        await this.enrutarUsuario(session.user.id);
-        return;
+      if (!session?.user && code) {
+        const exchanged = await sb.auth.exchangeCodeForSession(code);
+        if (exchanged.error) throw exchanged.error;
+        session = exchanged.data.session;
       }
 
-      // Espera breve por si el intercambio PKCE termina inmediatamente después de iniciar
-      const userId = await new Promise<string | null>(resolve => {
-        const timer = setTimeout(() => resolve(null), 5000);
-        const { data } = sb.auth.onAuthStateChange((_ev, s) => {
-          if (s?.user?.id) {
-            clearTimeout(timer);
-            resolve(s.user.id);
-          }
+      if (session?.user?.id) {
+        userId = session.user.id;
+      } else {
+        userId = await new Promise<string | null>(resolve => {
+          const timer = setTimeout(() => resolve(null), 5000);
+          const { data } = sb.auth.onAuthStateChange((_ev, s) => {
+            if (s?.user?.id) {
+              clearTimeout(timer);
+              resolve(s.user.id);
+            }
+          });
+          this.authSub = data.subscription;
         });
-        this.authSub = data.subscription;
-      });
-
-      if (!userId) {
-        this.errorMsg.set('No recibimos una sesión válida desde Google. Intenta ingresar nuevamente.');
-        return;
       }
+    } catch (e: any) {
+      console.error('[OAuth Callback] Error validando sesión Auth:', e);
+      this.errorMsg.set(
+        mensajeAmigable(e, 'No pudimos validar tu sesión con Google. Intenta ingresar nuevamente.')
+      );
+      return;
+    }
 
+    if (!userId) {
+      this.errorMsg.set('No recibimos una sesión válida desde Google. Intenta ingresar nuevamente.');
+      return;
+    }
+
+    // 2. Carga/sincronización de perfil (separado de la validación Auth)
+    try {
       await this.enrutarUsuario(userId);
     } catch (e: any) {
-      console.error('Error en callback OAuth:', e);
-      this.errorMsg.set('Ocurrió un problema al validar tu sesión. Intenta nuevamente.');
+      console.error('[OAuth Callback] Error cargando perfil tras OAuth:', e);
+      this.errorMsg.set(
+        mensajeAmigable(
+          e,
+          'Tu sesión de Google es válida, pero ocurrió un problema al cargar tu perfil. Intenta nuevamente.'
+        )
+      );
     }
   }
 
@@ -98,8 +143,6 @@ export class AuthCallbackComponent implements OnInit, OnDestroy {
   }
 
   private async enrutarUsuario(userId: string): Promise<void> {
-    await this.authService.esperarSesionHidratada();
-
     const sb = this.supabaseService.supabase;
     const { data: { user } } = await sb.auth.getUser();
     const meta = (user?.user_metadata ?? {}) as Record<string, any>;
@@ -118,12 +161,18 @@ export class AuthCallbackComponent implements OnInit, OnDestroy {
         actualizaciones['avatar_svg_id'] = googleAvatar.slice(0, 500);
       }
       if (Object.keys(actualizaciones).length > 0) {
-        await sb.from('perfiles').update(actualizaciones).eq('id', userId);
-        perfil = await this.authService.cargarPerfil(userId);
+        const { error: updErr } = await sb.from('perfiles').update(actualizaciones).eq('id', userId);
+        if (updErr) {
+          console.warn('[OAuth Callback] No se pudo pre-llenar nombre/avatar:', updErr.message);
+        } else {
+          perfil = await this.authService.cargarPerfil(userId);
+        }
       }
     }
 
-    await this.sesion.recargar();
+    await this.sesion.recargar().catch(err => {
+      console.warn('[OAuth Callback] Error al recargar SesionService:', err);
+    });
 
     if (!this.authService.esPerfilCompleto(perfil)) {
       await this.router.navigate(['/onboarding-perfil'], { replaceUrl: true });

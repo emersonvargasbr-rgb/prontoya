@@ -1,6 +1,8 @@
-import { inject } from '@angular/core';
+import { PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { CanActivateFn, Router } from '@angular/router';
 import { SupabaseService } from '../services/supabase.service';
+import { AuthService } from '../services/auth.service';
 
 /**
  * Sólo deja pasar a administradores (RPC `es_admin` / tabla `administradores`).
@@ -10,10 +12,16 @@ import { SupabaseService } from '../services/supabase.service';
  * Edge Function `verificar-suscripcion`, que comprueban permisos de administrador.
  */
 export const adminGuard: CanActivateFn = async () => {
+  if (!isPlatformBrowser(inject(PLATFORM_ID))) {
+    return true;
+  }
+
   const router = inject(Router);
+  const authService = inject(AuthService);
   const db = inject(SupabaseService).supabase;
 
   try {
+    await authService.esperarSesionHidratada();
     const { data: { session }, error: sessionError } = await db.auth.getSession();
     if (sessionError || !session?.user) {
       return router.createUrlTree(['/login']);

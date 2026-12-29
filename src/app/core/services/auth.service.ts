@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, PLATFORM_ID, inject, isDevMode, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { User } from '@supabase/supabase-js';
 import { SupabaseService, guardarPreferenciaMantenerSesion } from './supabase.service';
 import { ROL_PANEL } from '../utils/helpers';
@@ -29,6 +30,7 @@ const ROLES_VALIDOS = new Set(['tienda', 'oficina', 'funcionario']);
   providedIn: 'root'
 })
 export class AuthService {
+  private readonly esNavegador = isPlatformBrowser(inject(PLATFORM_ID));
   usuarioAuth = signal<User | null>(null);
   perfil = signal<PerfilActual | null>(null);
   private sesionInitPromise: Promise<void>;
@@ -42,6 +44,8 @@ export class AuthService {
   }
 
   private async inicializarSesion(): Promise<void> {
+    if (!this.esNavegador) return;
+
     try {
       const { data: { session } } = await this.sb.auth.getSession();
       this.usuarioAuth.set(session?.user ?? null);
@@ -49,13 +53,18 @@ export class AuthService {
         await this.cargarPerfil(session.user.id).catch(() => null);
       }
     } finally {
-      this.sb.auth.onAuthStateChange((_event, sesion) => {
+      this.sb.auth.onAuthStateChange((event, sesion) => {
         queueMicrotask(() => {
-          this.usuarioAuth.set(sesion?.user ?? null);
-          if (sesion?.user) {
-            void this.cargarPerfil(sesion.user.id).catch(() => null);
-          } else {
+          if (event === 'SIGNED_OUT') {
+            this.usuarioAuth.set(null);
             this.perfil.set(null);
+            return;
+          }
+          if (sesion?.user) {
+            this.usuarioAuth.set(sesion.user);
+            if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+              void this.cargarPerfil(sesion.user.id).catch(() => null);
+            }
           }
         });
       });
@@ -101,6 +110,10 @@ export class AuthService {
     const redirectTo = typeof window !== 'undefined'
       ? `${window.location.origin}/auth/callback`
       : undefined;
+
+    if (isDevMode()) {
+      console.debug('[AuthService] loginConGoogle redirectTo:', redirectTo);
+    }
 
     const { error } = await this.sb.auth.signInWithOAuth({
       provider: 'google',

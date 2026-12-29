@@ -76,7 +76,7 @@ export class SupabaseService {
         storage: crearStorageDinamico(esNavegador),
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: esNavegador,
+        detectSessionInUrl: true,
       },
     });
   }

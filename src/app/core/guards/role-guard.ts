@@ -1,12 +1,20 @@
-import { inject } from '@angular/core';
+import { PLATFORM_ID, inject } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 import { CanActivateFn, Router } from '@angular/router';
 import { SupabaseService } from '../services/supabase.service';
+import { AuthService } from '../services/auth.service';
 
 export const roleGuard: CanActivateFn = async (route) => {
+  if (!isPlatformBrowser(inject(PLATFORM_ID))) {
+    return true;
+  }
+
   const router = inject(Router);
+  const authService = inject(AuthService);
   const db = inject(SupabaseService).supabase;
   const expectedRole = route.data?.['expectedRole'];
 
+  await authService.esperarSesionHidratada();
   let { data: { session } } = await db.auth.getSession();
 
   if (!session) {

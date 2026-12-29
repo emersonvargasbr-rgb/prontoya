@@ -62,7 +62,7 @@ export class SesionService {
         return;
       }
       if (!id) return;
-      if (id !== this.userId || evento === 'SIGNED_IN') {
+      if (id !== this.userId || evento === 'SIGNED_IN' || evento === 'INITIAL_SESSION' || evento === 'TOKEN_REFRESHED') {
         this.userId = id;
         setTimeout(() => void this.recargar(), 0);
       }
@@ -81,8 +81,7 @@ export class SesionService {
     try {
       const { data: { session }, error: sessionError } = await this.db.auth.getSession();
       if (sessionError) {
-        await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
-        this.limpiar();
+        console.warn('Error leyendo sesión en SesionService:', sessionError.message);
         return;
       }
       if (!session?.user) {
@@ -92,26 +91,18 @@ export class SesionService {
 
       this.userId = session.user.id;
       const { data, error: perfilError } = await this.db.from('perfiles').select(CAMPOS).eq('id', this.userId).maybeSingle();
-      if (perfilError && (perfilError.code === 'PGRST301' || (perfilError as any).status === 401)) {
-        await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
-        this.limpiar();
-        return;
-      }
-      if (data) {
+      if (perfilError) {
+        console.warn('Error cargando perfil en SesionService (no se cierra sesión):', perfilError.message);
+      } else if (data) {
         this.usuario.set(data);
         this.rolCache.set(data.rol);
         localStorage.setItem('rol_usuario', data.rol);
       }
-      await Promise.all([this.cargarPendientes(), this.catalogo.cargar()]);
+      await Promise.all([this.cargarPendientes(), this.catalogo.cargar()]).catch(() => null);
       const { data: adm } = await this.db.rpc('es_admin');
       this.esAdmin.set(adm === true);
     } catch (e) {
-      const code = String((e as any)?.status ?? (e as any)?.code ?? '');
-      const mensaje = String((e as any)?.message ?? e ?? '');
-      if (code === '401' || /jwt|refresh_token|unauthorized|401/i.test(mensaje)) {
-        await this.db.auth.signOut({ scope: 'local' }).catch(() => {});
-        this.limpiar();
-      }
+      console.warn('Error secundario en SesionService.recargar():', e);
     } finally {
       this.cargando.set(false);
     }
