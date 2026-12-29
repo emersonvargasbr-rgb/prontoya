@@ -26,10 +26,34 @@ import {
   LiquidacionPago,
   MODALIDADES_PAGO,
   ModalidadPago,
+  ReferenciaTipoPago,
   calcularEstadoYSaldo,
   etiquetaFrecuenciaCobro,
   sugerirFechaCobro,
 } from '../../../core/utils/cobros';
+
+export interface OperacionFinanciera {
+  id: string;
+  tabla: 'historial_operaciones' | 'asignaciones_funcionarios' | 'sub_cortes';
+  referenciaTipo: ReferenciaTipoPago;
+  codigo: string;
+  titulo: string;
+  contraparteNombre: string;
+  contraparteRol: 'tienda' | 'oficina' | 'funcionario' | 'empleador';
+  soyEmpleadorOTienda: boolean;
+  cantidad_piezas: number;
+  pago_por_pieza: number;
+  monto_total: number;
+  monto_pagado: number;
+  saldo: number;
+  estado_pago: EstadoPago;
+  fecha_inicio: string;
+  fecha_corte_cobro: string | null;
+  frecuencia_cobro: FrecuenciaCobro;
+  pagado_en: string | null;
+  modalidad_pago: ModalidadPago;
+  abonos: LiquidacionPago[];
+}
 import { codigoManual, codigoSubcorte, compartirComprobante, copiarTexto } from '../../../core/utils/codigos';
 import { etiquetaMesCorto } from '../../../core/utils/series';
 import { IconComponent } from '../../../shared/components/icon.component';
@@ -158,6 +182,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   readonly labelCls = 'block px-1 text-xs font-semibold text-slate-500 space-y-1';
 
   @Input() oficinaId: string | null = null;
+  @Input() vistaInicial: 'manuales' | 'adjudicados' | 'asignados' = 'manuales';
   @Output() totalCambio = new EventEmitter<number>();
 
   private supabaseService = inject(SupabaseService);
@@ -188,6 +213,9 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   aviso = signal<Aviso | null>(null);
 
   cortes = signal<CorteManual[]>([]);
+  operacionesAdjudicadas = signal<OperacionFinanciera[]>([]);
+  cortesAsignados = signal<OperacionFinanciera[]>([]);
+  vistaFinanzas = signal<'manuales' | 'adjudicados' | 'asignados'>('manuales');
   equipoConectado = signal<PersonaVinculada[]>([]);
   seguidos = signal<PersonaVinculada[]>([]);
 
@@ -250,7 +278,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     { v: 'Manual / Acabado', t: 'Manual' },
   ];
 
-  bloqueadoPorPlan = computed(() => !this.planService.registroManual());
+  bloqueadoPorPlan = computed(() => !this.planService.tienePlanPago());
   tienePlanPago = computed(() => this.planService.tienePlanPago());
 
   topeCompanerosTexto = computed(() =>
@@ -362,7 +390,33 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     return lista.find(item => item.corte.id === id) ?? lista[0];
   });
 
+  private filtrarOperacionesLista(lista: OperacionFinanciera[]): OperacionFinanciera[] {
+    const mes = this.mesSeleccionado();
+    const crit = this.criterioFecha();
+    const estado = this.filtroEstado();
+
+    return lista.filter(op => {
+      if (crit === 'pendientes') {
+        if (op.estado_pago === 'pagado') return false;
+      } else {
+        const fechaRef = crit === 'cobro'
+          ? (op.fecha_corte_cobro || (op.pagado_en ? op.pagado_en.slice(0, 10) : '') || op.fecha_inicio)
+          : op.fecha_inicio;
+        if (mes !== 'todos' && fechaRef.slice(0, 7) !== mes) return false;
+      }
+
+      if (estado === 'en_espera_de_pago' || estado === 'parcial' || estado === 'pagado') {
+        return op.estado_pago === estado;
+      }
+      return true;
+    });
+  }
+
+  adjudicadosFiltrados = computed(() => this.filtrarOperacionesLista(this.operacionesAdjudicadas()));
+  asignadosFiltrados = computed(() => this.filtrarOperacionesLista(this.cortesAsignados()));
+
   async ngOnInit() {
+    this.vistaFinanzas.set(this.vistaInicial);
     await this.planService.cargar();
     this.inicializado = true;
     if (!this.uidCargado) {
@@ -543,7 +597,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       this.uidCargado = uid;
       this.usuarioIdSignal.set(uid);
 
-      const [cortesRes, opsRes, divRes, empRes, segRes, pagosRes] = await Promise.all([
+      const [cortesRes, opsRes, divRes, empRes, segRes, pagosRes, histRes, asigRes, subRes] = await Promise.all([
         this.db
           .from('cortes_manuales')
           .select('*')
@@ -571,9 +625,24 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         this.db
           .from('liquidaciones_pagos')
           .select('*')
-          .eq('usuario_id', uid)
-          .eq('referencia_tipo', 'corte_manual')
+          .in('referencia_tipo', ['corte_manual', 'historial_operacion', 'asignacion_funcionario', 'sub_corte'])
           .order('pagado_en', { ascending: false }),
+        this.db
+          .from('historial_operaciones')
+          .select('*, tienda:tienda_id (id, nombre_completo), oficina:oficina_id (id, nombre_completo)')
+          .or(`tienda_id.eq.${uid},oficina_id.eq.${uid}`)
+          .eq('estado_final', 'Completado')
+          .order('fecha_cierre', { ascending: false }),
+        this.db
+          .from('asignaciones_funcionarios')
+          .select('*, empleador:empleador_id (id, nombre_completo), funcionario:funcionario_id (id, nombre_completo)')
+          .or(`empleador_id.eq.${uid},funcionario_id.eq.${uid}`)
+          .order('fecha_inicio', { ascending: false }),
+        this.db
+          .from('sub_cortes')
+          .select('*, empleador:empleador_id (id, nombre_completo), funcionario:funcionario_id (id, nombre_completo)')
+          .or(`empleador_id.eq.${uid},funcionario_id.eq.${uid}`)
+          .order('created_at', { ascending: false }),
       ]);
 
       if (cortesRes.error) throw cortesRes.error;
@@ -669,17 +738,18 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         }
       }
 
-      const pagosPorCorte = new Map<string, LiquidacionPago[]>();
+      const pagosPorRef = new Map<string, LiquidacionPago[]>();
       if (!pagosRes.error) {
         for (const p of (pagosRes.data ?? []) as LiquidacionPago[]) {
-          const arr = pagosPorCorte.get(p.referencia_id) ?? [];
+          const k = `${p.referencia_tipo}:${p.referencia_id}`;
+          const arr = pagosPorRef.get(k) ?? [];
           arr.push({ ...p, monto_brl: Number(p.monto_brl) });
-          pagosPorCorte.set(p.referencia_id, arr);
+          pagosPorRef.set(k, arr);
         }
       }
 
       const combinados: CorteManual[] = ((cortesRes.data ?? []) as any[]).map(row => {
-        const abonos = pagosPorCorte.get(row.id) ?? [];
+        const abonos = pagosPorRef.get(`corte_manual:${row.id}`) ?? [];
         const sumaAbonos = abonos.reduce((s, a) => s + Number(a.monto_brl || 0), 0);
         return {
           id: row.id,
@@ -707,6 +777,78 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
       this.cortes.set(combinados);
       this.emitirTotalGlobal(combinados);
+
+      const adjLista: OperacionFinanciera[] = ((histRes.data ?? []) as any[]).map(h => {
+        const abonos = pagosPorRef.get(`historial_operacion:${h.id}`) ?? [];
+        const total = Number(h.monto_total ?? 0);
+        const pagado = abonos.length > 0
+          ? abonos.reduce((s, a) => s + Number(a.monto_brl || 0), 0)
+          : Number(h.monto_pagado ?? 0);
+        const { saldo, estado } = calcularEstadoYSaldo(total, pagado);
+        const soyTienda = h.tienda_id === uid;
+        const contraparte = soyTienda ? h.oficina : h.tienda;
+        return {
+          id: h.id,
+          tabla: 'historial_operaciones',
+          referenciaTipo: 'historial_operacion',
+          codigo: h.codigo || 'LOTE',
+          titulo: h.descripcion_corte || 'Lote adjudicado',
+          contraparteNombre: contraparte?.nombre_completo || (soyTienda ? 'Taller' : 'Tienda'),
+          contraparteRol: soyTienda ? 'oficina' : 'tienda',
+          soyEmpleadorOTienda: soyTienda,
+          cantidad_piezas: Number(h.cantidad_piezas ?? 0),
+          pago_por_pieza: Number(h.pago_por_pieza ?? 0),
+          monto_total: total,
+          monto_pagado: pagado,
+          saldo,
+          estado_pago: (h.estado_pago as EstadoPago) || estado,
+          fecha_inicio: String(h.fecha_inicio || h.fecha_cierre || new Date().toISOString()).slice(0, 10),
+          fecha_corte_cobro: h.fecha_corte_cobro ?? null,
+          frecuencia_cobro: (h.frecuencia_cobro as FrecuenciaCobro) || 'libre',
+          pagado_en: h.pagado_en ?? null,
+          modalidad_pago: 'por_pieza',
+          abonos,
+        };
+      });
+      this.operacionesAdjudicadas.set(adjLista);
+
+      const mapAsig = (row: any, tabla: 'asignaciones_funcionarios' | 'sub_cortes', refTipo: ReferenciaTipoPago): OperacionFinanciera => {
+        const abonos = pagosPorRef.get(`${refTipo}:${row.id}`) ?? [];
+        const total = Number(row.monto_neto ?? row.monto_total ?? 0);
+        const pagado = abonos.length > 0
+          ? abonos.reduce((s, a) => s + Number(a.monto_brl || 0), 0)
+          : Number(row.monto_pagado ?? 0);
+        const { saldo, estado } = calcularEstadoYSaldo(total, pagado);
+        const soyEmpleador = row.empleador_id === uid;
+        const contraparte = soyEmpleador ? row.funcionario : row.empleador;
+        return {
+          id: row.id,
+          tabla,
+          referenciaTipo: refTipo,
+          codigo: row.codigo || (tabla === 'sub_cortes' ? 'SUB' : 'CORTE'),
+          titulo: row.descripcion_corte || row.operacion_maquina || 'Corte asignado',
+          contraparteNombre: contraparte?.nombre_completo || (soyEmpleador ? 'Operario' : 'Empleador'),
+          contraparteRol: soyEmpleador ? 'funcionario' : 'empleador',
+          soyEmpleadorOTienda: soyEmpleador,
+          cantidad_piezas: Number(row.cantidad_piezas ?? 0),
+          pago_por_pieza: Number(row.pago_por_pieza ?? 0),
+          monto_total: total,
+          monto_pagado: pagado,
+          saldo,
+          estado_pago: (row.estado_pago as EstadoPago) || estado,
+          fecha_inicio: String(row.fecha_inicio || row.created_at || new Date().toISOString()).slice(0, 10),
+          fecha_corte_cobro: row.fecha_corte_cobro ?? null,
+          frecuencia_cobro: (row.frecuencia_cobro as FrecuenciaCobro) || 'libre',
+          pagado_en: row.fecha_cierre ?? row.fecha_liquidacion ?? null,
+          modalidad_pago: (row.modalidad_pago as ModalidadPago) || 'por_pieza',
+          abonos,
+        };
+      };
+
+      this.cortesAsignados.set([
+        ...((asigRes.data ?? []) as any[]).map(r => mapAsig(r, 'asignaciones_funcionarios', 'asignacion_funcionario')),
+        ...((subRes.data ?? []) as any[]).map(r => mapAsig(r, 'sub_cortes', 'sub_corte')),
+      ]);
 
       if (combinados.length && !this.corteSeleccionadoId()) {
         this.corteSeleccionadoId.set(combinados[0].id);
@@ -1520,6 +1662,94 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       this.notificar(estado === 'pagado' ? 'Liquidación total registrada.' : 'Abono parcial registrado.');
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo registrar el abono.'), 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async actualizarFechaOperacion(op: OperacionFinanciera, fechaCobro: string, frecuencia: FrecuenciaCobro) {
+    if (this.bloqueadoPorPlan()) return;
+    this.guardando.set(true);
+    try {
+      const fechaNorm = fechaCobro?.trim() || null;
+      const { error } = await this.db
+        .from(op.tabla)
+        .update({ fecha_corte_cobro: fechaNorm, frecuencia_cobro: frecuencia })
+        .eq('id', op.id);
+      if (error) throw error;
+
+      const patch = (lista: OperacionFinanciera[]) =>
+        lista.map(x => (x.id === op.id ? { ...x, fecha_corte_cobro: fechaNorm, frecuencia_cobro: frecuencia } : x));
+      if (op.tabla === 'historial_operaciones') this.operacionesAdjudicadas.update(patch);
+      else this.cortesAsignados.update(patch);
+
+      this.notificar('Fecha y ciclo de cobro actualizados.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo actualizar la fecha de cobro.'), 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async registrarAbonoOperacion(op: OperacionFinanciera, liquidarTotal = false) {
+    if (this.bloqueadoPorPlan()) return;
+    const monto = liquidarTotal ? op.saldo : Number(this.abonoForm.monto || 0);
+    if (!(monto > 0)) {
+      this.notificar(liquidarTotal ? 'No hay saldo pendiente por liquidar.' : 'Ingresa un monto mayor a cero.', 'error');
+      return;
+    }
+
+    this.guardando.set(true);
+    try {
+      const uid = await this.resolverUsuarioId();
+      if (!uid) return;
+      const fechaPago = this.abonoForm.pagado_en || new Date().toISOString().slice(0, 10);
+      const ahora = new Date().toISOString();
+
+      const { data: pagoRow, error: pagoErr } = await this.db
+        .from('liquidaciones_pagos')
+        .insert({
+          usuario_id: uid,
+          referencia_tipo: op.referenciaTipo,
+          referencia_id: op.id,
+          monto_brl: monto,
+          pagado_en: fechaPago,
+          nota: this.abonoForm.nota.trim() || (liquidarTotal ? 'Liquidación total' : 'Abono parcial'),
+        })
+        .select('*')
+        .single();
+      if (pagoErr) throw pagoErr;
+
+      const nuevosAbonos = [pagoRow as LiquidacionPago, ...op.abonos];
+      const suma = nuevosAbonos.reduce((s, a) => s + Number(a.monto_brl || 0), 0);
+      const { pagado, saldo, estado } = calcularEstadoYSaldo(op.monto_total, suma);
+
+      const upd: Record<string, unknown> = { monto_pagado: pagado, estado_pago: estado };
+      if (op.tabla === 'historial_operaciones') {
+        upd['pagado_en'] = estado === 'pagado' ? ahora : null;
+      } else if (op.tabla === 'sub_cortes') {
+        upd['fecha_liquidacion'] = estado === 'pagado' ? ahora : null;
+      } else if (op.tabla === 'asignaciones_funcionarios' && estado === 'pagado') {
+        upd['estado'] = 'Cerrado';
+        upd['fecha_cierre'] = ahora;
+      }
+
+      const { error: updErr } = await this.db.from(op.tabla).update(upd).eq('id', op.id);
+      if (updErr) throw updErr;
+
+      const patch = (lista: OperacionFinanciera[]) =>
+        lista.map(x =>
+          x.id === op.id
+            ? { ...x, abonos: nuevosAbonos, monto_pagado: pagado, saldo, estado_pago: estado }
+            : x
+        );
+      if (op.tabla === 'historial_operaciones') this.operacionesAdjudicadas.update(patch);
+      else this.cortesAsignados.update(patch);
+
+      this.abonoForm = { monto: 0, pagado_en: new Date().toISOString().slice(0, 10), nota: '' };
+      this.notificar(estado === 'pagado' ? 'Liquidación total registrada.' : 'Abono parcial registrado.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo registrar el pago.'), 'error');
     } finally {
       this.guardando.set(false);
     }

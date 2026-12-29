@@ -33,8 +33,10 @@ import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.c
 import { BandejaPropuestasComponent } from '../../../shared/components/bandeja-propuestas/bandeja-propuestas.component';
 import { OnboardingChecklistComponent, PasoOnboarding } from '../../../shared/components/onboarding-checklist.component';
 import { ChipsPlantillasComponent } from '../../../shared/components/chips-plantillas/chips-plantillas.component';
+import { ModalConfirmacionComponent } from '../../../shared/components/modal-confirmacion/modal-confirmacion';
+import { CortesManualesComponent } from '../../perfil/mis-ingresos/mis-ingresos.component';
 
-type Seccion = 'inicio' | 'propuestas' | 'produccion' | 'equipo' | 'anuncios' | 'historial';
+type Seccion = 'inicio' | 'propuestas' | 'produccion' | 'equipo' | 'anuncios' | 'finanzas' | 'historial';
 
 export interface SuscripcionActiva {
   plan_id: string | null;
@@ -64,6 +66,8 @@ const PERFIL_MIN = 'id, nombre_completo, rol, telefono, zona_ubicacion, verifica
     BandejaPropuestasComponent,
     OnboardingChecklistComponent,
     ChipsPlantillasComponent,
+    ModalConfirmacionComponent,
+    CortesManualesComponent,
   ],
   templateUrl: './panel-tienda.component.html',
 })
@@ -239,6 +243,7 @@ export class PanelTiendaComponent implements OnInit {
     { id: 'produccion',  txt: 'Producción',  icono: 'layers',    ...this.badgeTab('produccion', this.produccion().length) },
     { id: 'equipo',      txt: 'Equipo',      icono: 'users',     ...this.badgeTab('equipo', this.equipoActivo().length) },
     { id: 'anuncios',    txt: 'Anuncios',    icono: 'megaphone', n: this.misPublicaciones().length },
+    { id: 'finanzas',    txt: 'Finanzas',    icono: 'coin' },
     { id: 'historial',   txt: 'Historial',   icono: 'archive',   ...this.badgeTab('historial', this.historial().length + this.cortesCerrados().length) },
   ]);
 
@@ -588,17 +593,26 @@ export class PanelTiendaComponent implements OnInit {
     }
   }
 
-  // ================================================================= PRODUCCIÓN
-  /** Cierra el trato: archiva el comprobante y marca el lote como Cerrado. */
-  async confirmarRecepcion(l: any) {
-    if (!confirm('¿Confirmas que recibiste el lote completo y conforme? Se guardará el comprobante en tu historial.')) {
-      return;
-    }
+  lotePendienteRecepcion = signal<any | null>(null);
+  confirmandoRecepcion = signal(false);
 
+  // ================================================================= PRODUCCIÓN
+  /** Abre el modal propio para confirmar la recepción del lote. */
+  confirmarRecepcion(l: any) {
+    this.lotePendienteRecepcion.set(l);
+  }
+
+  /** Cierra el trato: archiva el comprobante y marca el lote como Cerrado. */
+  async ejecutarConfirmarRecepcion() {
+    const l = this.lotePendienteRecepcion();
+    if (!l || this.confirmandoRecepcion()) return;
+
+    this.confirmandoRecepcion.set(true);
     try {
       const oficinaId = l.contraparte?.id;
       if (!oficinaId) {
-        return this.notificar('No encontramos los datos del taller para cerrar este lote.', 'error');
+        this.notificar('No encontramos los datos del taller para cerrar este lote.', 'error');
+        return;
       }
 
       const { data: existente } = await this.db
@@ -639,14 +653,21 @@ export class PanelTiendaComponent implements OnInit {
         entidadId: l.id,
         resumen: `La tienda confirmó la recepción conforme del lote "${l.descripcion_corte || l.publicacion?.titulo || ''}".`,
       });
-      this.notificar('Recepción confirmada y comprobante guardado. Ya puedes calificar al taller.');
+      this.lotePendienteRecepcion.set(null);
+      this.notificar('Recepción confirmada. Comprobante guardado en tu historial.');
       await this.cargar();
     } catch (e: any) {
-      console.error('Error al confirmar recepción:', e);
+      console.error('[PanelTienda.confirmarRecepcion] Error Supabase:', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
       this.notificar(
         mensajeAmigable(e, 'No pudimos cerrar el lote en este momento. Intenta de nuevo.'),
         'error'
       );
+    } finally {
+      this.confirmandoRecepcion.set(false);
     }
   }
 

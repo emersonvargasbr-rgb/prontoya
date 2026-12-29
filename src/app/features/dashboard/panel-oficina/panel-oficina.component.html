@@ -571,8 +571,14 @@
         <div class="space-y-6 p-0 sm:p-2 max-sm:space-y-3">
           <div>
             <h2 class="text-base font-bold text-slate-900">Control financiero y liquidaciones</h2>
-            <p class="mt-0.5 text-xs text-stone-500">Gestiona los pagos pendientes y el carrito de liquidación de tu equipo.</p>
+            <p class="mt-0.5 text-xs text-stone-500">Gestiona cobros de lotes adjudicados, cortes asignados, vales y liquidaciones de tu equipo.</p>
           </div>
+
+          <app-cortes-manuales
+            [oficinaId]="usuarioId"
+            vistaInicial="adjudicados"
+            (totalCambio)="totalCortesManuales.set($event)"
+          ></app-cortes-manuales>
 
           <app-control-liquidacion-carrito
             [oficinaId]="usuarioId"

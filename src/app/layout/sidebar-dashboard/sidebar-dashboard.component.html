@@ -123,6 +123,15 @@
 <!-- Barra inferior: respeta la zona segura del iPhone -->
 <nav class="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] text-slate-500 md:hidden" aria-label="Navegación principal">
 
+  <div *ngIf="cargando() && !logueado(); else navMovilContenido" class="mx-auto grid h-16 max-w-md grid-cols-5 items-center gap-3 px-4" aria-hidden="true">
+    <div class="h-7 animate-pulse rounded-lg bg-stone-100"></div>
+    <div class="h-7 animate-pulse rounded-lg bg-stone-100"></div>
+    <div class="mx-auto h-10 w-10 animate-pulse rounded-full bg-stone-200"></div>
+    <div class="h-7 animate-pulse rounded-lg bg-stone-100"></div>
+    <div class="h-7 animate-pulse rounded-lg bg-stone-100"></div>
+  </div>
+
+  <ng-template #navMovilContenido>
   <ul *ngIf="logueado(); else invitadoMovil" class="mx-auto grid h-16 max-w-md grid-cols-5 items-center">
     <li *ngFor="let i of itemsMovil()" class="h-full">
       <a [routerLink]="i.ruta" routerLinkActive="text-[#183a28] font-semibold" ariaCurrentWhenActive="page"
@@ -162,5 +171,6 @@
       <li class="h-full"><a routerLink="/login" routerLinkActive="text-[#183a28] font-semibold" class="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium"><app-icon nombre="login" clase="w-6 h-6" /> Ingresar</a></li>
       <li class="h-full"><a routerLink="/registro" routerLinkActive="text-[#183a28] font-semibold" class="flex h-full flex-col items-center justify-center gap-1 text-[11px] font-semibold text-[#183a28]"><app-icon nombre="user-plus" clase="w-6 h-6" /> Registrarme</a></li>
     </ul>
+  </ng-template>
   </ng-template>
 </nav>

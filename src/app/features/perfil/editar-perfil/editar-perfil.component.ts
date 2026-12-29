@@ -371,14 +371,19 @@ export class EditarPerfilComponent implements OnInit {
         .from('perfiles')
         .update(payload)
         .eq('id', this.usuarioId)
-        .select(`${CAMPOS_PERFIL_PROPIO}, fecha_nacimiento`)
+        .select(CAMPOS_PERFIL_PROPIO)
         .single();
       if (error) throw error;
+
+      const { data: docsData } = await this.db.rpc('obtener_documentos_perfil', { p_perfil_id: this.usuarioId });
+      const docs = Array.isArray(docsData) ? docsData[0] : docsData;
 
       const perfilSincronizado = {
         ...this.base(),
         ...actualizado,
-        fecha_nacimiento: actualizado?.fecha_nacimiento ?? '',
+        documento: docs?.documento ?? this.base()?.documento ?? null,
+        cnpj: docs?.cnpj ?? this.base()?.cnpj ?? null,
+        fecha_nacimiento: docs?.fecha_nacimiento ?? payload.fecha_nacimiento ?? '',
       };
 
       cachePerfiles.set(this.usuarioId, perfilSincronizado, true);

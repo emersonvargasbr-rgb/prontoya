@@ -1,4 +1,4 @@
-import { Injectable, PLATFORM_ID, inject, isDevMode, signal } from '@angular/core';
+import { Injectable, PLATFORM_ID, computed, inject, isDevMode, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { User } from '@supabase/supabase-js';
 import { SupabaseService, guardarPreferenciaMantenerSesion } from './supabase.service';
@@ -33,6 +33,10 @@ export class AuthService {
   private readonly esNavegador = isPlatformBrowser(inject(PLATFORM_ID));
   usuarioAuth = signal<User | null>(null);
   perfil = signal<PerfilActual | null>(null);
+  readonly sesionHidratada = signal(!this.esNavegador);
+  readonly usuarioActual = this.usuarioAuth.asReadonly();
+  readonly perfilActual = this.perfil.asReadonly();
+  readonly estaAutenticado = computed(() => !!this.usuarioAuth() || !!this.perfil());
   private sesionInitPromise: Promise<void>;
 
   constructor(private supabaseService: SupabaseService) {
@@ -44,7 +48,10 @@ export class AuthService {
   }
 
   private async inicializarSesion(): Promise<void> {
-    if (!this.esNavegador) return;
+    if (!this.esNavegador) {
+      this.sesionHidratada.set(true);
+      return;
+    }
 
     try {
       const { data: { session } } = await this.sb.auth.getSession();
@@ -53,8 +60,10 @@ export class AuthService {
         await this.cargarPerfil(session.user.id).catch(() => null);
       }
     } finally {
+      this.sesionHidratada.set(true);
       this.sb.auth.onAuthStateChange((event, sesion) => {
         queueMicrotask(() => {
+          this.sesionHidratada.set(true);
           if (event === 'SIGNED_OUT') {
             this.usuarioAuth.set(null);
             this.perfil.set(null);
@@ -86,7 +95,7 @@ export class AuthService {
   async cargarPerfil(userId: string): Promise<PerfilActual | null> {
     const { data, error } = await this.sb
       .from('perfiles')
-      .select('id, correo, nombre_completo, rol, apodo, es_aspirante, especialidad_principal, zona_ubicacion, avatar_svg_id, terminos_aceptados, verificado, created_at, plan, fecha_nacimiento, pais_origen, pais_residencia, modalidad_comercial')
+      .select('id, correo, nombre_completo, rol, apodo, es_aspirante, especialidad_principal, zona_ubicacion, avatar_svg_id, terminos_aceptados, verificado, created_at, plan, pais_origen, pais_residencia, modalidad_comercial')
       .eq('id', userId)
       .maybeSingle();
 

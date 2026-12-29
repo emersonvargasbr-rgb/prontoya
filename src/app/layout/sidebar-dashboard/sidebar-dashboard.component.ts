@@ -39,9 +39,10 @@ export class SidebarDashboardComponent implements OnInit {
   private sesion = inject(SesionService);
   private destroyRef = inject(DestroyRef);
 
-  // la sesión es compartida con el header: se lee, no se vuelve a cargar
-  usuario = this.sesion.usuario;
+  // la sesión es compartida con el header y AuthService: se lee, no se vuelve a cargar
+  usuario = this.sesion.usuarioEfectivo;
   logueado = this.sesion.logueado;
+  cargando = this.sesion.cargando;
   g = this.sesion.g;
   esAdmin = this.sesion.esAdmin;
 

@@ -3,6 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { SupabaseService } from './supabase.service';
+import { AuthService } from './auth.service';
 import { ROL_PANEL } from '../utils/helpers';
 import { calcularGamificacion } from '../utils/gamificacion';
 import { FeedCacheService } from './feed-cache.service';
@@ -11,7 +12,7 @@ import { CatalogoService } from './catalogo.service';
 
 const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, bio_taller, lema, zona_ubicacion,
   especialidad_principal, maquinas_maneja, modalidad_trabajo, modalidad_comercial, apodo, es_aspirante,
-  pais_origen, pais_residencia, fecha_nacimiento, tiene_vehiculo, trabaja_en_casal, busca_alojamiento, alojamiento_propio,
+  pais_origen, pais_residencia, tiene_vehiculo, trabaja_en_casal, busca_alojamiento, alojamiento_propio,
   cantidad_maquinas, cantidad_operarios, tipo_tienda,
   operaciones_cerradas, operaciones_sin_defectos, piezas_totales, promedio_estrellas, total_evaluaciones,
   seguidores_count, conexiones_count, equipo_count, created_at, plan, plan_vigente_hasta`;
@@ -19,20 +20,36 @@ const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icon
 @Injectable({ providedIn: 'root' })
 export class SesionService {
   private supabaseService = inject(SupabaseService);
+  private authService = inject(AuthService);
   private feedCache = inject(FeedCacheService);
   private notifs = inject(NotificacionesService);
   private catalogo = inject(CatalogoService);
   private router = inject(Router);
   private navegador = isPlatformBrowser(inject(PLATFORM_ID));
 
-  readonly cargando = signal(true);
+  private readonly cargandoInterno = signal(true);
+  readonly cargando = computed(() => !this.authService.sesionHidratada() || this.cargandoInterno());
   readonly usuario = signal<any>(null);
+  readonly usuarioEfectivo = computed(() => {
+    const u = this.usuario();
+    if (u) return u;
+    const p = this.authService.perfilActual();
+    if (p) return p;
+    const authUser = this.authService.usuarioActual();
+    if (!authUser) return null;
+    const meta = (authUser.user_metadata ?? {}) as Record<string, any>;
+    return {
+      id: authUser.id,
+      nombre_completo: meta['nombre_completo'] || meta['full_name'] || meta['name'] || 'Usuario',
+      rol: this.rolCache() || meta['rol'] || 'funcionario',
+    };
+  });
   readonly pendientes = signal(0);
   readonly esAdmin = signal(false);
   private readonly rolCache = signal('');
 
-  readonly logueado = computed(() => !!this.usuario());
-  readonly rol = computed(() => this.usuario()?.rol ?? this.rolCache());
+  readonly logueado = computed(() => this.authService.estaAutenticado() || !!this.usuario());
+  readonly rol = computed(() => this.usuarioEfectivo()?.rol ?? this.rolCache());
   readonly rutaPanel = computed(() => ROL_PANEL[this.rol()] ?? '/feed');
   readonly g = computed(() => (this.usuario() ? calcularGamificacion(this.usuario(), this.catalogo.logros()) : null));
 
@@ -47,7 +64,7 @@ export class SesionService {
     this.iniciado = true;
 
     if (!this.navegador) {
-      this.cargando.set(false);
+      this.cargandoInterno.set(false);
       this.promesaInicial = Promise.resolve();
       return this.promesaInicial;
     }
@@ -58,7 +75,7 @@ export class SesionService {
       const id = session?.user?.id ?? '';
       if (evento === 'SIGNED_OUT') {
         this.limpiar();
-        this.cargando.set(false);
+        this.cargandoInterno.set(false);
         return;
       }
       if (!id) return;
@@ -72,13 +89,14 @@ export class SesionService {
       if (this.userId) void this.cargarPendientes();
     });
 
-    this.promesaInicial = this.recargar();
+    this.promesaInicial = this.authService.esperarSesionHidratada().then(() => this.recargar());
     return this.promesaInicial;
   }
 
   async recargar() {
-    this.cargando.set(true);
+    this.cargandoInterno.set(true);
     try {
+      await this.authService.esperarSesionHidratada();
       const { data: { session }, error: sessionError } = await this.db.auth.getSession();
       if (sessionError) {
         console.warn('Error leyendo sesión en SesionService:', sessionError.message);
@@ -104,7 +122,7 @@ export class SesionService {
     } catch (e) {
       console.warn('Error secundario en SesionService.recargar():', e);
     } finally {
-      this.cargando.set(false);
+      this.cargandoInterno.set(false);
     }
   }
 
@@ -133,7 +151,7 @@ export class SesionService {
   async cerrarSesion() {
     await this.db.auth.signOut();
     this.limpiar();
-    this.cargando.set(false);
+    this.cargandoInterno.set(false);
   }
 
   private limpiar() {

@@ -1,6 +1,17 @@
 <div class="min-h-screen bg-stone-50 pb-24 text-slate-900">
   <app-toast [aviso]="aviso()" />
 
+  <app-modal-confirmacion
+    [isOpen]="!!lotePendienteRecepcion()"
+    titulo="Confirmar recepción del lote"
+    mensaje="¿Confirmas que recibiste el lote completo y conforme? Se guardará el comprobante en tu historial."
+    textoBotonConfirmar="Confirmar recepción"
+    textoCargando="Confirmando..."
+    [cargando]="confirmandoRecepcion()"
+    variante="primario"
+    (onCancelar)="lotePendienteRecepcion.set(null)"
+    (onConfirmar)="ejecutarConfirmarRecepcion()" />
+
   <div class="mx-auto max-w-4xl px-3 sm:px-4 max-sm:px-1.5">
 
     <!-- Navegación por secciones (fija arriba) -->
@@ -423,6 +434,15 @@
             </button>
           </div>
         </article>
+      </section>
+
+      <!-- ================================================== FINANZAS -->
+      <section *ngIf="seccion() === 'finanzas'" class="space-y-4 max-sm:space-y-2">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Control financiero y liquidaciones</h2>
+          <p class="mt-0.5 text-xs text-stone-500">Gestiona pagos de lotes adjudicados, cortes asignados a tu equipo y cortes propios o manuales.</p>
+        </div>
+        <app-cortes-manuales [oficinaId]="usuarioId" vistaInicial="adjudicados"></app-cortes-manuales>
       </section>
 
       <!-- ================================================== HISTORIAL -->

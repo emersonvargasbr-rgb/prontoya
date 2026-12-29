@@ -9,12 +9,13 @@ import { Aviso, ToastComponent } from '../../../shared/components/toast.componen
 import { AvatarComponent } from '../../../shared/components/avatar.component';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { LoteActivo, LotesService } from '../../../core/services/lotes.service';
+import { ModalConfirmacionComponent } from '../../../shared/components/modal-confirmacion/modal-confirmacion';
 
 
 @Component({
   selector: 'app-lotes-activos',
   standalone: true,
-  imports: [CommonModule, RouterModule, IconComponent, AvatarComponent, ToastComponent],
+  imports: [CommonModule, RouterModule, IconComponent, AvatarComponent, ToastComponent, ModalConfirmacionComponent],
   templateUrl: './lotes-activos.component.html',
 })
 export class LotesActivosComponent implements OnInit {
@@ -77,14 +78,25 @@ export class LotesActivosComponent implements OnInit {
     return l.estado === 'Terminado' ? 'Listo para retirar' : 'En producción';
   }
 
-  async terminar(l: LoteActivo) {
-    if (!confirm('Marcar este lote como terminado? La tienda deberá confirmar la recepción.')) return;
-    await this.ejecutar(l, () => this.lotesService.marcarTerminado(l.id), 'Lote marcado como terminado.');
+  modalAccion = signal<{ tipo: 'terminar' | 'confirmar'; lote: LoteActivo } | null>(null);
+
+  terminar(l: LoteActivo) {
+    this.modalAccion.set({ tipo: 'terminar', lote: l });
   }
 
-  async confirmar(l: LoteActivo) {
-    if (!confirm('Confirmas que recibiste el lote conforme? Se archivará el comprobante.')) return;
-    await this.ejecutar(l, () => this.lotesService.confirmarRecepcion(l), 'Comprobante archivado. Ya puedes calificar al taller.');
+  confirmar(l: LoteActivo) {
+    this.modalAccion.set({ tipo: 'confirmar', lote: l });
+  }
+
+  async ejecutarAccionModal() {
+    const m = this.modalAccion();
+    if (!m) return;
+    if (m.tipo === 'terminar') {
+      await this.ejecutar(m.lote, () => this.lotesService.marcarTerminado(m.lote.id), 'Lote marcado como terminado.');
+    } else {
+      await this.ejecutar(m.lote, () => this.lotesService.confirmarRecepcion(m.lote), 'Recepción confirmada. Comprobante archivado.');
+    }
+    this.modalAccion.set(null);
   }
 
   private async ejecutar(l: LoteActivo, accion: () => Promise<void>, ok: string) {
@@ -95,7 +107,11 @@ export class LotesActivosComponent implements OnInit {
       this.notificar(ok);
       await this.cargar();
     } catch (e: any) {
-      console.error(e);
+      console.error('[LotesActivos] Error Supabase:', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
       this.notificar(mensajeAmigable(e, 'No se pudo completar la acción.'), 'error');
     } finally {
       this.procesando.set(null);

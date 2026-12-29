@@ -1,5 +1,17 @@
 <app-toast [aviso]="aviso()" />
 
+<app-modal-confirmacion
+  [isOpen]="!!modalAccion()"
+  [titulo]="modalAccion()?.tipo === 'confirmar' ? 'Confirmar recepción del lote' : 'Marcar lote como terminado'"
+  [mensaje]="modalAccion()?.tipo === 'confirmar'
+    ? '¿Confirmas que recibiste el lote completo y conforme? Se guardará el comprobante en tu historial.'
+    : '¿Confirmas que este lote está terminado? La tienda recibirá el aviso para confirmar la recepción.'"
+  [textoBotonConfirmar]="modalAccion()?.tipo === 'confirmar' ? 'Confirmar recepción' : 'Marcar terminado'"
+  [cargando]="!!procesando()"
+  variante="primario"
+  (onCancelar)="modalAccion.set(null)"
+  (onConfirmar)="ejecutarAccionModal()" />
+
 <section class="overflow-hidden" [ngClass]="ui.card" aria-labelledby="titulo-lotes">
 
   <header class="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-stone-50/60 p-5">

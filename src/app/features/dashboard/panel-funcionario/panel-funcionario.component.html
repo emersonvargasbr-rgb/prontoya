@@ -390,6 +390,7 @@
       <!-- ============================================ VALES Y CUENTAS -->
       <section *ngIf="seccion() === 'finanzas'" class="space-y-4 max-sm:space-y-2">
         <div *ngIf="esPlanPro(); else bannerBloqueado" class="space-y-4 max-sm:space-y-2">
+          <app-cortes-manuales [oficinaId]="usuarioId" vistaInicial="asignados" (totalCambio)="totalCortesManuales.set($event)" />
           <div class="rounded-2xl border border-teal-200 bg-teal-50/40 p-4 max-sm:p-2">
             <p class="text-xs font-bold uppercase tracking-wide text-teal-900">Acceso Pro habilitado</p>
             <p class="mt-0.5 text-xs text-stone-600">Control avanzado de vales, anticipos y balance de caja.</p>
@@ -423,10 +424,10 @@
       <section [class.hidden]="seccion() !== 'cortes'" class="space-y-4 max-sm:space-y-2">
         <div>
           <h2 class="text-sm font-bold text-slate-900">Registro manual de cortes y particulares</h2>
-          <p class="text-xs text-stone-500">Registra trabajos independientes que realices fuera de talleres asignados.</p>
+          <p class="text-xs text-stone-500">Registra trabajos independientes o cortes asignados.</p>
         </div>
 
-        <app-cortes-manuales *ngIf="esPlanPro(); else bannerCortes" [oficinaId]="usuarioId" (totalCambio)="totalCortesManuales.set($event)" />
+        <app-cortes-manuales *ngIf="esPlanPro(); else bannerCortes" [oficinaId]="usuarioId" vistaInicial="manuales" (totalCambio)="totalCortesManuales.set($event)" />
 
         <ng-template #bannerCortes>
           <div class="relative space-y-4 overflow-hidden rounded-3xl border border-stone-200 bg-white p-8 text-center shadow-sm max-sm:space-y-2 max-sm:p-4">

@@ -14,7 +14,8 @@ export type EstadoPago = 'en_espera_de_pago' | 'parcial' | 'pagado';
 export type ReferenciaTipoPago =
   | 'corte_manual'
   | 'asignacion_funcionario'
-  | 'sub_corte';
+  | 'sub_corte'
+  | 'historial_operacion';
 
 export interface LiquidacionPago {
   id: string;
