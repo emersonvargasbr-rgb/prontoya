@@ -114,6 +114,45 @@ interface OpcionRol {
             </select>
           </div>
 
+          <!-- Crear contraseña opcional (solo usuarios OAuth sin proveedor email) -->
+          <div *ngIf="sinPassword()" class="rounded-xl border border-stone-200 bg-stone-50/70 p-3 space-y-3">
+            <button type="button"
+                    (click)="mostrarCrearPassword.set(!mostrarCrearPassword())"
+                    class="flex w-full items-center justify-between text-left text-xs font-semibold text-slate-800">
+              <span>Crear contraseña (opcional) — Úsala si también quieres entrar con correo y contraseña</span>
+              <span class="ml-2 shrink-0 text-[#183a28]">{{ mostrarCrearPassword() ? 'Ocultar' : 'Configurar' }}</span>
+            </button>
+
+            <div *ngIf="mostrarCrearPassword()" class="space-y-2.5 pt-1">
+              <div>
+                <label for="onb-pass" class="mb-1 block text-[11px] font-semibold text-stone-600">Nueva contraseña (mín. 6 caracteres)</label>
+                <div class="relative">
+                  <input id="onb-pass"
+                         [type]="verPassword() ? 'text' : 'password'"
+                         [(ngModel)]="nuevaPassword"
+                         name="nueva_password"
+                         autocomplete="new-password"
+                         placeholder="Opcional"
+                         class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 pr-14 text-sm text-slate-900 outline-none focus:border-[#183a28]" />
+                  <button type="button" (click)="verPassword.set(!verPassword())"
+                          class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-stone-500">
+                    {{ verPassword() ? 'Ocultar' : 'Ver' }}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label for="onb-pass2" class="mb-1 block text-[11px] font-semibold text-stone-600">Confirmar contraseña</label>
+                <input id="onb-pass2"
+                       [type]="verPassword() ? 'text' : 'password'"
+                       [(ngModel)]="confirmarPassword"
+                       name="confirmar_password"
+                       autocomplete="new-password"
+                       placeholder="Repite la contraseña"
+                       class="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm text-slate-900 outline-none focus:border-[#183a28]" />
+              </div>
+            </div>
+          </div>
+
           <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs text-slate-700">
             <input
               type="checkbox"
@@ -160,6 +199,12 @@ export class OnboardingComponent implements OnInit {
   cargando = signal(false);
   mensajeError = signal('');
 
+  sinPassword = signal(false);
+  mostrarCrearPassword = signal(false);
+  verPassword = signal(false);
+  nuevaPassword = '';
+  confirmarPassword = '';
+
   get especialidadesDisponibles(): string[] {
     return ESPECIALIDADES_POR_ROL[this.rol] ?? PUESTOS_Y_OFICIOS;
   }
@@ -180,6 +225,10 @@ export class OnboardingComponent implements OnInit {
       await this.router.navigate(['/login']);
       return;
     }
+
+    const providers = (user.app_metadata?.['providers'] as string[] | undefined) ?? [];
+    const identities = (user.identities ?? []).map(i => i.provider);
+    this.sinPassword.set(!providers.includes('email') && !identities.includes('email'));
 
     const meta = (user.user_metadata ?? {}) as Record<string, any>;
     let perfil = null;
@@ -250,9 +299,31 @@ export class OnboardingComponent implements OnInit {
       return;
     }
 
+    const pass = this.nuevaPassword;
+    const pass2 = this.confirmarPassword;
+    if (pass || pass2) {
+      if (pass.length < 6) {
+        this.mensajeError.set('La contraseña opcional debe tener al menos 6 caracteres.');
+        return;
+      }
+      if (pass !== pass2) {
+        this.mensajeError.set('Las contraseñas no coinciden.');
+        return;
+      }
+    }
+
     this.cargando.set(true);
     this.mensajeError.set('');
     try {
+      if (pass) {
+        const { error: passErr } = await this.supabaseService.supabase.auth.updateUser({ password: pass });
+        if (passErr) {
+          this.mensajeError.set(mensajeAmigable(passErr, 'No pudimos guardar tu nueva contraseña.'));
+          this.cargando.set(false);
+          return;
+        }
+      }
+
       const perfil = await this.authService.completarOnboardingOAuth({
         rol: this.rol,
         nombre_completo: this.nombreCompleto.trim(),

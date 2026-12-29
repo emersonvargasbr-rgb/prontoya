@@ -38,8 +38,11 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
   recordarCorreo = false;
   captchaToken = '';
   mensajeError = '';
+  mensajeOk = '';
+  mostrarPassword = false;
   cargando = false;
   cargandoGoogle = false;
+  enviandoRecuperacion = false;
 
   private widgetId?: string;
   private intervaloScript?: ReturnType<typeof setInterval>;
@@ -128,6 +131,35 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  async recuperarPassword(): Promise<void> {
+    const correo = this.credenciales.email.trim().toLowerCase();
+    if (!correo) {
+      this.mensajeError = 'Escribe tu correo electrónico arriba para enviarte el enlace de recuperación.';
+      return;
+    }
+    this.enviandoRecuperacion = true;
+    this.mensajeError = '';
+    this.mensajeOk = '';
+    this.cdr.detectChanges();
+
+    try {
+      await this.authService.enviarRecuperacionPassword(correo, this.captchaToken || undefined);
+      this.mensajeOk = 'Te enviamos un enlace a tu correo para crear o restablecer tu contraseña.';
+      this.reiniciarCaptcha();
+    } catch (e: any) {
+      console.error('[LoginComponent.recuperarPassword] Error:', {
+        status: e?.status,
+        code: e?.code,
+        message: e?.message,
+      });
+      this.mensajeError = mensajeAmigable(e, 'No pudimos enviar el correo de recuperación.');
+      this.reiniciarCaptcha();
+    } finally {
+      this.enviandoRecuperacion = false;
+      this.cdr.detectChanges();
+    }
+  }
+
   async onSubmit() {
     if (!this.captchaToken) {
       this.mensajeError = 'Completa la verificación de seguridad antes de continuar.';
@@ -136,6 +168,7 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
 
     this.cargando = true;
     this.mensajeError = '';
+    this.mensajeOk = '';
     this.cdr.detectChanges();
 
     try {
@@ -145,7 +178,7 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
       );
 
       const authData = await this.authService.login(
-        this.credenciales.email,
+        this.credenciales.email.trim().toLowerCase(),
         this.credenciales.password,
         this.captchaToken
       );
@@ -165,9 +198,34 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
 
       await this.router.navigate([this.authService.rutaParaRol(perfil?.rol)]);
     } catch (error: any) {
-      this.mensajeError = 'Correo, contraseña o verificación incorrectos. Intenta de nuevo.';
+      console.error('[LoginComponent.onSubmit] Error de login:', {
+        status: error?.status,
+        code: error?.code,
+        message: error?.message,
+      });
+
+      const code = String(error?.code ?? '').toLowerCase();
+      const msg = String(error?.message ?? '').toLowerCase();
+
+      if (msg.includes('captcha') || msg.includes('turnstile') || code.includes('captcha')) {
+        this.mensajeError = 'La verificación de seguridad falló o expiró. Recarga e intenta de nuevo.';
+      } else if (code === 'email_not_confirmed' || msg.includes('email not confirmed')) {
+        this.mensajeError = 'Tu correo aún no está confirmado. Revisa tu bandeja o spam.';
+      } else if (code === 'invalid_credentials' || msg.includes('invalid login credentials')) {
+        const providers = await this.authService
+          .obtenerProveedoresPorEmail(this.credenciales.email)
+          .catch(() => [] as string[]);
+        if (providers.length > 0 && !providers.includes('email') && providers.includes('google')) {
+          this.mensajeError =
+            "Esta cuenta está vinculada a Google. Inicia sesión con Google o usa 'Olvidé mi contraseña' para crear una clave.";
+        } else {
+          this.mensajeError = 'Correo o contraseña incorrectos.';
+        }
+      } else {
+        this.mensajeError = mensajeAmigable(error, 'No pudimos iniciar sesión. Intenta de nuevo.');
+      }
+
       this.reiniciarCaptcha();
-      console.error(error);
     } finally {
       this.cargando = false;
       this.cdr.detectChanges();

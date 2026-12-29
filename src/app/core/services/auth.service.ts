@@ -214,21 +214,49 @@ export class AuthService {
 
   // Login con Turnstile
   async login(email: string, password: string, captchaToken?: string) {
+    const correoLimpio = email.trim().toLowerCase();
     const { data, error } = await this.sb.auth.signInWithPassword({
-      email: email.trim().toLowerCase(),
+      email: correoLimpio,
       password,
-      options: {
-        captchaToken,
-      },
+      options: captchaToken ? { captchaToken } : undefined,
     });
 
-    if (error) throw error;
+    if (error) {
+      console.error('[AuthService.login] Error de Supabase Auth:', {
+        status: (error as any).status,
+        code: (error as any).code,
+        message: error.message,
+      });
+      throw error;
+    }
 
     if (data.user) {
-      await this.cargarPerfil(data.user.id);
+      await this.cargarPerfil(data.user.id).catch(err => {
+        console.warn('[AuthService.login] Perfil no cargado tras login:', err?.message ?? err);
+        return null;
+      });
     }
 
     return data;
+  }
+
+  async enviarRecuperacionPassword(email: string, captchaToken?: string): Promise<void> {
+    const redirectTo = typeof window !== 'undefined'
+      ? `${window.location.origin}/auth/callback`
+      : undefined;
+    const { error } = await this.sb.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo,
+      captchaToken,
+    });
+    if (error) throw error;
+  }
+
+  async obtenerProveedoresPorEmail(email: string): Promise<string[]> {
+    const { data, error } = await this.sb.rpc('auth_providers_por_email', {
+      p_email: email.trim().toLowerCase(),
+    });
+    if (error || !Array.isArray(data)) return [];
+    return data.map(String);
   }
 
   async cerrarSesion() {
