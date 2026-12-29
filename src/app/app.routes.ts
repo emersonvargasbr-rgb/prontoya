@@ -23,6 +23,7 @@ export const routes: Routes = [
     loadComponent: () => import('./features/auth/onboarding-perfil/onboarding-perfil').then(m => m.OnboardingComponent),
     canActivate: [authGuard],
   },
+  { path: 'completar-perfil', redirectTo: 'onboarding-perfil', pathMatch: 'full' },
 
   {
     path: '',

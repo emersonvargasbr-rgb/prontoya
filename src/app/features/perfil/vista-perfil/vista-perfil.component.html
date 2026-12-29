@@ -120,6 +120,32 @@
             }
           }
 
+          @if (esMio() && !p.documento_verificado && !p.verificado) {
+            <div class="mt-3 flex w-full items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-3 py-2.5 text-left text-xs text-emerald-950">
+              <p class="font-semibold leading-snug">
+                {{ p.rol === 'funcionario'
+                  ? 'Verifica tu CPF o CNPJ y recibe 7 días gratis del plan Pro.'
+                  : 'Verifica tu CPF o CNPJ y recibe 7 días gratis del plan Básico.' }}
+              </p>
+              <a routerLink="/verificar-documento" [queryParams]="{ volver: '/perfil/' + p.id }"
+                 class="shrink-0 rounded-full bg-emerald-700 px-3 py-1.5 text-[11px] font-bold text-white">
+                Verificar
+              </a>
+            </div>
+          }
+
+          @if (esMio() && trialDiasRestantes() !== null) {
+            <div class="mt-2 flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-left text-xs text-amber-950">
+              <span class="font-semibold">
+                Prueba gratis · {{ trialDiasRestantes() === 1 ? '1 día restante' : trialDiasRestantes() + ' días restantes' }}
+              </span>
+              <a routerLink="/planes"
+                 class="shrink-0 rounded-full bg-amber-900 px-3 py-1 text-[11px] font-bold text-white">
+                Planes
+              </a>
+            </div>
+          }
+
           <!-- Red social -->
           <div class="mt-3 grid w-full grid-cols-3 divide-x divide-slate-200 rounded-2xl bg-[#F6F7F3] py-1.5">
             <button type="button" (click)="abrirLista('seguidores')" [disabled]="!esMio() && !puedeVerRedSocial()"

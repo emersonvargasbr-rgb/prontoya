@@ -13,6 +13,13 @@ import {
 } from '../../../core/services/anuncios-autoeliminacion.service';
 import { RedService, TipoLista } from '../../../core/services/red.service';
 import { OPERACIONES, UI, abrirWhatsApp, claseEstado, mensajeAmigable, moneda, uno } from '../../../core/utils/helpers';
+import {
+  FRECUENCIAS_COBRO,
+  FrecuenciaCobro,
+  MODALIDADES_PAGO,
+  ModalidadPago,
+  sugerirFechaCobro,
+} from '../../../core/utils/cobros';
 import { esPlanPagoId, nombreDePlan, planVigente } from '../../../core/utils/planes';
 import { codigoCorte, codigoLote, compartirComprobante, copiarTexto } from '../../../core/utils/codigos';
 import {
@@ -109,7 +116,18 @@ export class PanelOficinaComponent implements OnInit {
   totalCortesManuales = signal(0);
 
   // ------------------------------------------------- formularios (no signals)
-  nuevoSub = { funcionario_id: '', operacion_maquina: 'Overlock', cantidad_piezas: 0, pago_por_pieza: 0 };
+  readonly frecuenciasCobro = FRECUENCIAS_COBRO;
+  readonly modalidadesPago = MODALIDADES_PAGO;
+  nuevoSub = {
+    funcionario_id: '',
+    operacion_maquina: 'Overlock',
+    cantidad_piezas: 0,
+    pago_por_pieza: 0,
+    modalidad_pago: 'por_pieza' as ModalidadPago,
+    monto_fijo: 0,
+    frecuencia_cobro: 'libre' as FrecuenciaCobro,
+    fecha_corte_cobro: '',
+  };
   private borradores: Record<string, { piezas: number; motivo: string }> = {};
 
   // ------------------------------------------------------------- derivados
@@ -563,8 +581,29 @@ export class PanelOficinaComponent implements OnInit {
       operacion_maquina: 'Overlock',
       cantidad_piezas: lote.cantidad_piezas || 0,
       pago_por_pieza: 0,
+      modalidad_pago: 'por_pieza',
+      monto_fijo: 0,
+      frecuencia_cobro: 'libre',
+      fecha_corte_cobro: '',
     };
     this.loteConFormulario.set(lote.id);
+  }
+
+  cambiarModalidadSub(m: ModalidadPago) {
+    this.nuevoSub.modalidad_pago = m;
+    if (m === 'mensual_fijo') {
+      this.nuevoSub.frecuencia_cobro = '30_dias';
+      this.nuevoSub.fecha_corte_cobro = sugerirFechaCobro(null, '30_dias');
+    } else {
+      this.nuevoSub.frecuencia_cobro = 'libre';
+      this.nuevoSub.fecha_corte_cobro = '';
+    }
+  }
+
+  cambiarFrecuenciaSub(f: FrecuenciaCobro) {
+    this.nuevoSub.frecuencia_cobro = f;
+    const sug = sugerirFechaCobro(null, f);
+    if (sug) this.nuevoSub.fecha_corte_cobro = sug;
   }
 
   piezasAsignadas(lote: any, operacion: string): number {
@@ -575,20 +614,27 @@ export class PanelOficinaComponent implements OnInit {
 
   async crearSubcorte(lote: any) {
     const f = this.nuevoSub;
-    const piezas = Number(f.cantidad_piezas);
-    const tarifa = Number(f.pago_por_pieza);
+    const esFijo = f.modalidad_pago === 'mensual_fijo';
+    const piezas = esFijo ? Math.max(0, Number(f.cantidad_piezas || 0)) : Number(f.cantidad_piezas);
+    const tarifa = esFijo ? 0 : Number(f.pago_por_pieza);
+    const montoTotal = esFijo ? Number(f.monto_fijo || 0) : +(piezas * tarifa).toFixed(2);
 
     if (!f.funcionario_id) return this.notificar('Selecciona un operario de tu equipo.', 'error');
-    if (!(piezas > 0) || !(tarifa > 0)) {
-      return this.notificar('Ingresa una cantidad de piezas y una tarifa mayor a cero.', 'error');
-    }
-
-    const yaAsignadas = this.piezasAsignadas(lote, f.operacion_maquina);
-    if (yaAsignadas + piezas > (lote.cantidad_piezas || 0)) {
-      return this.notificar(
-        `En ${f.operacion_maquina} ya asignaste ${yaAsignadas} de ${lote.cantidad_piezas} piezas del lote.`,
-        'error'
-      );
+    if (esFijo) {
+      if (!(montoTotal > 0)) {
+        return this.notificar('Ingresa un sueldo o monto fijo mensual mayor a cero.', 'error');
+      }
+    } else {
+      if (!(piezas > 0) || !(tarifa > 0)) {
+        return this.notificar('Ingresa una cantidad de piezas y una tarifa mayor a cero.', 'error');
+      }
+      const yaAsignadas = this.piezasAsignadas(lote, f.operacion_maquina);
+      if (yaAsignadas + piezas > (lote.cantidad_piezas || 0)) {
+        return this.notificar(
+          `En ${f.operacion_maquina} ya asignaste ${yaAsignadas} de ${lote.cantidad_piezas} piezas del lote.`,
+          'error'
+        );
+      }
     }
 
     try {
@@ -600,7 +646,11 @@ export class PanelOficinaComponent implements OnInit {
         operacion_maquina: f.operacion_maquina,
         cantidad_piezas: piezas,
         pago_por_pieza: tarifa,
-        monto_total: +(piezas * tarifa).toFixed(2),
+        monto_total: montoTotal,
+        modalidad_pago: f.modalidad_pago || 'por_pieza',
+        frecuencia_cobro: f.frecuencia_cobro || 'libre',
+        fecha_corte_cobro: f.fecha_corte_cobro || null,
+        estado_pago: 'en_espera_de_pago',
         estado: 'Asignado',
         fecha_inicio: new Date().toISOString(),
       });

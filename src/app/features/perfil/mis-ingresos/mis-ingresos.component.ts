@@ -20,6 +20,16 @@ import { PlanService } from '../../../core/services/plan.service';
 import { NotificacionesService } from '../../../core/services/notificaciones.service';
 import { PlantillaRapida, PlantillasService } from '../../../core/services/plantillas.service';
 import { UI, mensajeAmigable } from '../../../core/utils/helpers';
+import {
+  FRECUENCIAS_COBRO,
+  FrecuenciaCobro,
+  LiquidacionPago,
+  MODALIDADES_PAGO,
+  ModalidadPago,
+  calcularEstadoYSaldo,
+  etiquetaFrecuenciaCobro,
+  sugerirFechaCobro,
+} from '../../../core/utils/cobros';
 import { codigoManual, codigoSubcorte, compartirComprobante, copiarTexto } from '../../../core/utils/codigos';
 import { etiquetaMesCorto } from '../../../core/utils/series';
 import { IconComponent } from '../../../shared/components/icon.component';
@@ -88,6 +98,10 @@ export interface CorteManual {
   estado_pago: EstadoPago;
   pagado_en: string | null;
   monto_pagado?: number | null;
+  modalidad_pago?: ModalidadPago;
+  fecha_corte_cobro?: string | null;
+  frecuencia_cobro?: FrecuenciaCobro;
+  abonos?: LiquidacionPago[];
   operaciones: RamaOperacion[];
   divisiones: DivisionCompaneroBrl[];
 }
@@ -179,9 +193,20 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
   corteSeleccionadoId = signal<string | null>(null);
   mesSeleccionado = signal<string>('todos');
+  criterioFecha = signal<'inicio' | 'cobro' | 'pendientes'>('inicio');
   filtroEstado = signal<FiltroEstado>('todos');
   mostrarFormNuevoCorte = signal(false);
   editandoCorteId = signal<string | null>(null);
+
+  readonly frecuenciasCobro = FRECUENCIAS_COBRO;
+  readonly modalidadesPago = MODALIDADES_PAGO;
+  readonly etiquetaFrecuencia = etiquetaFrecuenciaCobro;
+
+  abonoForm = {
+    monto: 0,
+    pagado_en: new Date().toISOString().slice(0, 10),
+    nota: '',
+  };
 
   codigoBusqueda = '';
   borradorCorte = {
@@ -195,6 +220,10 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     taller_nombre: '',
     fecha_ingreso: new Date().toISOString().slice(0, 10),
     cantidad_piezas: 50,
+    modalidad_pago: 'por_pieza' as ModalidadPago,
+    monto_fijo: 0,
+    frecuencia_cobro: 'libre' as FrecuenciaCobro,
+    fecha_corte_cobro: '',
   };
 
   readonly filtrosEstado: { id: FiltroEstado; etiqueta: string }[] = [
@@ -239,11 +268,20 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     return 0;
   }
 
+  private fechaSegunCriterio(c: CorteManual): string {
+    if (this.criterioFecha() === 'cobro') {
+      return c.fecha_corte_cobro || (c.pagado_en ? c.pagado_en.slice(0, 10) : '') || c.fecha_ingreso || c.fecha || '';
+    }
+    return c.fecha_ingreso || c.fecha || '';
+  }
+
   private cortesDelMes = computed(() => {
     const mes = this.mesSeleccionado();
-    return this.cortes().filter(
-      c => mes === 'todos' || (c.fecha_ingreso || c.fecha || '').slice(0, 7) === mes
-    );
+    const crit = this.criterioFecha();
+    return this.cortes().filter(c => {
+      if (crit === 'pendientes') return c.estado_pago !== 'pagado';
+      return mes === 'todos' || this.fechaSegunCriterio(c).slice(0, 7) === mes;
+    });
   });
 
   /** Tarjeta principal: lo que te deben, lo cobrado y el avance. */
@@ -277,7 +315,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   mesesDisponibles = computed(() => {
     const mapa = new Map<string, { clave: string; etiqueta: string; cantidad: number }>();
     for (const c of this.cortes()) {
-      const clave = (c.fecha_ingreso || c.fecha || '').slice(0, 7);
+      const clave = this.fechaSegunCriterio(c).slice(0, 7);
       if (!clave) continue;
       const actual = mapa.get(clave);
       if (actual) {
@@ -292,14 +330,19 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
   cortesVistaFiltrados = computed<CorteVista[]>(() => {
     const mes = this.mesSeleccionado();
+    const crit = this.criterioFecha();
     const estado = this.filtroEstado();
     const equipo = this.equipoConectado();
     const seguidosLista = this.seguidos();
 
     return this.cortes()
       .filter(c => {
-        const claveMes = (c.fecha_ingreso || c.fecha || '').slice(0, 7);
-        if (mes !== 'todos' && claveMes !== mes) return false;
+        if (crit === 'pendientes') {
+          if (c.estado_pago === 'pagado') return false;
+        } else {
+          const claveMes = this.fechaSegunCriterio(c).slice(0, 7);
+          if (mes !== 'todos' && claveMes !== mes) return false;
+        }
 
         if (estado === 'en_proceso' || estado === 'acabado') {
           return c.estado_trabajo === estado;
@@ -500,7 +543,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       this.uidCargado = uid;
       this.usuarioIdSignal.set(uid);
 
-      const [cortesRes, opsRes, divRes, empRes, segRes] = await Promise.all([
+      const [cortesRes, opsRes, divRes, empRes, segRes, pagosRes] = await Promise.all([
         this.db
           .from('cortes_manuales')
           .select('*')
@@ -525,6 +568,12 @@ export class CortesManualesComponent implements OnInit, OnChanges {
           .from('seguidores')
           .select('seguido_id')
           .eq('seguidor_id', uid),
+        this.db
+          .from('liquidaciones_pagos')
+          .select('*')
+          .eq('usuario_id', uid)
+          .eq('referencia_tipo', 'corte_manual')
+          .order('pagado_en', { ascending: false }),
       ]);
 
       if (cortesRes.error) throw cortesRes.error;
@@ -620,24 +669,41 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         }
       }
 
-      const combinados: CorteManual[] = ((cortesRes.data ?? []) as any[]).map(row => ({
-        id: row.id,
-        codigo: row.codigo ?? null,
-        usuario_id: row.usuario_id,
-        moneda: row.moneda ?? 'BRL',
-        descripcion: row.descripcion,
-        taller_nombre: row.taller_nombre ?? null,
-        cantidad_piezas: Number(row.cantidad_piezas ?? 0),
-        monto_total: Number(row.monto_total ?? 0),
-        fecha: row.fecha ?? (row.fecha_ingreso || new Date().toISOString().slice(0, 10)),
-        fecha_ingreso: row.fecha_ingreso ?? row.fecha ?? new Date().toISOString().slice(0, 10),
-        estado_trabajo: (row.estado_trabajo as EstadoTrabajo) || 'en_proceso',
-        estado_pago: (row.estado_pago as EstadoPago) || 'en_espera_de_pago',
-        pagado_en: row.pagado_en ?? null,
-        monto_pagado: row.monto_pagado != null ? Number(row.monto_pagado) : null,
-        operaciones: opsPorCorte.get(row.id) ?? [],
-        divisiones: divPorCorte.get(row.id) ?? [],
-      }));
+      const pagosPorCorte = new Map<string, LiquidacionPago[]>();
+      if (!pagosRes.error) {
+        for (const p of (pagosRes.data ?? []) as LiquidacionPago[]) {
+          const arr = pagosPorCorte.get(p.referencia_id) ?? [];
+          arr.push({ ...p, monto_brl: Number(p.monto_brl) });
+          pagosPorCorte.set(p.referencia_id, arr);
+        }
+      }
+
+      const combinados: CorteManual[] = ((cortesRes.data ?? []) as any[]).map(row => {
+        const abonos = pagosPorCorte.get(row.id) ?? [];
+        const sumaAbonos = abonos.reduce((s, a) => s + Number(a.monto_brl || 0), 0);
+        return {
+          id: row.id,
+          codigo: row.codigo ?? null,
+          usuario_id: row.usuario_id,
+          moneda: row.moneda ?? 'BRL',
+          descripcion: row.descripcion,
+          taller_nombre: row.taller_nombre ?? null,
+          cantidad_piezas: Number(row.cantidad_piezas ?? 0),
+          monto_total: Number(row.monto_total ?? 0),
+          fecha: row.fecha ?? (row.fecha_ingreso || new Date().toISOString().slice(0, 10)),
+          fecha_ingreso: row.fecha_ingreso ?? row.fecha ?? new Date().toISOString().slice(0, 10),
+          estado_trabajo: (row.estado_trabajo as EstadoTrabajo) || 'en_proceso',
+          estado_pago: (row.estado_pago as EstadoPago) || 'en_espera_de_pago',
+          pagado_en: row.pagado_en ?? null,
+          monto_pagado: abonos.length > 0 ? sumaAbonos : (row.monto_pagado != null ? Number(row.monto_pagado) : 0),
+          modalidad_pago: (row.modalidad_pago as ModalidadPago) || 'por_pieza',
+          fecha_corte_cobro: row.fecha_corte_cobro ?? null,
+          frecuencia_cobro: (row.frecuencia_cobro as FrecuenciaCobro) || 'libre',
+          abonos,
+          operaciones: opsPorCorte.get(row.id) ?? [],
+          divisiones: divPorCorte.get(row.id) ?? [],
+        };
+      });
 
       this.cortes.set(combinados);
       this.emitirTotalGlobal(combinados);
@@ -1042,11 +1108,35 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     op.asignado_codigo = persona?.codigo_invitacion ?? null;
   }
 
+  cambiarModalidadNuevoCorte(m: ModalidadPago) {
+    this.nuevoCorte.modalidad_pago = m;
+    if (m === 'mensual_fijo') {
+      this.nuevoCorte.frecuencia_cobro = '30_dias';
+      this.nuevoCorte.fecha_corte_cobro = sugerirFechaCobro(this.nuevoCorte.fecha_ingreso, '30_dias');
+    } else {
+      this.nuevoCorte.frecuencia_cobro = 'libre';
+      this.nuevoCorte.fecha_corte_cobro = '';
+    }
+  }
+
+  cambiarFrecuenciaNuevoCorte(f: FrecuenciaCobro) {
+    this.nuevoCorte.frecuencia_cobro = f;
+    const sugerida = sugerirFechaCobro(this.nuevoCorte.fecha_ingreso, f);
+    if (sugerida) this.nuevoCorte.fecha_corte_cobro = sugerida;
+  }
+
   async crearCorte() {
     if (this.bloqueadoPorPlan()) return;
     const desc = this.nuevoCorte.descripcion.trim();
     if (!desc) {
       this.notificar('Escribe el nombre del corte.', 'error');
+      return;
+    }
+
+    const esFijo = this.nuevoCorte.modalidad_pago === 'mensual_fijo';
+    const montoInicial = esFijo ? Math.max(0, Number(this.nuevoCorte.monto_fijo || 0)) : 0;
+    if (esFijo && montoInicial <= 0) {
+      this.notificar('Ingresa el sueldo o monto fijo mensual mayor a cero.', 'error');
       return;
     }
 
@@ -1060,10 +1150,15 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         moneda: 'BRL',
         descripcion: desc,
         taller_nombre: this.nuevoCorte.taller_nombre.trim() || null,
-        cantidad_piezas: Math.max(1, Number(this.nuevoCorte.cantidad_piezas || 1)),
-        monto_total: 0,
+        cantidad_piezas: esFijo
+          ? Math.max(0, Number(this.nuevoCorte.cantidad_piezas || 0))
+          : Math.max(1, Number(this.nuevoCorte.cantidad_piezas || 1)),
+        monto_total: montoInicial,
         fecha: this.nuevoCorte.fecha_ingreso,
         fecha_ingreso: this.nuevoCorte.fecha_ingreso,
+        modalidad_pago: this.nuevoCorte.modalidad_pago,
+        frecuencia_cobro: this.nuevoCorte.frecuencia_cobro,
+        fecha_corte_cobro: this.nuevoCorte.fecha_corte_cobro || null,
         estado_trabajo: 'en_proceso' as EstadoTrabajo,
         estado_pago: 'en_espera_de_pago' as EstadoPago,
       };
@@ -1339,6 +1434,92 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       this.notificar('Rama eliminada.', 'error');
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo eliminar la rama.'), 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async actualizarProgramacionCobro(corte: CorteManual, fechaCobro: string, frecuencia: FrecuenciaCobro) {
+    if (this.bloqueadoPorPlan()) return;
+    this.guardando.set(true);
+    try {
+      const fechaNorm = fechaCobro?.trim() || null;
+      const { error } = await this.db
+        .from('cortes_manuales')
+        .update({ fecha_corte_cobro: fechaNorm, frecuencia_cobro: frecuencia })
+        .eq('id', corte.id);
+      if (error) throw error;
+
+      this.cortes.update(lista =>
+        lista.map(c =>
+          c.id === corte.id ? { ...c, fecha_corte_cobro: fechaNorm, frecuencia_cobro: frecuencia } : c
+        )
+      );
+      this.notificar('Fecha y ciclo de cobro actualizados.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo actualizar la fecha de cobro.'), 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async registrarAbono(corte: CorteManual, liquidarTotal = false) {
+    if (this.bloqueadoPorPlan()) return;
+    const total = this.calcularTotalCorte(corte);
+    const yaPagado = Number(corte.monto_pagado || 0);
+    const pendiente = Math.max(0, Number((total - yaPagado).toFixed(2)));
+    const monto = liquidarTotal ? pendiente : Number(this.abonoForm.monto || 0);
+
+    if (!(monto > 0)) {
+      this.notificar(liquidarTotal ? 'No hay saldo pendiente por liquidar.' : 'Ingresa un monto mayor a cero.', 'error');
+      return;
+    }
+
+    this.guardando.set(true);
+    try {
+      const uid = await this.resolverUsuarioId();
+      if (!uid) return;
+      const fechaPago = this.abonoForm.pagado_en || new Date().toISOString().slice(0, 10);
+
+      const { data: pagoRow, error: pagoErr } = await this.db
+        .from('liquidaciones_pagos')
+        .insert({
+          usuario_id: uid,
+          referencia_tipo: 'corte_manual',
+          referencia_id: corte.id,
+          monto_brl: monto,
+          pagado_en: fechaPago,
+          nota: this.abonoForm.nota.trim() || (liquidarTotal ? 'Liquidación total' : 'Abono parcial'),
+        })
+        .select('*')
+        .single();
+      if (pagoErr) throw pagoErr;
+
+      const nuevosAbonos = [pagoRow as LiquidacionPago, ...(corte.abonos ?? [])];
+      const suma = nuevosAbonos.reduce((s, a) => s + Number(a.monto_brl || 0), 0);
+      const { pagado, estado } = calcularEstadoYSaldo(total, suma);
+      const pagadoEn = estado === 'pagado' ? new Date().toISOString() : null;
+
+      const { error: updErr } = await this.db
+        .from('cortes_manuales')
+        .update({ monto_pagado: pagado, estado_pago: estado, pagado_en: pagadoEn })
+        .eq('id', corte.id);
+      if (updErr) throw updErr;
+
+      this.cortes.update(lista => {
+        const actualizada = lista.map(c =>
+          c.id === corte.id
+            ? { ...c, abonos: nuevosAbonos, monto_pagado: pagado, estado_pago: estado, pagado_en: pagadoEn }
+            : c
+        );
+        this.emitirTotalGlobal(actualizada);
+        return actualizada;
+      });
+
+      this.abonoForm = { monto: 0, pagado_en: new Date().toISOString().slice(0, 10), nota: '' };
+      this.notificar(estado === 'pagado' ? 'Liquidación total registrada.' : 'Abono parcial registrado.');
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo registrar el abono.'), 'error');
     } finally {
       this.guardando.set(false);
     }

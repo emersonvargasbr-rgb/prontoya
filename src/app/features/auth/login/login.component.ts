@@ -152,15 +152,9 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
 
       if (!authData.user) throw new Error('Error al autenticar');
 
-      const { data: perfil, error } = await this.supabaseService.supabase
-        .from('perfiles')
-        .select('rol, zona_ubicacion, terminos_aceptados')
-        .eq('id', authData.user.id)
-        .maybeSingle();
+      const perfil = await this.authService.cargarPerfil(authData.user.id);
 
-      if (error) throw error;
-
-      if (!perfil || !perfil.terminos_aceptados || !perfil.zona_ubicacion) {
+      if (!this.authService.esPerfilCompleto(perfil)) {
         await this.router.navigate(['/onboarding-perfil']);
         return;
       }

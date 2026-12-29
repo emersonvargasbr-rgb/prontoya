@@ -40,6 +40,7 @@ export class PlanesComponent implements OnInit {
   cargando = signal(true);
   cotizando = signal(false);
   perfil = signal<any>(null);
+  trialDiasRestantes = signal<number | null>(null);
   ciclo = signal<Ciclo>('trimestral');
   cotizacionPrevia = signal<CotizacionSuscripcion | null>(null);
   planSeleccionado = signal<Plan | null>(null);
@@ -104,6 +105,7 @@ export class PlanesComponent implements OnInit {
 
   docVerificado = computed(() =>
     ['verificado', 'aprobado'].includes(String(this.perfil()?.estado_documento ?? '').toLowerCase()) ||
+    !!this.perfil()?.documento_verificado ||
     !!this.perfil()?.verificado,
   );
 
@@ -128,12 +130,30 @@ export class PlanesComponent implements OnInit {
   }
 
   private async cargarPerfil(id: string) {
-    const { data } = await this.db
-      .from('perfiles')
-      .select('id, rol, verificado, estado_documento')
-      .eq('id', id)
-      .maybeSingle();
+    const [{ data }, { data: trialSub }] = await Promise.all([
+      this.db
+        .from('perfiles')
+        .select('id, rol, verificado, documento_verificado, estado_documento')
+        .eq('id', id)
+        .maybeSingle(),
+      this.db
+        .from('suscripciones')
+        .select('expira_el')
+        .eq('perfil_id', id)
+        .eq('metodo_pago', 'trial_verificacion')
+        .eq('estado', 'Activa')
+        .gt('expira_el', new Date().toISOString())
+        .order('expira_el', { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
     this.perfil.set(data ?? null);
+    if (trialSub?.expira_el) {
+      const diffMs = new Date(trialSub.expira_el).getTime() - Date.now();
+      this.trialDiasRestantes.set(Math.max(1, Math.ceil(diffMs / 86_400_000)));
+    } else {
+      this.trialDiasRestantes.set(null);
+    }
   }
 
   // ------------------------------------------------------------- presentación

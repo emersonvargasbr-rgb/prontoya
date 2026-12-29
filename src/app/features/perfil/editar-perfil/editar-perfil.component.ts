@@ -24,6 +24,7 @@ import { Aviso, ToastComponent } from '../../../shared/components/toast.componen
 import { PlanService } from '../../../core/services/plan.service';
 import { CatalogoService } from '../../../core/services/catalogo.service';
 import { SesionService } from '../../../core/services/sesion.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { CAMPOS_PERFIL_PROPIO, cacheContextos, cachePerfiles } from '../../../core/utils/cache-perfil';
 
 
@@ -67,6 +68,7 @@ export class EditarPerfilComponent implements OnInit {
   cargando = signal(true);
   guardando = signal(false);
   aviso = signal<Aviso | null>(null);
+  errorGuardado = signal<string | null>(null);
   private timerAviso: ReturnType<typeof setTimeout> | null = null;
 
   /** Lo que está guardado en la base de datos. */
@@ -102,6 +104,7 @@ export class EditarPerfilComponent implements OnInit {
     readonly plan: PlanService,
     readonly catalogo: CatalogoService,
     private sesion: SesionService,
+    private authService: AuthService,
   ) {}
 
   private get db() { return this.supabaseService.supabase; }
@@ -165,7 +168,7 @@ export class EditarPerfilComponent implements OnInit {
     out.avatar_icono = out.avatar_icono || src.avatar_svg_id || null;
     out.avatar_marco = out.avatar_marco || 'nivel';
     out.insignias_destacadas = [...(out.insignias_destacadas ?? [])];
-    out.maquinas_maneja = [...(out.maquinas_maneja ?? [])];
+    out.maquinas_maneja = this.normalizarMaquinas(out.maquinas_maneja);
     if ('cantidad_maquinas' in out) out.cantidad_maquinas = Number(out.cantidad_maquinas) || 0;
     if ('cantidad_operarios' in out) out.cantidad_operarios = Number(out.cantidad_operarios) || 0;
     if ('cep' in out) out.cep = out.cep ?? '';
@@ -305,7 +308,26 @@ export class EditarPerfilComponent implements OnInit {
     return Object.keys(e).length === 0;
   }
 
+  private normalizarMaquinas(arr: unknown): string[] {
+    if (!Array.isArray(arr)) return [];
+    const limpias = arr
+      .map(x => String(x ?? '').replace(/^\+\s*/, '').trim())
+      .filter(Boolean);
+    return Array.from(new Set(limpias));
+  }
+
+  private formatearErrorSupabase(e: any): string {
+    const partes: string[] = [];
+    if (e?.status) partes.push(`HTTP ${e.status}`);
+    if (e?.code) partes.push(`código ${e.code}`);
+    const prefijo = partes.length ? `[${partes.join(' · ')}] ` : '';
+    const msg = e?.message || mensajeAmigable(e, 'No se pudo guardar en Supabase.');
+    const detalle = e?.details ? ` (${e.details})` : '';
+    return `${prefijo}${msg}${detalle}`;
+  }
+
   async guardar() {
+    this.errorGuardado.set(null);
     if (!this.validar()) {
       this.notificar('Revisa los campos marcados.', 'error');
       return;
@@ -316,8 +338,19 @@ export class EditarPerfilComponent implements OnInit {
       payload.nombre_completo = payload.nombre_completo.trim();
       payload.lema = (payload.lema ?? '').trim() || null;
       payload.bio_taller = (payload.bio_taller ?? '').trim() || null;
+      payload.fecha_nacimiento = payload.fecha_nacimiento
+        ? String(payload.fecha_nacimiento).trim() || null
+        : null;
+      payload.maquinas_maneja = this.normalizarMaquinas(payload.maquinas_maneja);
+
       if ('apodo' in payload) payload.apodo = (payload.apodo ?? '').trim() || null;
+      if ('pais_origen' in payload) payload.pais_origen = (payload.pais_origen ?? '').trim() || null;
+      if ('pais_residencia' in payload) payload.pais_residencia = (payload.pais_residencia ?? '').trim() || null;
       if ('es_aspirante' in payload) payload.es_aspirante = !!payload.es_aspirante;
+      if ('trabaja_en_casal' in payload) payload.trabaja_en_casal = !!payload.trabaja_en_casal;
+      if ('tiene_vehiculo' in payload) payload.tiene_vehiculo = !!payload.tiene_vehiculo;
+      if ('busca_alojamiento' in payload) payload.busca_alojamiento = !!payload.busca_alojamiento;
+      if ('alojamiento_propio' in payload) payload.alojamiento_propio = !!payload.alojamiento_propio;
       if ('cep' in payload) payload.cep = payload.cep ? payload.cep.replace(/\D/g, '') : null;
       if ('cnpj' in payload) payload.cnpj = payload.cnpj ? payload.cnpj.replace(/\D/g, '') : null;
 
@@ -334,20 +367,38 @@ export class EditarPerfilComponent implements OnInit {
       const ganadasSet = new Set(this.ganadas().map(l => l.id));
       payload.insignias_destacadas = payload.insignias_destacadas.filter((id: string) => ganadasSet.has(id));
 
-      const { error } = await this.db.from('perfiles').update(payload).eq('id', this.usuarioId);
+      const { data: actualizado, error } = await this.db
+        .from('perfiles')
+        .update(payload)
+        .eq('id', this.usuarioId)
+        .select(`${CAMPOS_PERFIL_PROPIO}, fecha_nacimiento`)
+        .single();
       if (error) throw error;
 
-      cachePerfiles.delete(this.usuarioId);
+      const perfilSincronizado = {
+        ...this.base(),
+        ...actualizado,
+        fecha_nacimiento: actualizado?.fecha_nacimiento ?? '',
+      };
+
+      cachePerfiles.set(this.usuarioId, perfilSincronizado, true);
       cacheContextos.clear();
-      void this.sesion.recargar();
-      this.base.update(b => ({ ...b, ...payload }));
-      this.form = this.extraer(this.base());
+      this.sesion.actualizarUsuarioLocal(perfilSincronizado);
+      const actualAuth = this.authService.perfil();
+      if (actualAuth) {
+        this.authService.perfil.set({ ...actualAuth, ...perfilSincronizado });
+      }
+
+      this.base.set(perfilSincronizado);
+      this.form = this.extraer(perfilSincronizado);
       this.original = JSON.stringify(this.form);
       this.notificar('Perfil actualizado.');
       setTimeout(() => this.router.navigate([ROL_PANEL[this.rol()] ?? '/feed']), 900);
     } catch (e: any) {
-      console.error(e);
-      this.notificar(mensajeAmigable(e, 'No se pudo guardar. Intenta de nuevo.'), 'error');
+      console.error('Error guardando perfil en Supabase:', e);
+      const msg = this.formatearErrorSupabase(e);
+      this.errorGuardado.set(msg);
+      this.notificar(msg, 'error');
     } finally {
       this.guardando.set(false);
     }
@@ -365,7 +416,7 @@ export class EditarPerfilComponent implements OnInit {
   }
 
   private esMayorDeEdad(fecha: string | null | undefined): boolean {
-    if (!fecha) return false;
+    if (!fecha) return true;
     return fecha <= this.fechaNacimientoMaxima();
   }
 

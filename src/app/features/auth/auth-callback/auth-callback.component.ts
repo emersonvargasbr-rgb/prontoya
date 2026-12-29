@@ -98,6 +98,8 @@ export class AuthCallbackComponent implements OnInit, OnDestroy {
   }
 
   private async enrutarUsuario(userId: string): Promise<void> {
+    await this.authService.esperarSesionHidratada();
+
     const sb = this.supabaseService.supabase;
     const { data: { user } } = await sb.auth.getUser();
     const meta = (user?.user_metadata ?? {}) as Record<string, any>;
@@ -123,7 +125,7 @@ export class AuthCallbackComponent implements OnInit, OnDestroy {
 
     await this.sesion.recargar();
 
-    if (!perfil || !perfil.terminos_aceptados || !perfil.zona_ubicacion) {
+    if (!this.authService.esPerfilCompleto(perfil)) {
       await this.router.navigate(['/onboarding-perfil'], { replaceUrl: true });
       return;
     }

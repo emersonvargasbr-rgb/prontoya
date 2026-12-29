@@ -160,6 +160,7 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
   solicitudesPendientes = signal(0);
   cargandoAmistades = signal(false);
   mostrarModalDenuncia = signal(false);
+  trialDiasRestantes = signal<number | null>(null);
 
   // ============================================================ DERIVADOS
   esMio = computed(() => !!this.yoId && this.yoId === this.perfilId);
@@ -440,6 +441,31 @@ export class VistaPerfilComponent implements OnInit, OnDestroy {
     this.puedoEvaluar.set(false);
 
     this.seccion.set(this.esMio() ? 'resumen' : 'info');
+    if (this.esMio()) {
+      void this.cargarTrialActivo(this.perfilId);
+    } else {
+      this.trialDiasRestantes.set(null);
+    }
+  }
+
+  private async cargarTrialActivo(id: string) {
+    const { data } = await this.db
+      .from('suscripciones')
+      .select('expira_el')
+      .eq('perfil_id', id)
+      .eq('metodo_pago', 'trial_verificacion')
+      .eq('estado', 'Activa')
+      .gt('expira_el', new Date().toISOString())
+      .order('expira_el', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (data?.expira_el) {
+      const diffMs = new Date(data.expira_el).getTime() - Date.now();
+      this.trialDiasRestantes.set(Math.max(1, Math.ceil(diffMs / 86_400_000)));
+    } else {
+      this.trialDiasRestantes.set(null);
+    }
   }
 
   // ------------------------------------------------------------ contexto

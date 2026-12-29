@@ -138,20 +138,34 @@
 
       <!-- ============ FILTROS ============ -->
       <section class="space-y-2">
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="px-1 text-xs font-semibold text-slate-500">¿Qué quieres ver?</h2>
-          <select
-            aria-label="Mes de ingreso"
-            [disabled]="bloqueadoPorPlan()"
-            [ngModel]="mesSeleccionado()"
-            (ngModelChange)="mesSeleccionado.set($event)"
-            class="h-9 rounded-full bg-stone-100 px-3 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500/30"
-          >
-            <option value="todos">Todos los meses</option>
-            <option *ngFor="let m of mesesDisponibles()" [value]="m.clave">
-              {{ m.etiqueta }} ({{ m.cantidad }})
-            </option>
-          </select>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <select
+              aria-label="Criterio de fecha"
+              [disabled]="bloqueadoPorPlan()"
+              [ngModel]="criterioFecha()"
+              (ngModelChange)="criterioFecha.set($event)"
+              class="h-9 rounded-full bg-stone-100 px-3 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500/30"
+            >
+              <option value="inicio">Fecha de inicio</option>
+              <option value="cobro">Fecha de cobro/liquidación</option>
+              <option value="pendientes">Solo pendientes (cualquier mes)</option>
+            </select>
+            <select
+              *ngIf="criterioFecha() !== 'pendientes'"
+              aria-label="Mes"
+              [disabled]="bloqueadoPorPlan()"
+              [ngModel]="mesSeleccionado()"
+              (ngModelChange)="mesSeleccionado.set($event)"
+              class="h-9 rounded-full bg-stone-100 px-3 text-xs font-semibold text-slate-700 outline-none focus:bg-white focus:ring-2 focus:ring-emerald-500/30"
+            >
+              <option value="todos">Todos los meses</option>
+              <option *ngFor="let m of mesesDisponibles()" [value]="m.clave">
+                {{ m.etiqueta }} ({{ m.cantidad }})
+              </option>
+            </select>
+          </div>
         </div>
 
         <div class="flex w-full max-w-full gap-1 overflow-x-auto rounded-2xl bg-stone-100 p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="radiogroup" aria-label="Filtro de estado">
@@ -206,11 +220,29 @@
           </button>
         </div>
 
+        <!-- Modalidad de pago -->
+        <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Modalidad de pago">
+          <button
+            type="button"
+            role="radio"
+            *ngFor="let m of modalidadesPago"
+            [attr.aria-checked]="nuevoCorte.modalidad_pago === m.id"
+            (click)="cambiarModalidadNuevoCorte(m.id)"
+            class="rounded-2xl border px-3 py-2 text-left transition"
+            [ngClass]="nuevoCorte.modalidad_pago === m.id
+              ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
+              : 'border-stone-200 bg-white text-slate-700'"
+          >
+            <span class="block text-xs font-bold">{{ m.etiqueta }}</span>
+            <span class="block text-[10px] opacity-75">{{ m.sub }}</span>
+          </button>
+        </div>
+
         <input
           type="text"
           [(ngModel)]="nuevoCorte.descripcion"
-          aria-label="Prenda"
-          placeholder="¿Qué prenda es? Ej: Vestido de ribana"
+          aria-label="Prenda o concepto"
+          [placeholder]="nuevoCorte.modalidad_pago === 'mensual_fijo' ? 'Ej: Sueldo mensual taller / puesto' : '¿Qué prenda es? Ej: Vestido de ribana'"
           [ngClass]="inputCls"
         />
         <input
@@ -221,16 +253,55 @@
           [ngClass]="inputCls"
         />
         <div class="grid grid-cols-2 gap-2">
-          <input type="date" [(ngModel)]="nuevoCorte.fecha_ingreso" aria-label="Fecha" [ngClass]="inputCls" />
-          <input
-            type="number"
-            inputmode="numeric"
-            min="1"
-            [(ngModel)]="nuevoCorte.cantidad_piezas"
-            aria-label="Piezas"
-            placeholder="Piezas"
-            [ngClass]="inputCls"
-          />
+          <label class="block text-[11px] font-semibold text-slate-500">
+            Fecha de inicio
+            <input type="date" [(ngModel)]="nuevoCorte.fecha_ingreso" aria-label="Fecha de inicio" [ngClass]="inputCls" class="mt-1" />
+          </label>
+          <label *ngIf="nuevoCorte.modalidad_pago === 'por_pieza'" class="block text-[11px] font-semibold text-slate-500">
+            Piezas
+            <input
+              type="number"
+              inputmode="numeric"
+              min="1"
+              [(ngModel)]="nuevoCorte.cantidad_piezas"
+              aria-label="Piezas"
+              placeholder="Piezas"
+              [ngClass]="inputCls"
+              class="mt-1"
+            />
+          </label>
+          <label *ngIf="nuevoCorte.modalidad_pago === 'mensual_fijo'" class="block text-[11px] font-semibold text-slate-500">
+            Sueldo fijo (R$)
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              [(ngModel)]="nuevoCorte.monto_fijo"
+              aria-label="Sueldo fijo"
+              placeholder="Ej: 2500"
+              [ngClass]="inputCls"
+              class="mt-1"
+            />
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <label class="block text-[11px] font-semibold text-slate-500">
+            Ciclo de cobro
+            <select
+              [ngModel]="nuevoCorte.frecuencia_cobro"
+              (ngModelChange)="cambiarFrecuenciaNuevoCorte($event)"
+              aria-label="Ciclo de cobro"
+              [ngClass]="inputCls"
+              class="mt-1"
+            >
+              <option *ngFor="let f of frecuenciasCobro" [value]="f.id">{{ f.etiqueta }}</option>
+            </select>
+          </label>
+          <label class="block text-[11px] font-semibold text-slate-500">
+            Fecha prevista de cobro
+            <input type="date" [(ngModel)]="nuevoCorte.fecha_corte_cobro" aria-label="Fecha prevista de cobro" [ngClass]="inputCls" class="mt-1" />
+          </label>
         </div>
 
         <p *ngIf="operacionesModeloPendientes.length > 0"
@@ -452,6 +523,71 @@
             >
               Ya cobré
             </button>
+          </div>
+
+          <!-- Fechas flexibles (inicio vs cobro) y abonos parciales -->
+          <div class="space-y-3 rounded-2xl border border-stone-200/80 bg-stone-50/80 p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+              <span>Inicio: <strong>{{ item.corte.fecha_ingreso | date:'dd/MM/yyyy' }}</strong></span>
+              <span class="rounded-full bg-white px-2 py-0.5 font-semibold text-slate-700 ring-1 ring-stone-200">
+                {{ item.corte.modalidad_pago === 'mensual_fijo' ? 'Mensual fijo' : 'Por pieza' }} · {{ etiquetaFrecuencia(item.corte.frecuencia_cobro) }}
+              </span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-[11px] font-semibold text-slate-500">
+                Ciclo de cobro
+                <select
+                  [ngModel]="item.corte.frecuencia_cobro || 'libre'"
+                  (ngModelChange)="actualizarProgramacionCobro(item.corte, item.corte.fecha_corte_cobro || '', $event)"
+                  class="mt-1 h-9 w-full rounded-xl border border-stone-200 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                >
+                  <option *ngFor="let f of frecuenciasCobro" [value]="f.id">{{ f.etiqueta }}</option>
+                </select>
+              </label>
+              <label class="block text-[11px] font-semibold text-slate-500">
+                Fecha prevista de cobro
+                <input
+                  type="date"
+                  [ngModel]="item.corte.fecha_corte_cobro || ''"
+                  (ngModelChange)="actualizarProgramacionCobro(item.corte, $event, item.corte.frecuencia_cobro || 'libre')"
+                  class="mt-1 h-9 w-full rounded-xl border border-stone-200 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                />
+              </label>
+            </div>
+
+            <div *ngIf="item.total > 0 && item.corte.estado_pago !== 'pagado'" class="space-y-2 border-t border-stone-200 pt-2.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-700">Registrar pago / abono</span>
+                <span class="font-bold text-amber-700">Saldo: R$ {{ (item.total - item.cobrado) | number:'1.2-2' }}</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input type="number" step="0.01" min="0" [(ngModel)]="abonoForm.monto" placeholder="Monto R$"
+                       class="h-9 rounded-xl border border-stone-200 bg-white px-2.5 text-xs" />
+                <input type="date" [(ngModel)]="abonoForm.pagado_en" aria-label="Fecha de pago"
+                       class="h-9 rounded-xl border border-stone-200 bg-white px-2.5 text-xs" />
+              </div>
+              <input type="text" [(ngModel)]="abonoForm.nota" placeholder="Nota opcional (ej: 1er abono Pix)"
+                     class="h-9 w-full rounded-xl border border-stone-200 bg-white px-2.5 text-xs" />
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" [disabled]="guardando()" (click)="registrarAbono(item.corte, false)"
+                        class="h-9 rounded-xl border border-emerald-700 bg-white text-xs font-bold text-emerald-800 hover:bg-emerald-50">
+                  Abono parcial
+                </button>
+                <button type="button" [disabled]="guardando()" (click)="registrarAbono(item.corte, true)"
+                        class="h-9 rounded-xl bg-emerald-700 text-xs font-bold text-white hover:bg-emerald-800">
+                  Liquidar total
+                </button>
+              </div>
+            </div>
+
+            <div *ngIf="item.corte.abonos?.length" class="space-y-1 border-t border-stone-200 pt-2">
+              <p class="text-[11px] font-semibold text-slate-500">Abonos registrados ({{ item.corte.abonos?.length }})</p>
+              <div *ngFor="let ab of item.corte.abonos" class="flex items-center justify-between text-[11px] text-slate-700">
+                <span class="truncate">{{ ab.pagado_en | date:'dd/MM/yyyy' }} · {{ ab.nota || 'Abono' }}</span>
+                <span class="shrink-0 font-bold text-emerald-700">+ R$ {{ ab.monto_brl | number:'1.2-2' }}</span>
+              </div>
+            </div>
           </div>
 
           <!-- Edición rápida del corte -->

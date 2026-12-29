@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { SupabaseService } from '../core/services/supabase.service';
 import { codigoCorte, codigoSubcorte } from '../core/utils/codigos';
 import { mensajeAmigable, moneda } from '../core/utils/helpers';
+import { calcularEstadoYSaldo, etiquetaFrecuenciaCobro } from '../core/utils/cobros';
 import { IconComponent } from './components/icon.component';
 import { Aviso, ToastComponent } from './components/toast.component';
 
@@ -14,6 +15,11 @@ interface ItemLiquidacion {
   descripcion_corte: string;
   cantidad_piezas: number;
   monto_total: number;
+  monto_pagado: number;
+  saldo: number;
+  modalidad_pago: string;
+  frecuencia_cobro: string;
+  fecha_corte_cobro: string | null;
   seleccionado: boolean;
   estado_pago: string;
 }
@@ -91,9 +97,16 @@ interface ValeActivo {
                     <span class="rounded bg-stone-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">{{ corte.codigo }}</span>
                     <p class="text-xs font-bold text-slate-900 truncate">{{ corte.descripcion_corte }}</p>
                   </div>
-                  <p class="text-[11px] text-stone-500">{{ corte.cantidad_piezas | number }} pzas</p>
+                  <p class="text-[11px] text-stone-500">
+                    {{ corte.modalidad_pago === 'mensual_fijo' ? 'Mensual fijo' : (corte.cantidad_piezas | number) + ' pzas' }}
+                    · {{ etiquetaFrecuencia(corte.frecuencia_cobro) }}
+                    <ng-container *ngIf="corte.fecha_corte_cobro"> · Pago: {{ corte.fecha_corte_cobro | date:'dd/MM' }}</ng-container>
+                  </p>
                 </div>
-                <span class="text-xs font-bold text-teal-800">{{ moneda(corte.monto_total) }}</span>
+                <div class="text-right">
+                  <span class="block text-xs font-bold text-teal-800">{{ moneda(corte.saldo) }}</span>
+                  <span *ngIf="corte.monto_pagado > 0" class="block text-[10px] text-amber-700">Abonado: {{ moneda(corte.monto_pagado) }}</span>
+                </div>
               </div>
               <p *ngIf="cortes.length === 0" class="text-xs text-stone-400 py-4 text-center">No hay cortes terminados pendientes de pago.</p>
             </div>
@@ -142,15 +155,35 @@ interface ValeActivo {
             <span class="font-semibold">- {{ moneda(totalValesSeleccionados) }}</span>
           </div>
           <div class="flex justify-between text-sm font-bold text-slate-900 pt-2 border-t border-stone-200">
-            <span>Total Neto a Pagar en Mano:</span>
+            <span>Total Neto Pendiente:</span>
             <span class="text-teal-800 text-lg">{{ moneda(totalNetoAPagar) }}</span>
           </div>
 
-          <button type="button" [disabled]="(subtotalCortes === 0 && totalValesSeleccionados === 0) || procesando()"
-                  (click)="procesarLiquidacion()"
-                  class="w-full mt-3 py-3.5 bg-slate-900 hover:bg-slate-800 disabled:bg-stone-300 text-white font-semibold text-xs rounded-2xl transition shadow-sm">
-            {{ procesando() ? 'Procesando...' : 'Procesar Liquidación y Marcar como Pagado' }}
-          </button>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <label class="block text-[11px] font-semibold text-stone-600">
+              Abono parcial (opcional, R$)
+              <input [(ngModel)]="montoAbonoParcial" type="number" step="0.01" min="0" placeholder="Dejar en 0 para liquidar todo"
+                     class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs">
+            </label>
+            <label class="block text-[11px] font-semibold text-stone-600">
+              Nota del pago
+              <input [(ngModel)]="notaPago" type="text" placeholder="Ej: 1er abono semanal"
+                     class="mt-1 w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+            <button type="button" [disabled]="!(montoAbonoParcial > 0) || procesando()"
+                    (click)="procesarLiquidacion(true)"
+                    class="w-full py-3 border border-slate-900 bg-white hover:bg-stone-100 disabled:opacity-40 text-slate-900 font-semibold text-xs rounded-2xl transition">
+              Registrar Abono Parcial
+            </button>
+            <button type="button" [disabled]="(subtotalCortes === 0 && totalValesSeleccionados === 0) || procesando()"
+                    (click)="procesarLiquidacion(false)"
+                    class="w-full py-3 bg-slate-900 hover:bg-slate-800 disabled:bg-stone-300 text-white font-semibold text-xs rounded-2xl transition shadow-sm">
+              {{ procesando() ? 'Procesando...' : 'Liquidar Total y Marcar Pagado' }}
+            </button>
+          </div>
         </div>
 
       </div>
@@ -159,6 +192,7 @@ interface ValeActivo {
 })
 export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
   readonly moneda = moneda;
+  readonly etiquetaFrecuencia = etiquetaFrecuenciaCobro;
 
   @Input() oficinaId = '';
   @Input() equipo: any[] = [];
@@ -170,6 +204,8 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
   aviso = signal<Aviso | null>(null);
 
   nuevoVale = { monto: 0, motivo: '' };
+  montoAbonoParcial = 0;
+  notaPago = '';
 
   constructor(private supabase: SupabaseService) {}
 
@@ -195,17 +231,18 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
       const [subRes, asigRes, valesRes] = await Promise.all([
         this.supabase.supabase
           .from('sub_cortes')
-          .select('id, codigo, operacion_maquina, cantidad_piezas, monto_total, monto_neto, estado_pago')
+          .select('id, codigo, operacion_maquina, cantidad_piezas, monto_total, monto_neto, monto_pagado, estado_pago, modalidad_pago, frecuencia_cobro, fecha_corte_cobro')
           .eq('empleador_id', this.oficinaId)
           .eq('funcionario_id', this.funcionarioSeleccionadoId)
           .eq('estado', 'Terminado')
-          .neq('estado_pago', 'Pagado'),
+          .neq('estado_pago', 'pagado'),
         this.supabase.supabase
           .from('asignaciones_funcionarios')
-          .select('id, codigo, descripcion_corte, operacion_maquina, cantidad_piezas, monto_total, monto_neto')
+          .select('id, codigo, descripcion_corte, operacion_maquina, cantidad_piezas, monto_total, monto_neto, monto_pagado, estado_pago, modalidad_pago, frecuencia_cobro, fecha_corte_cobro')
           .eq('empleador_id', this.oficinaId)
           .eq('funcionario_id', this.funcionarioSeleccionadoId)
-          .eq('estado', 'Terminado'),
+          .eq('estado', 'Terminado')
+          .neq('estado_pago', 'pagado'),
         this.supabase.supabase
           .from('vales_adelantos')
           .select('id, monto, motivo, fecha')
@@ -215,26 +252,44 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
       ]);
 
       const listaCortes: ItemLiquidacion[] = [
-        ...(subRes.data ?? []).map((c: any) => ({
-          id: c.id,
-          codigo: codigoSubcorte(c),
-          tabla: 'sub_cortes' as const,
-          descripcion_corte: c.operacion_maquina || 'Sub-corte de confección',
-          cantidad_piezas: Number(c.cantidad_piezas || 0),
-          monto_total: Number(c.monto_neto ?? c.monto_total ?? 0),
-          seleccionado: true,
-          estado_pago: c.estado_pago || 'Pendiente',
-        })),
-        ...(asigRes.data ?? []).map((a: any) => ({
-          id: a.id,
-          codigo: codigoCorte(a),
-          tabla: 'asignaciones_funcionarios' as const,
-          descripcion_corte: a.descripcion_corte || a.operacion_maquina || 'Corte asignado',
-          cantidad_piezas: Number(a.cantidad_piezas || 0),
-          monto_total: Number(a.monto_neto ?? a.monto_total ?? 0),
-          seleccionado: true,
-          estado_pago: 'Pendiente',
-        })),
+        ...(subRes.data ?? []).map((c: any) => {
+          const total = Number(c.monto_neto ?? c.monto_total ?? 0);
+          const pagado = Number(c.monto_pagado ?? 0);
+          return {
+            id: c.id,
+            codigo: codigoSubcorte(c),
+            tabla: 'sub_cortes' as const,
+            descripcion_corte: c.operacion_maquina || 'Sub-corte de confección',
+            cantidad_piezas: Number(c.cantidad_piezas || 0),
+            monto_total: total,
+            monto_pagado: pagado,
+            saldo: Math.max(0, Number((total - pagado).toFixed(2))),
+            modalidad_pago: c.modalidad_pago || 'por_pieza',
+            frecuencia_cobro: c.frecuencia_cobro || 'libre',
+            fecha_corte_cobro: c.fecha_corte_cobro ?? null,
+            seleccionado: true,
+            estado_pago: c.estado_pago || 'en_espera_de_pago',
+          };
+        }),
+        ...(asigRes.data ?? []).map((a: any) => {
+          const total = Number(a.monto_neto ?? a.monto_total ?? 0);
+          const pagado = Number(a.monto_pagado ?? 0);
+          return {
+            id: a.id,
+            codigo: codigoCorte(a),
+            tabla: 'asignaciones_funcionarios' as const,
+            descripcion_corte: a.descripcion_corte || a.operacion_maquina || 'Corte asignado',
+            cantidad_piezas: Number(a.cantidad_piezas || 0),
+            monto_total: total,
+            monto_pagado: pagado,
+            saldo: Math.max(0, Number((total - pagado).toFixed(2))),
+            modalidad_pago: a.modalidad_pago || 'por_pieza',
+            frecuencia_cobro: a.frecuencia_cobro || 'libre',
+            fecha_corte_cobro: a.fecha_corte_cobro ?? null,
+            seleccionado: true,
+            estado_pago: a.estado_pago || 'en_espera_de_pago',
+          };
+        }),
       ];
       this.cortes = listaCortes;
 
@@ -315,7 +370,7 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
   }
 
   get subtotalCortes() {
-    return this.cortes.filter(c => c.seleccionado).reduce((acc, c) => acc + c.monto_total, 0);
+    return this.cortes.filter(c => c.seleccionado).reduce((acc, c) => acc + c.saldo, 0);
   }
 
   get totalValesSeleccionados() {
@@ -327,16 +382,26 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
     return neto > 0 ? neto : 0;
   }
 
-  async procesarLiquidacion() {
-    if (!confirm(`¿Confirmas procesar la liquidación por un neto de ${moneda(this.totalNetoAPagar)}?`)) return;
+  async procesarLiquidacion(esParcial = false) {
+    const montoObjetivo = esParcial ? Number(this.montoAbonoParcial || 0) : this.totalNetoAPagar;
+    if (esParcial && !(montoObjetivo > 0)) {
+      this.notificar('Ingresa un monto mayor a cero para el abono parcial.', 'error');
+      return;
+    }
+
+    const msgConfirm = esParcial
+      ? `¿Confirmas registrar un abono parcial de ${moneda(montoObjetivo)}?`
+      : `¿Confirmas procesar la liquidación total por un neto de ${moneda(this.totalNetoAPagar)}?`;
+    if (!confirm(msgConfirm)) return;
 
     this.procesando.set(true);
     try {
+      const hoy = new Date().toISOString().slice(0, 10);
+      const ahora = new Date().toISOString();
       const idsVales = this.vales.filter(v => v.seleccionado).map(v => v.id);
-      const idsSubCortes = this.cortes.filter(c => c.seleccionado && c.tabla === 'sub_cortes').map(c => c.id);
-      const asigSel = this.cortes.filter(c => c.seleccionado && c.tabla === 'asignaciones_funcionarios');
+      const seleccionados = this.cortes.filter(c => c.seleccionado && c.saldo > 0);
 
-      if (idsVales.length > 0) {
+      if (idsVales.length > 0 && !esParcial) {
         const { error } = await this.supabase.supabase
           .from('vales_adelantos')
           .update({ estado: 'Descontado' })
@@ -344,24 +409,57 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
         if (error) throw error;
       }
 
-      if (idsSubCortes.length > 0) {
+      let restante = esParcial ? montoObjetivo : this.subtotalCortes;
+      const pagosInsert: any[] = [];
+
+      for (const item of seleccionados) {
+        if (restante <= 0) break;
+        const aplicar = esParcial ? Math.min(item.saldo, restante) : item.saldo;
+        if (!(aplicar > 0)) continue;
+        restante = Number((restante - aplicar).toFixed(2));
+
+        const nuevoPagado = Number((item.monto_pagado + aplicar).toFixed(2));
+        const { estado } = calcularEstadoYSaldo(item.monto_total, nuevoPagado);
+
+        pagosInsert.push({
+          usuario_id: this.oficinaId,
+          referencia_tipo: item.tabla === 'sub_cortes' ? 'sub_corte' : 'asignacion_funcionario',
+          referencia_id: item.id,
+          monto_brl: aplicar,
+          pagado_en: hoy,
+          nota: this.notaPago.trim() || (esParcial ? 'Abono parcial' : 'Liquidación total'),
+        });
+
+        const upd = item.tabla === 'sub_cortes'
+          ? {
+              monto_pagado: nuevoPagado,
+              estado_pago: estado,
+              fecha_liquidacion: estado === 'pagado' ? ahora : null,
+            }
+          : {
+              monto_pagado: nuevoPagado,
+              estado_pago: estado,
+              estado: estado === 'pagado' ? 'Cerrado' : 'Terminado',
+              fecha_cierre: estado === 'pagado' ? ahora : null,
+            };
+
         const { error } = await this.supabase.supabase
-          .from('sub_cortes')
-          .update({ estado_pago: 'Pagado' })
-          .in('id', idsSubCortes);
+          .from(item.tabla)
+          .update(upd)
+          .eq('id', item.id);
         if (error) throw error;
       }
 
-      if (asigSel.length > 0) {
-        const ahora = new Date().toISOString();
-        const { error } = await this.supabase.supabase
-          .from('asignaciones_funcionarios')
-          .update({ estado: 'Cerrado', fecha_cierre: ahora })
-          .in('id', asigSel.map(a => a.id));
-        if (error) throw error;
+      if (pagosInsert.length > 0) {
+        const { error: pagoErr } = await this.supabase.supabase
+          .from('liquidaciones_pagos')
+          .insert(pagosInsert);
+        if (pagoErr) throw pagoErr;
       }
 
-      this.notificar('Liquidación procesada con éxito.');
+      this.montoAbonoParcial = 0;
+      this.notaPago = '';
+      this.notificar(esParcial ? 'Abono parcial registrado.' : 'Liquidación procesada con éxito.');
       await this.cargarDatosOperario();
     } catch (e: any) {
       this.notificar(mensajeAmigable(e, 'No se pudo procesar la liquidación.'), 'error');

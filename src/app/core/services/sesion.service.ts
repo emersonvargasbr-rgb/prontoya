@@ -11,7 +11,8 @@ import { CatalogoService } from './catalogo.service';
 
 const CAMPOS = `id, nombre_completo, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco, bio_taller, lema, zona_ubicacion,
   especialidad_principal, maquinas_maneja, modalidad_trabajo, modalidad_comercial, apodo, es_aspirante,
-  pais_origen, pais_residencia, cantidad_maquinas, cantidad_operarios, tipo_tienda,
+  pais_origen, pais_residencia, fecha_nacimiento, tiene_vehiculo, trabaja_en_casal, busca_alojamiento, alojamiento_propio,
+  cantidad_maquinas, cantidad_operarios, tipo_tienda,
   operaciones_cerradas, operaciones_sin_defectos, piezas_totales, promedio_estrellas, total_evaluaciones,
   seguidores_count, conexiones_count, equipo_count, created_at, plan, plan_vigente_hasta`;
 
@@ -126,6 +127,16 @@ export class SesionService {
       this.notifs.cargar(id),
     ]);
     this.pendientes.set((post.count ?? 0) + (vinc.count ?? 0) + (prop.count ?? 0));
+  }
+
+  actualizarUsuarioLocal(parcial: Record<string, any>): void {
+    const actual = this.usuario();
+    const siguiente = actual ? { ...actual, ...parcial } : parcial;
+    this.usuario.set(siguiente);
+    if (siguiente?.['rol']) {
+      this.rolCache.set(siguiente['rol']);
+      if (this.navegador) localStorage.setItem('rol_usuario', siguiente['rol']);
+    }
   }
 
   async cerrarSesion() {

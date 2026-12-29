@@ -174,6 +174,7 @@ export class OnboardingComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     if (!this.esNavegador) return;
 
+    await this.authService.esperarSesionHidratada();
     const { data: { user } } = await this.supabaseService.supabase.auth.getUser();
     if (!user) {
       await this.router.navigate(['/login']);
@@ -181,14 +182,20 @@ export class OnboardingComponent implements OnInit {
     }
 
     const meta = (user.user_metadata ?? {}) as Record<string, any>;
-    const perfil = await this.authService.cargarPerfil(user.id);
-
-    if (perfil && perfil.terminos_aceptados && perfil.zona_ubicacion) {
-      await this.router.navigate([this.authService.rutaParaRol(perfil.rol)], { replaceUrl: true });
+    let perfil = null;
+    try {
+      perfil = await this.authService.cargarPerfil(user.id);
+    } catch (e: any) {
+      this.mensajeError.set(mensajeAmigable(e, 'No pudimos cargar tu perfil. Recarga la página.'));
       return;
     }
 
-    const metaNombre = String(meta['full_name'] || meta['name'] || '').trim();
+    if (this.authService.esPerfilCompleto(perfil)) {
+      await this.router.navigate([this.authService.rutaParaRol(perfil!.rol)], { replaceUrl: true });
+      return;
+    }
+
+    const metaNombre = String(meta['nombre_completo'] || meta['full_name'] || meta['name'] || '').trim();
     const metaAvatar = String(meta['avatar_url'] || meta['picture'] || '').trim();
 
     this.nombreCompleto = (perfil?.nombre_completo && perfil.nombre_completo !== 'Usuario')
@@ -201,10 +208,20 @@ export class OnboardingComponent implements OnInit {
       this.avatarUrl.set(perfil.avatar_svg_id);
     }
 
-    if (perfil?.rol && ['funcionario', 'oficina', 'tienda'].includes(perfil.rol)) {
-      this.cambiarRol(perfil.rol as RolProntoYA);
+    const rolInicial = perfil?.rol || meta['rol'];
+    if (rolInicial && ['funcionario', 'oficina', 'tienda'].includes(rolInicial)) {
+      this.cambiarRol(rolInicial as RolProntoYA);
     }
-    if (perfil?.zona_ubicacion) this.zonaUbicacion = perfil.zona_ubicacion;
+    if (perfil?.zona_ubicacion || meta['zona_ubicacion']) {
+      this.zonaUbicacion = perfil?.zona_ubicacion || String(meta['zona_ubicacion'] ?? '');
+    }
+    const espInicial = perfil?.especialidad_principal || meta['especialidad_principal'];
+    if (espInicial && this.especialidadesDisponibles.includes(espInicial)) {
+      this.especialidadPrincipal = espInicial;
+    }
+    if (perfil?.terminos_aceptados === true) {
+      this.aceptoTerminos = true;
+    }
   }
 
   cambiarRol(nuevoRol: RolProntoYA): void {

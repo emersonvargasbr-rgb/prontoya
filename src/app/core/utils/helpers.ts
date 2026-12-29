@@ -79,6 +79,9 @@ export function mensajeAmigable(err: any, defecto = 'Ocurrió un error inesperad
   }
 
   if (code === '23505' || raw.includes('duplicate key') || raw.includes('unique')) {
+    if (raw.includes('perfiles_telefono_key') || raw.includes('telefono')) {
+      return 'Este número de WhatsApp ya está asociado a otra cuenta.';
+    }
     return 'Este registro ya existe o ya fue enviado anteriormente.';
   }
 
@@ -87,7 +90,10 @@ export function mensajeAmigable(err: any, defecto = 'Ocurrió un error inesperad
   }
 
   if (code === '42501' || raw.includes('permission denied') || raw.includes('row-level security')) {
-    return 'No tienes permiso para realizar esta acción en este momento o alcanzaste el límite de tu plan.';
+    if (raw.includes('plan') || raw.includes('cupo') || raw.includes('límite') || raw.includes('limite')) {
+      return 'Alcanzaste el límite de tu plan actual.';
+    }
+    return 'No tienes permiso para realizar esta acción en este momento.';
   }
 
   if (code === 'P0001' && err?.message) {

@@ -17,7 +17,13 @@ export interface PerfilActual {
   verificado?: boolean | null;
   created_at?: string | null;
   plan?: string | null;
+  fecha_nacimiento?: string | null;
+  pais_origen?: string | null;
+  pais_residencia?: string | null;
+  modalidad_comercial?: string | null;
 }
+
+const ROLES_VALIDOS = new Set(['tienda', 'oficina', 'funcionario']);
 
 @Injectable({
   providedIn: 'root'
@@ -25,42 +31,60 @@ export interface PerfilActual {
 export class AuthService {
   usuarioAuth = signal<User | null>(null);
   perfil = signal<PerfilActual | null>(null);
+  private sesionInitPromise: Promise<void>;
 
   constructor(private supabaseService: SupabaseService) {
-    this.inicializarSesion();
+    this.sesionInitPromise = this.inicializarSesion();
   }
 
   private get sb() {
     return this.supabaseService.supabase;
   }
 
-  private async inicializarSesion() {
-    const { data: { session } } = await this.sb.auth.getSession();
-    this.usuarioAuth.set(session?.user ?? null);
-    if (session?.user) {
-      await this.cargarPerfil(session.user.id);
-    }
-
-    this.sb.auth.onAuthStateChange((_event, sesion) => {
-      queueMicrotask(() => {
-        this.usuarioAuth.set(sesion?.user ?? null);
-        if (sesion?.user) {
-          void this.cargarPerfil(sesion.user.id);
-        } else {
-          this.perfil.set(null);
-        }
+  private async inicializarSesion(): Promise<void> {
+    try {
+      const { data: { session } } = await this.sb.auth.getSession();
+      this.usuarioAuth.set(session?.user ?? null);
+      if (session?.user) {
+        await this.cargarPerfil(session.user.id).catch(() => null);
+      }
+    } finally {
+      this.sb.auth.onAuthStateChange((_event, sesion) => {
+        queueMicrotask(() => {
+          this.usuarioAuth.set(sesion?.user ?? null);
+          if (sesion?.user) {
+            void this.cargarPerfil(sesion.user.id).catch(() => null);
+          } else {
+            this.perfil.set(null);
+          }
+        });
       });
-    });
+    }
+  }
+
+  async esperarSesionHidratada(): Promise<User | null> {
+    await this.sesionInitPromise;
+    return this.usuarioAuth();
+  }
+
+  esPerfilCompleto(perfil: PerfilActual | null | undefined): boolean {
+    if (!perfil) return false;
+    const rolValido = !!perfil.rol && ROLES_VALIDOS.has(perfil.rol);
+    const nombreValido = String(perfil.nombre_completo ?? '').trim().length > 0;
+    return rolValido && nombreValido && perfil.terminos_aceptados === true;
   }
 
   async cargarPerfil(userId: string): Promise<PerfilActual | null> {
     const { data, error } = await this.sb
       .from('perfiles')
-      .select('id, nombre_completo, rol, apodo, es_aspirante, especialidad_principal, zona_ubicacion, avatar_svg_id, terminos_aceptados, verificado, created_at, plan')
+      .select('id, correo, nombre_completo, rol, apodo, es_aspirante, especialidad_principal, zona_ubicacion, avatar_svg_id, terminos_aceptados, verificado, created_at, plan, fecha_nacimiento, pais_origen, pais_residencia, modalidad_comercial')
       .eq('id', userId)
       .maybeSingle();
 
-    if (!error && data) {
+    if (error) {
+      throw error;
+    }
+    if (data) {
       this.perfil.set(data);
       return data;
     }
@@ -115,13 +139,17 @@ export class AuthService {
     const telefonoLimpio = String(datosPerfil.telefono ?? '').replace(/\D/g, '') || null;
     const documentoLimpio = String(datosPerfil.documento ?? '').replace(/[^a-zA-Z0-9]/g, '').trim() || null;
 
+    const fechaLimpia = datosPerfil.fecha_nacimiento
+      ? String(datosPerfil.fecha_nacimiento).trim() || null
+      : null;
+
     const filaPerfil: Record<string, unknown> = {
       correo: correoLimpio,
       nombre_completo: String(datosPerfil.nombre_completo ?? '').trim(),
       rol: datosPerfil.rol || 'funcionario',
       telefono: telefonoLimpio,
       documento: documentoLimpio,
-      fecha_nacimiento: datosPerfil.fecha_nacimiento || null,
+      fecha_nacimiento: fechaLimpia,
       pais_origen: datosPerfil.rol === 'funcionario' ? datosPerfil.pais_origen || 'Brasil' : null,
       pais_residencia: datosPerfil.rol === 'funcionario' ? datosPerfil.pais_residencia || 'Brasil' : null,
       es_aspirante: datosPerfil.rol === 'funcionario' && Boolean(datosPerfil.es_aspirante),
@@ -129,7 +157,6 @@ export class AuthService {
       modalidad_comercial: ['tienda', 'oficina'].includes(datosPerfil.rol)
         ? datosPerfil.modalidad_comercial || 'Ambos'
         : null,
-      verificado: false,
       terminos_aceptados: Boolean(datosPerfil.terminos_aceptados),
       terminos_version: datosPerfil.terminos_version ?? '1.0-2026',
       terminos_aceptados_en: datosPerfil.terminos_aceptados_en ?? new Date().toISOString(),
@@ -154,14 +181,19 @@ export class AuthService {
 
     if (error) throw error;
 
-    // 2. Si hay sesión activa inmediata (sin confirmación de email pendiente), guardamos/actualizamos en "perfiles"
+    // 2. Si hay sesión activa inmediata, sincronizamos solo campos editables (handle_new_user ya creó la fila con rol y plan='free')
     if (data.user && data.session) {
+      const { rol: _rolOmitido, ...camposActualizables } = filaPerfil;
       const { error: errorPerfil } = await this.sb
         .from('perfiles')
-        .upsert([{ id: data.user.id, ...filaPerfil }], { onConflict: 'id' });
+        .update(camposActualizables)
+        .eq('id', data.user.id);
 
-      if (errorPerfil) throw errorPerfil;
-      await this.cargarPerfil(data.user.id);
+      if (errorPerfil) {
+        if (errorPerfil.code === '23505') throw errorPerfil;
+        console.warn('Sincronización diferida de perfil tras registro:', errorPerfil.message);
+      }
+      await this.cargarPerfil(data.user.id).catch(() => null);
     }
 
     return data;

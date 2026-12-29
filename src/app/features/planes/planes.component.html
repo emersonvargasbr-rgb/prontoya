@@ -18,6 +18,37 @@
 
     <ng-container *ngIf="!cargando()">
 
+      <!-- Banner de prueba gratis por verificación CPF / CNPJ -->
+      <div *ngIf="perfil() && !docVerificado()"
+           class="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-xs text-emerald-950">
+        <div class="flex min-w-0 items-center gap-2.5">
+          <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+            <app-icon nombre="verified" clase="h-4 w-4" />
+          </span>
+          <p class="font-semibold leading-snug">
+            {{ grupo() === 'operario'
+              ? 'Verifica tu CPF o CNPJ y recibe 7 días gratis del plan Pro.'
+              : 'Verifica tu CPF o CNPJ y recibe 7 días gratis del plan Básico.' }}
+          </p>
+        </div>
+        <a routerLink="/verificar-documento" [queryParams]="{ volver: '/planes' }"
+           class="shrink-0 rounded-full bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-800">
+          Verificar
+        </a>
+      </div>
+
+      <!-- Badge discreto de días restantes de prueba gratis -->
+      <div *ngIf="trialDiasRestantes() !== null"
+           class="flex items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2.5 text-xs text-amber-950">
+        <span class="font-semibold">
+          Prueba gratis activa · Te {{ trialDiasRestantes() === 1 ? 'queda 1 día' : 'quedan ' + trialDiasRestantes() + ' días' }}
+        </span>
+        <button type="button" (click)="irAPlanes()"
+                class="shrink-0 rounded-full bg-amber-900 px-3 py-1 text-[11px] font-bold text-white">
+          Planes
+        </button>
+      </div>
+
       <!-- ===================================================== TU PLAN -->
       <section class="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm" aria-labelledby="titulo-tu-plan">
 

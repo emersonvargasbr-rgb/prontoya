@@ -70,7 +70,7 @@
 
         <label [ngClass]="ui.etiqueta">Fecha de nacimiento
           <input type="date" [(ngModel)]="form.fecha_nacimiento" name="fecha_nacimiento"
-                 [max]="fechaNacimientoMaxima()" required [ngClass]="ui.inputGrande">
+                 [max]="fechaNacimientoMaxima()" [ngClass]="ui.inputGrande">
           <span *ngIf="errores['fecha_nacimiento']" class="mt-1 block text-xs text-rose-600">{{ errores['fecha_nacimiento'] }}</span>
           <span class="text-xs font-normal text-slate-500">Debes tener al menos 18 años.</span>
         </label>
@@ -343,14 +343,24 @@
         </div>
       </section>
 
+      <!-- Alerta visible de error al guardar -->
+      <div *ngIf="errorGuardado()" role="alert"
+           class="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+        {{ errorGuardado() }}
+      </div>
+
       <!-- ================================================ BARRA DE GUARDADO -->
-      <div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-stone-200 bg-white/95 px-4 py-3 backdrop-blur md:bottom-0">
-        <div class="flex items-center gap-3">
-          <p class="flex-1 text-xs" [ngClass]="sucio ? 'font-semibold text-amber-700' : 'text-slate-500'">{{ sucio ? 'Tienes cambios sin guardar' : 'Todo guardado' }}</p>
-          <button type="button" (click)="cancelar()" [ngClass]="ui.btnSecundario">Cancelar</button>
-          <button type="submit" [disabled]="!sucio || guardando() || !f.form.valid" [ngClass]="ui.btnPrimario">
-            {{ guardando() ? 'Guardando...' : 'Guardar cambios' }}
-          </button>
+      <div class="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 -mx-4 border-t border-stone-200 bg-white/95 px-4 py-2.5 shadow-[0_-4px_12px_rgba(15,23,42,0.06)] backdrop-blur md:bottom-0 md:py-3">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          <p class="text-xs leading-tight" [ngClass]="sucio ? 'font-semibold text-amber-700' : 'text-slate-500'">
+            {{ sucio ? 'Tienes cambios sin guardar' : 'Todo guardado' }}
+          </p>
+          <div class="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2.5">
+            <button type="button" (click)="cancelar()" [ngClass]="ui.btnSecundario" class="w-full justify-center sm:w-auto">Cancelar</button>
+            <button type="submit" [disabled]="!sucio || guardando() || !f.form.valid" [ngClass]="ui.btnPrimario" class="w-full justify-center sm:w-auto">
+              {{ guardando() ? 'Guardando...' : 'Guardar cambios' }}
+            </button>
+          </div>
         </div>
       </div>
     </form>

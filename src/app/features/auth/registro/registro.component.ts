@@ -26,6 +26,7 @@ export interface PaisWhatsApp {
 })
 export class RegistroComponent implements AfterViewInit, OnDestroy {
   @ViewChild('turnstileContainer') turnstileContainer!: ElementRef<HTMLElement>;
+  @ViewChild('inputNumeroLocal') inputNumeroLocal?: ElementRef<HTMLInputElement>;
 
   readonly versionTerminos = '1.0-2026';
 
@@ -71,6 +72,7 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
   };
 
   mensajeError = '';
+  whatsappDuplicado = false;
   avisoInfo = '';
   cargando = false;
   cargandoGoogle = false;
@@ -209,8 +211,17 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  cambiarNumeroWhatsapp(): void {
+    this.whatsappDuplicado = false;
+    this.mensajeError = '';
+    this.numeroLocal = '';
+    this.cdr.detectChanges();
+    setTimeout(() => this.inputNumeroLocal?.nativeElement?.focus(), 0);
+  }
+
   async onSubmit() {
     this.mensajeError = '';
+    this.whatsappDuplicado = false;
     this.avisoInfo = '';
 
     if (!this.aceptoTerminos) {
@@ -240,6 +251,7 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
     try {
       const duplicado = await this.whatsappYaExiste(telFinal);
       if (duplicado) {
+        this.whatsappDuplicado = true;
         this.mensajeError = 'Este número de WhatsApp ya está asociado a otra cuenta.';
         this.reiniciarCaptcha();
         return;
@@ -270,7 +282,9 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
       alert(`¡Registro exitoso! Bienvenido a ProntoYA.${msgDoc}`);
       this.router.navigate(['/login']);
     } catch (error: any) {
-      this.mensajeError = mensajeAmigable(error, 'Hubo un error al crear la cuenta.');
+      const msg = mensajeAmigable(error, 'Hubo un error al crear la cuenta.');
+      this.mensajeError = msg;
+      this.whatsappDuplicado = msg.toLowerCase().includes('whatsapp ya está asociado');
       this.reiniciarCaptcha();
     } finally {
       this.cargando = false;
