@@ -1,4 +1,4 @@
-<div class="min-h-screen bg-stone-50 pb-24 text-slate-900">
+<div class="min-h-screen bg-stone-50 pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-slate-900">
   <app-toast [aviso]="aviso()" />
 
   <div class="mx-auto max-w-4xl px-3 sm:px-4 max-sm:px-1.5">
@@ -162,16 +162,142 @@
       </section>
 
       <!-- ============================================== MIS TRABAJOS -->
-      <section *ngIf="seccion() === 'trabajos'" class="space-y-5 max-sm:space-y-2.5">
+      <section *ngIf="seccion() === 'trabajos'" class="space-y-3.5 max-sm:space-y-2.5">
+        <!-- Encabezado y selector Cuadrícula | Lista -->
+        <div class="flex items-center justify-between gap-2">
+          <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Mis trabajos y operaciones</h1>
+          <div class="inline-flex rounded-xl bg-stone-200/70 p-0.5" role="group" aria-label="Modo de vista">
+            <button type="button" (click)="vistaTrabajos.set('cuadricula')"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                    [ngClass]="vistaTrabajos() === 'cuadricula' ? 'bg-emerald-700 text-white shadow-2xs' : 'text-slate-600'">
+              Cuadrícula
+            </button>
+            <button type="button" (click)="vistaTrabajos.set('lista')"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                    [ngClass]="vistaTrabajos() === 'lista' ? 'bg-emerald-700 text-white shadow-2xs' : 'text-slate-600'">
+              Lista
+            </button>
+          </div>
+        </div>
 
-        <div *ngIf="trabajosActivos().length === 0" class="rounded-[28px] bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 max-sm:p-5">
+        <!-- Pestañas compactas -->
+        <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filtrar operaciones">
+          <button type="button" role="tab" [attr.aria-selected]="tabTrabajos() === 'asignados'"
+                  (click)="tabTrabajos.set('asignados')"
+                  class="rounded-full px-3 py-1.5 text-xs font-bold transition"
+                  [ngClass]="tabTrabajos() === 'asignados' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 ring-1 ring-stone-200'">
+            Asignados ({{ trabajosActivos().length }})
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="tabTrabajos() === 'completados'"
+                  (click)="tabTrabajos.set('completados')"
+                  class="rounded-full px-3 py-1.5 text-xs font-bold transition"
+                  [ngClass]="tabTrabajos() === 'completados' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 ring-1 ring-stone-200'">
+            Completados ({{ trabajosCerrados().length }})
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="tabTrabajos() === 'por_cobrar'"
+                  (click)="tabTrabajos.set('por_cobrar')"
+                  class="rounded-full px-3 py-1.5 text-xs font-bold transition"
+                  [ngClass]="tabTrabajos() === 'por_cobrar' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 ring-1 ring-stone-200'">
+            Por cobrar ({{ trabajosPorCobrar().length }})
+          </button>
+        </div>
+
+        <!-- Resumen superior compacto -->
+        <div *ngIf="resumenTrabajos() as rt" class="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5">
+          <p class="text-[11px] font-semibold text-emerald-900">Avance hoy:</p>
+          <p class="mt-0.5 text-xs font-bold text-slate-900">
+            {{ rt.terminadas }} / {{ rt.total }} operaciones terminadas
+            · {{ rt.piezas | number }} pzs
+            · <span class="text-emerald-800">{{ moneda(rt.monto) }}</span>
+          </p>
+        </div>
+
+        <div *ngIf="trabajosEnTab().length === 0" class="rounded-[28px] bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 max-sm:p-5">
           <app-icon nombre="layers" clase="mx-auto h-10 w-10 text-emerald-700" />
-          <p class="mt-3 text-base font-extrabold text-slate-900 max-sm:mt-1.5">No tienes cortes asignados</p>
+          <p class="mt-3 text-base font-extrabold text-slate-900 max-sm:mt-1.5">
+            {{ tabTrabajos() === 'asignados' ? 'No tienes cortes asignados' : tabTrabajos() === 'completados' ? 'Aún no tienes trabajos liquidados' : 'No tienes operaciones por cobrar' }}
+          </p>
           <p class="mt-1 text-sm text-slate-500 max-sm:mt-0.5">Cuando una tienda o taller te asigne trabajo, aparecerá aquí con piezas y tarifa.</p>
         </div>
 
-        <ul class="space-y-3 max-sm:space-y-2">
-          <li *ngFor="let a of trabajosActivos()" class="space-y-3 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5 max-sm:space-y-2 max-sm:p-3">
+        <!-- Vista Cuadrícula (2 columnas, defecto) -->
+        <div *ngIf="trabajosEnTab().length > 0 && vistaTrabajos() === 'cuadricula'" class="grid grid-cols-2 gap-2.5">
+          <button *ngFor="let a of trabajosEnTab()" type="button" (click)="seleccionarTrabajo(a.id)"
+                  class="flex flex-col justify-between rounded-2xl border p-3 text-left text-white shadow-sm transition active:scale-[0.98]"
+                  [ngClass]="{
+                    'border-emerald-900 bg-[#065f46]': a.estado === 'Asignado' || a.estado === 'En Confección',
+                    'border-emerald-700 bg-[#047857]': a.estado === 'Terminado',
+                    'border-emerald-600 bg-[#059669]': a.estado === 'Cerrado',
+                    'ring-2 ring-emerald-400 ring-offset-2': trabajoSeleccionadoId() === a.id
+                  }">
+            <div>
+              <p class="line-clamp-1 text-sm font-extrabold uppercase tracking-tight">
+                {{ a.operacion_maquina && a.operacion_maquina !== 'General' ? a.operacion_maquina : a.descripcion_corte }}
+              </p>
+              <p class="mt-1 line-clamp-1 text-[11px] font-medium text-emerald-100">
+                {{ codigoCorteDe(a) }} · {{ a.descripcion_corte }}
+              </p>
+              <p class="mt-0.5 text-[11px] text-emerald-100/90">
+                {{ a.cantidad_piezas | number }} pzs · {{ moneda(a.pago_por_pieza) }}/pz
+              </p>
+            </div>
+
+            <div class="mt-2.5 flex items-center justify-between gap-1 border-t border-white/15 pt-2">
+              <span class="truncate text-xs font-extrabold">
+                {{ moneda(a.monto_neto ?? a.monto_total) }} ·
+                <span class="font-semibold">{{ a.estado === 'Cerrado' ? 'Liquidado' : a.estado === 'Terminado' ? '✓ Terminado' : 'En proceso' }}</span>
+              </span>
+              <app-icon [nombre]="a.estado === 'Terminado' || a.estado === 'Cerrado' ? 'check' : 'cog'" clase="h-3.5 w-3.5 shrink-0 text-emerald-100" />
+            </div>
+          </button>
+        </div>
+
+        <!-- Detalle rápido de la tarjeta seleccionada en cuadrícula -->
+        <div *ngIf="vistaTrabajos() === 'cuadricula' && trabajoSeleccionado() as sel"
+             id="detalle-trabajo-funcionario"
+             class="space-y-2.5 rounded-3xl border border-emerald-200 bg-white p-4 shadow-sm">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" (click)="copiarCodigo(codigoCorteDe(sel), $event)"
+                        class="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-extrabold text-white">
+                  <app-icon nombre="copy" clase="h-2.5 w-2.5" /> {{ codigoCorteDe(sel) }}
+                </button>
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-extrabold" [ngClass]="claseEstado(sel.estado)">{{ sel.estado }}</span>
+              </div>
+              <h3 class="mt-1 text-sm font-extrabold text-slate-900">{{ sel.descripcion_corte }}</h3>
+              <p class="text-xs text-slate-500">
+                {{ sel.empleador?.nombre_completo }} · {{ sel.operacion_maquina }} · {{ sel.cantidad_piezas | number }} pzas
+              </p>
+            </div>
+            <button type="button" (click)="trabajoSeleccionadoId.set(null)" aria-label="Cerrar detalle"
+                    class="rounded-full bg-stone-100 p-1.5 text-slate-500 hover:bg-stone-200">
+              <app-icon nombre="x" clase="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2 border-t border-slate-100 pt-2.5">
+            <button type="button" (click)="whatsapp(sel.empleador?.telefono, sel.empleador?.nombre_completo, sel.descripcion_corte)"
+                    class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700">
+              <app-icon nombre="chat" clase="w-4 h-4 text-emerald-700" /> Contactar
+            </button>
+            <button *ngIf="sel.estado === 'Asignado'" type="button" (click)="iniciar(sel)"
+                    class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-xs font-extrabold text-white">
+              <app-icon nombre="scissors" clase="w-4 h-4" /> Iniciar confección
+            </button>
+            <button *ngIf="sel.estado === 'En Confección'" type="button" (click)="terminar(sel)"
+                    class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-900 px-4 py-2 text-xs font-extrabold text-white">
+              <app-icon nombre="flag" clase="w-4 h-4" /> Marcar terminado
+            </button>
+            <button *ngIf="sel.estado === 'Cerrado'" type="button" (click)="enviarComprobante(sel, $event)"
+                    class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3.5 py-2 text-xs font-bold text-[#183a28]">
+              <app-icon nombre="copy" clase="h-3.5 w-3.5" /> Comprobante
+            </button>
+          </div>
+        </div>
+
+        <!-- Vista Lista -->
+        <ul *ngIf="trabajosEnTab().length > 0 && vistaTrabajos() === 'lista'" class="space-y-3 max-sm:space-y-2">
+          <li *ngFor="let a of trabajosEnTab()" class="space-y-3 rounded-[28px] bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5 max-sm:space-y-2 max-sm:p-3">
             <div class="flex items-start gap-3.5 max-sm:gap-2">
               <app-avatar [nombre]="a.empleador?.nombre_completo" [verificado]="!!a.empleador?.verificado"
                           [icono]="a.empleador?.avatar_icono" [svgId]="a.empleador?.avatar_svg_id" [color]="a.empleador?.avatar_color" [marco]="a.empleador?.avatar_marco" />
@@ -191,7 +317,7 @@
                   · {{ a.cantidad_piezas | number }} pzas
                 </p>
                 <p class="mt-2 text-sm font-extrabold text-emerald-800 max-sm:mt-1">
-                  {{ moneda(a.monto_total) }} <span class="text-xs font-medium text-slate-500">({{ moneda(a.pago_por_pieza) }} por pieza)</span>
+                  {{ moneda(a.monto_neto ?? a.monto_total) }} <span class="text-xs font-medium text-slate-500">({{ moneda(a.pago_por_pieza) }} por pieza)</span>
                 </p>
               </div>
             </div>
@@ -211,9 +337,21 @@
               <p *ngIf="a.estado === 'Terminado'" class="ml-auto inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 max-sm:gap-1">
                 <app-icon nombre="clock" clase="w-3.5 h-3.5 text-amber-600" /> Esperando liquidación
               </p>
+              <button *ngIf="a.estado === 'Cerrado'" type="button" (click)="enviarComprobante(a, $event)"
+                      class="ml-auto inline-flex items-center gap-1 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-bold text-[#183a28]">
+                <app-icon nombre="copy" clase="h-3.5 w-3.5" /> Comprobante
+              </button>
             </div>
           </li>
         </ul>
+
+        <!-- CTA rápido inferior para operación en curso -->
+        <ng-container *ngIf="trabajoSeleccionado() as selCta">
+          <button *ngIf="selCta.estado === 'En Confección'" type="button" (click)="terminar(selCta)"
+                  class="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-800 text-sm font-extrabold text-white shadow-sm active:bg-emerald-900">
+            <app-icon nombre="flag" clase="h-4 w-4" /> Marcar terminado · {{ codigoCorteDe(selCta) }}
+          </button>
+        </ng-container>
 
         <div *ngIf="trabajosCerrados().length > 0" class="space-y-3 max-sm:space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm sm:p-4">

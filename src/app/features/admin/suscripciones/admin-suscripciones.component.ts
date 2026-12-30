@@ -19,12 +19,34 @@ import { AdminBannersComponent } from '../admin-banners/admin-banners.component'
 type Pestana = 'pendientes' | 'activas' | 'historial';
 type Seccion = 'pagos' | 'planes' | 'apariencia' | 'medallas' | 'banners' | 'denuncias';
 
+interface CoincidenciaParcial {
+  transactionId?: string | null;
+  orderId?: string | null;
+  prepayId?: string | null;
+  merchantTradeNo?: string | null;
+  transactionType?: string | null;
+  amount: number;
+  currency: string;
+  transactionTime?: string | null;
+  payerBinanceId?: string | null;
+  payerName?: string | null;
+  motivos?: string[];
+}
+
 interface Verificacion {
   estado: 'coincide' | 'no_coincide' | 'no_encontrado' | 'no_disponible';
   mensaje: string;
   monto_recibido?: number; moneda?: string; monto_esperado?: number;
   moneda_ok?: boolean; monto_ok?: boolean; pagador_ok?: boolean | null;
   verificado_en?: string;
+  status_http?: number;
+  binance_code?: string | null;
+  binance_msg?: string | null;
+  total_movimientos_ventana?: number;
+  tx_id_encontrado?: string | null;
+  order_id_encontrado?: string | null;
+  tipo_tx?: string | null;
+  coincidencias_parciales?: CoincidenciaParcial[];
 }
 
 /**
@@ -208,10 +230,15 @@ export class AdminSuscripcionesComponent implements OnInit {
     this.verificando.set(s.id);
     try {
       const { data, error } = await this.db.functions.invoke('verificar-suscripcion', { body: { suscripcion_id: s.id } });
-      if (error) throw new Error(await this.mensajeDe(error, 'No se pudo verificar.'));
+      if (error) {
+        console.error('[AdminSuscripciones.verificar] Edge error:', error);
+        throw new Error(await this.mensajeDe(error, 'No se pudo verificar.'));
+      }
+      console.info('[AdminSuscripciones.verificar] Resultado:', data?.verificacion);
       this.lista.update(l => l.map(x => x.id === s.id ? { ...x, verificacion: data.verificacion } : x));
       if (data.aprobada) { this.notificar('Pago verificado y suscripción aprobada automáticamente.'); await this.cargar(); }
     } catch (e: any) {
+      console.error('[AdminSuscripciones.verificar] Catch:', e);
       this.notificar(e.message, 'error');
     } finally {
       this.verificando.set(null);

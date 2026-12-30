@@ -1,4 +1,4 @@
-<div class="min-h-screen bg-stone-50 pb-24 text-slate-900">
+<div class="min-h-screen bg-stone-50 pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-slate-900">
   <app-toast [aviso]="aviso()" />
 
   <div class="mx-auto max-w-4xl px-2 sm:px-4 max-sm:px-1">
@@ -190,17 +190,122 @@
       </section>
 
       <!-- ================================================ PRODUCCIÓN -->
-      <section *ngIf="seccion() === 'produccion'" class="space-y-3 max-sm:space-y-2">
-        <div *ngIf="produccionConProgreso().length === 0" class="rounded-[28px] bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 max-sm:p-5">
+      <section *ngIf="seccion() === 'produccion'" class="space-y-3.5 max-sm:space-y-2.5">
+        <!-- Encabezado y selector Cuadrícula | Lista -->
+        <div class="flex items-center justify-between gap-2">
+          <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Control de Producción · Lotes</h1>
+          <div class="inline-flex rounded-xl bg-stone-200/70 p-0.5" role="group" aria-label="Modo de vista">
+            <button type="button" (click)="vistaProduccion.set('cuadricula')"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                    [ngClass]="vistaProduccion() === 'cuadricula' ? 'bg-emerald-700 text-white shadow-2xs' : 'text-slate-600'">
+              Cuadrícula
+            </button>
+            <button type="button" (click)="vistaProduccion.set('lista')"
+                    class="rounded-lg px-2.5 py-1 text-[11px] font-bold transition"
+                    [ngClass]="vistaProduccion() === 'lista' ? 'bg-emerald-700 text-white shadow-2xs' : 'text-slate-600'">
+              Lista
+            </button>
+          </div>
+        </div>
+
+        <!-- Pestañas compactas -->
+        <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Filtrar lotes">
+          <button type="button" role="tab" [attr.aria-selected]="tabProduccion() === 'en_produccion'"
+                  (click)="tabProduccion.set('en_produccion')"
+                  class="rounded-full px-3 py-1.5 text-xs font-bold transition"
+                  [ngClass]="tabProduccion() === 'en_produccion' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 ring-1 ring-stone-200'">
+            En producción ({{ lotesEnProduccion().length }})
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="tabProduccion() === 'asignados'"
+                  (click)="tabProduccion.set('asignados')"
+                  class="rounded-full px-3 py-1.5 text-xs font-bold transition"
+                  [ngClass]="tabProduccion() === 'asignados' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 ring-1 ring-stone-200'">
+            Asignados ({{ lotesAsignados().length }})
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="tabProduccion() === 'terminados'"
+                  (click)="tabProduccion.set('terminados')"
+                  class="rounded-full px-3 py-1.5 text-xs font-bold transition"
+                  [ngClass]="tabProduccion() === 'terminados' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-white text-slate-700 ring-1 ring-stone-200'">
+            Terminados ({{ lotesTerminados().length }})
+          </button>
+        </div>
+
+        <!-- Resumen superior compacto -->
+        <div *ngIf="resumenProduccion() as rp" class="rounded-2xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5">
+          <p class="text-[11px] font-semibold text-emerald-900">Lotes activos:</p>
+          <p class="mt-0.5 text-xs font-bold text-slate-900">
+            {{ rp.enCurso }} en curso · {{ rp.piezas | number }} piezas · <span class="text-emerald-800">R$ {{ rp.monto | number:'1.2-2' }}</span>
+          </p>
+        </div>
+
+        <div *ngIf="lotesEnTab().length === 0" class="rounded-[28px] bg-white p-8 text-center shadow-sm ring-1 ring-slate-200 max-sm:p-5">
           <app-icon nombre="layers" clase="mx-auto h-10 w-10 text-emerald-700" />
-          <p class="mt-3 text-base font-extrabold text-slate-900 max-sm:mt-1.5">No tienes lotes en producción</p>
+          <p class="mt-3 text-base font-extrabold text-slate-900 max-sm:mt-1.5">
+            {{ tabProduccion() === 'terminados' ? 'No hay lotes terminados' : tabProduccion() === 'asignados' ? 'No hay lotes con operaciones asignadas' : 'No tienes lotes en producción' }}
+          </p>
           <p class="mt-1 text-sm text-slate-500 max-sm:mt-0.5">Cuando aceptes el lote de una tienda, aparecerá aquí para dividirlo entre tu equipo.</p>
           <a routerLink="/feed" class="mt-5 inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-800 max-sm:mt-2.5">
             <app-icon nombre="search" clase="w-4 h-4" /> Buscar lotes disponibles
           </a>
         </div>
 
-        <article *ngFor="let l of produccionConProgreso()" class="overflow-hidden rounded-[28px] bg-white shadow-sm ring-1 ring-slate-200">
+        <!-- Vista Cuadrícula (2 columnas, defecto) -->
+        <div *ngIf="lotesEnTab().length > 0 && vistaProduccion() === 'cuadricula'" class="grid grid-cols-2 gap-2.5">
+          <button *ngFor="let l of lotesEnTab()" type="button" (click)="toggleLote(l.id)"
+                  class="flex flex-col justify-between rounded-2xl border p-3 text-left text-white shadow-sm transition active:scale-[0.98]"
+                  [ngClass]="{
+                    'border-emerald-900 bg-[#065f46]': l.estado !== 'Terminado',
+                    'border-emerald-600 bg-[#059669]': l.estado === 'Terminado',
+                    'ring-2 ring-emerald-400 ring-offset-2': loteAbierto() === l.id
+                  }">
+            <div>
+              <p class="line-clamp-1 text-sm font-extrabold uppercase tracking-tight">
+                {{ codigoLoteDe(l) }} · {{ l.descripcion_corte || l.publicacion?.titulo }}
+              </p>
+              <p class="mt-1 line-clamp-1 text-[11px] font-medium text-emerald-100">
+                {{ l.contraparte?.nombre_completo || 'Tienda' }}
+              </p>
+              <p class="mt-0.5 text-[11px] text-emerald-100/90">
+                {{ l.cantidad_piezas | number }} pzs · R$ {{ l.pago_por_pieza | number:'1.2-2' }}/pz
+              </p>
+            </div>
+
+            <div class="mt-2.5 flex items-center justify-between gap-1 border-t border-white/15 pt-2">
+              <span class="truncate text-xs font-extrabold">
+                Total: R$ {{ (l.cantidad_piezas * l.pago_por_pieza) | number:'1.2-2' }} ·
+                <span class="font-semibold">{{ l.estado === 'Terminado' ? '✓ Terminado' : l.progreso + '% Listo' }}</span>
+              </span>
+              <app-icon [nombre]="l.estado === 'Terminado' ? 'check' : 'cog'" clase="h-3.5 w-3.5 shrink-0 text-emerald-100" />
+            </div>
+          </button>
+        </div>
+
+        <!-- Detalle / Sheet del lote seleccionado en cuadrícula -->
+        <article *ngIf="vistaProduccion() === 'cuadricula' && loteSeleccionado() as l"
+                 class="overflow-hidden rounded-[28px] border border-emerald-200 bg-white shadow-sm">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" (click)="copiarCodigo(codigoLoteDe(l), $event)"
+                        class="inline-flex items-center gap-1 rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-extrabold text-white">
+                  <app-icon nombre="copy" clase="h-2.5 w-2.5" /> {{ codigoLoteDe(l) }}
+                </button>
+                <span class="rounded-full px-2 py-0.5 text-[10px] font-extrabold" [ngClass]="claseEstado(l.estado)">{{ etiquetaLote(l) }}</span>
+              </div>
+              <h2 class="mt-1 truncate text-sm font-extrabold text-slate-900">{{ l.descripcion_corte || l.publicacion?.titulo }}</h2>
+              <p class="text-xs text-slate-500">{{ l.contraparte?.nombre_completo }} · {{ l.hechos }} de {{ l.subs.length }} operaciones listas ({{ l.progreso }}%)</p>
+            </div>
+            <button type="button" (click)="loteAbierto.set(null)" aria-label="Cerrar detalle"
+                    class="rounded-full bg-stone-100 p-1.5 text-slate-500 hover:bg-stone-200">
+              <app-icon nombre="x" clase="h-4 w-4" />
+            </button>
+          </div>
+          <ng-container *ngTemplateOutlet="detalleLoteOficina; context: { $implicit: l }"></ng-container>
+        </article>
+
+        <!-- Vista Lista -->
+        <ng-container *ngIf="lotesEnTab().length > 0 && vistaProduccion() === 'lista'">
+        <article *ngFor="let l of lotesEnTab()" class="overflow-hidden rounded-[28px] bg-white shadow-sm ring-1 ring-slate-200">
 
           <!-- Cabecera del lote (acordeón) -->
           <button type="button" (click)="toggleLote(l.id)" [attr.aria-expanded]="loteAbierto() === l.id"
@@ -239,7 +344,15 @@
           </button>
 
           <!-- Detalle desplegable -->
-          <div *ngIf="loteAbierto() === l.id" class="space-y-3 border-t border-slate-100 bg-slate-50/70 p-4 sm:p-5 max-sm:space-y-2 max-sm:p-3">
+          <ng-container *ngIf="loteAbierto() === l.id">
+            <ng-container *ngTemplateOutlet="detalleLoteOficina; context: { $implicit: l }"></ng-container>
+          </ng-container>
+        </article>
+        </ng-container>
+
+        <!-- Template compartido de detalle de lote (sub-cortes, asignar operación, WhatsApp, Lote terminado) -->
+        <ng-template #detalleLoteOficina let-l>
+          <div class="space-y-3 border-t border-slate-100 bg-slate-50/70 p-4 sm:p-5 max-sm:space-y-2 max-sm:p-3">
 
             <p *ngIf="l.subs.length === 0" class="text-sm text-slate-500">
               Aún no dividiste este lote. Asigna cada operación (Overlock, Reta, etc.) a un operario de tu equipo.
@@ -407,7 +520,12 @@
               </button>
             </div>
           </div>
-        </article>
+        </ng-template>
+
+        <a *ngIf="lotesEnTab().length > 0" routerLink="/feed"
+           class="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-800">
+          <app-icon nombre="plus" clase="h-4 w-4" /> Buscar lotes disponibles
+        </a>
       </section>
 
       <!-- ===================================================== EQUIPO Y CONTACTOS (vista unificada) -->

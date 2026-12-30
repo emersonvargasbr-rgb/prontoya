@@ -120,6 +120,37 @@ export class PanelFuncionarioComponent implements OnInit {
 
   trabajosActivos = computed(() => this.asignaciones().filter(a => a.estado !== 'Cerrado'));
   trabajosCerrados = computed(() => this.asignaciones().filter(a => a.estado === 'Cerrado'));
+  trabajosPorCobrar = computed(() => this.asignaciones().filter(a => a.estado === 'Terminado'));
+
+  tabTrabajos = signal<'asignados' | 'completados' | 'por_cobrar'>('asignados');
+  vistaTrabajos = signal<'cuadricula' | 'lista'>('cuadricula');
+  trabajoSeleccionadoId = signal<string | null>(null);
+
+  trabajosEnTab = computed(() => {
+    switch (this.tabTrabajos()) {
+      case 'completados': return this.trabajosCerrados();
+      case 'por_cobrar':  return this.trabajosPorCobrar();
+      default:            return this.trabajosActivos();
+    }
+  });
+
+  trabajoSeleccionado = computed(() => {
+    const id = this.trabajoSeleccionadoId();
+    if (!id) return null;
+    return this.asignaciones().find(a => a.id === id) ?? null;
+  });
+
+  resumenTrabajos = computed(() => {
+    const todas = this.asignaciones();
+    const terminadas = todas.filter(a => a.estado === 'Terminado' || a.estado === 'Cerrado').length;
+    const piezas = this.trabajosActivos().reduce((t, a) => t + Number(a.cantidad_piezas || 0), 0);
+    const monto = this.trabajosActivos().reduce((t, a) => t + Number(a.monto_total || 0), 0);
+    return { terminadas, total: todas.length, piezas, monto };
+  });
+
+  seleccionarTrabajo(id: string) {
+    this.trabajoSeleccionadoId.update(v => (v === id ? null : id));
+  }
 
   ganado = computed(() =>
     this.trabajosCerrados().reduce((t, a) => t + Number(a.monto_neto ?? a.monto_total ?? 0), 0)

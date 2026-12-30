@@ -214,6 +214,34 @@ export class PanelOficinaComponent implements OnInit {
     })
   );
 
+  tabProduccion = signal<'en_produccion' | 'asignados' | 'terminados'>('en_produccion');
+  vistaProduccion = signal<'cuadricula' | 'lista'>('cuadricula');
+
+  lotesEnProduccion = computed(() => this.produccionConProgreso().filter(l => l.estado !== 'Terminado'));
+  lotesAsignados = computed(() => this.produccionConProgreso().filter(l => l.subs.length > 0 && l.estado !== 'Terminado'));
+  lotesTerminados = computed(() => this.produccionConProgreso().filter(l => l.estado === 'Terminado'));
+
+  lotesEnTab = computed(() => {
+    switch (this.tabProduccion()) {
+      case 'asignados':  return this.lotesAsignados();
+      case 'terminados': return this.lotesTerminados();
+      default:           return this.lotesEnProduccion();
+    }
+  });
+
+  loteSeleccionado = computed(() => {
+    const id = this.loteAbierto();
+    if (!id) return null;
+    return this.produccionConProgreso().find(l => l.id === id) ?? null;
+  });
+
+  resumenProduccion = computed(() => {
+    const activos = this.lotesEnProduccion();
+    const piezas = activos.reduce((t, l) => t + Number(l.cantidad_piezas || 0), 0);
+    const monto = activos.reduce((t, l) => t + Number(l.cantidad_piezas || 0) * Number(l.pago_por_pieza || 0), 0);
+    return { enCurso: activos.length, piezas, monto };
+  });
+
   /** Propuestas de tiendas a un anuncio mío "busco_corte". */
   ofertasRecibidas = computed(() =>
     this.lotes().filter(l => l.estado === 'Pendiente' && !l.soyEmisor && l.tipo === 'busco_corte')

@@ -119,6 +119,41 @@ export class PanelTiendaComponent implements OnInit {
     )
   );
 
+  tabPedidos = signal<'solicitados' | 'en_taller' | 'recibidos'>('solicitados');
+  vistaPedidos = signal<'cuadricula' | 'lista'>('cuadricula');
+  loteSeleccionadoId = signal<string | null>(null);
+
+  pedidosEnTaller = computed(() =>
+    this.produccion().filter(l => l.estado === 'Aceptado' || l.estado === 'En Proceso')
+  );
+  pedidosRecibidos = computed(() =>
+    this.lotes().filter(
+      l => ['Terminado', 'Completado'].includes(l.estado) && ['busco_oficina', 'busco_corte'].includes(l.tipo)
+    )
+  );
+  pedidosEnTab = computed(() => {
+    switch (this.tabPedidos()) {
+      case 'en_taller': return this.pedidosEnTaller();
+      case 'recibidos': return this.pedidosRecibidos();
+      default:          return this.produccion();
+    }
+  });
+  loteSeleccionado = computed(() => {
+    const id = this.loteSeleccionadoId();
+    if (!id) return null;
+    return this.lotes().find(l => l.id === id) ?? null;
+  });
+  resumenPedidos = computed(() => {
+    const lista = this.produccion();
+    const piezas = lista.reduce((t, l) => t + Number(l.cantidad_piezas || 0), 0);
+    const monto = lista.reduce((t, l) => t + Number(l.cantidad_piezas || 0) * Number(l.pago_por_pieza || 0), 0);
+    return { lotes: lista.length, piezas, monto };
+  });
+
+  seleccionarPedido(id: string) {
+    this.loteSeleccionadoId.update(v => (v === id ? null : id));
+  }
+
   /** Oficinas que se postularon a mis lotes. */
   solicitudesLotes = computed(() =>
     this.lotes().filter(
