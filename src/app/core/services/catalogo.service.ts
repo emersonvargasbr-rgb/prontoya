@@ -7,13 +7,14 @@ import {
   ItemCosmetico,
   LOGROS,
   LogroDef,
+  PATRONES_DINAMICOS,
   PATRONES_PORTADA,
   cosmeticoDesbloqueado,
   logroDesdeFila,
 } from '../utils/gamificacion';
 import { PLANES, planVigente, rangoCosmeticos as calcularRango } from '../utils/planes';
-import { ICONOS_DINAMICOS } from '../../shared/components/icon.component';
-import { validarAvatarSvg } from '../utils/svg-seguro';
+import { DefinicionIcono, ICONOS_DINAMICOS } from '../../shared/components/icon.component';
+import { validarAvatarSvg, validarPatronCss } from '../utils/svg-seguro';
 
 
 export type TipoCosmetico = 'color' | 'patron' | 'icono' | 'marco';
@@ -22,6 +23,16 @@ export type TierCosmetico = 'basico' | 'pro' | 'gold';
 export const TIER_NIVEL: Record<TierCosmetico, number> = { basico: 1, pro: 2, gold: 3 };
 export const NIVEL_TIER: Record<number, TierCosmetico> = { 1: 'basico', 2: 'pro', 3: 'gold' };
 
+export interface PayloadCosmetico {
+  viewBox?: string;
+  paths?: string[];
+  fills?: (string | null)[];
+  cssBackground?: string;
+  backgroundSize?: string;
+  backgroundPosition?: string;
+  backgroundRepeat?: string;
+}
+
 export interface FilaCosmetico {
   tipo: TipoCosmetico;
   id: string;
@@ -29,7 +40,7 @@ export interface FilaCosmetico {
   nombre: string | null;
   activo: boolean;
   orden: number;
-  payload: { viewBox?: string; paths?: string[] } | null;
+  payload: PayloadCosmetico | null;
   seguidores_min: number | null;
   pista: string | null;
   disponible_desde: string | null;
@@ -73,14 +84,19 @@ export class CatalogoService {
       this.errorCarga.set(null);
       try {
         const [cos, log] = await Promise.all([
-          this.db.from('cosmeticos').select('*').order('orden', { ascending: true }),
+          this.db
+            .from('cosmeticos')
+            .select('id, tipo, tier, nombre, activo, orden, payload, seguidores_min, pista, disponible_desde, disponible_hasta')
+            .order('orden', { ascending: true }),
           this.db.from('logros').select('*').order('orden', { ascending: true }),
         ]);
         if (cos.error) throw cos.error;
         if (log.error) throw log.error;
 
-        this.filas.set((cos.data ?? []) as FilaCosmetico[]);
-        this.registrarIconos((cos.data ?? []) as FilaCosmetico[]);
+        const filasCos = (cos.data ?? []) as FilaCosmetico[];
+        this.filas.set(filasCos);
+        this.registrarIconos(filasCos);
+        this.registrarPatrones(filasCos);
         this.filasLogros.set(log.data ?? []);
       } catch (e: any) {
         const msg = e?.message || 'No se pudo cargar el catálogo desde la base de datos.';
@@ -99,14 +115,33 @@ export class CatalogoService {
 
   /** Avatares guardados como paths: se registran para que <app-icon> / <app-avatar> los dibujen. */
   private registrarIconos(filas: FilaCosmetico[]) {
-    const mapa: Record<string, { viewBox: string; paths: string[] }> = {};
+    const mapa: Record<string, DefinicionIcono> = {};
     for (const f of filas) {
       if (f.tipo !== 'icono' || !f.payload?.paths?.length) continue;
       const vb = f.payload.viewBox ?? '0 0 100 100';
       if (validarAvatarSvg(vb, f.payload.paths) !== null) continue;   // defensa: nunca pintar algo inválido
-      mapa[f.id] = { viewBox: vb, paths: f.payload.paths };
+      const def: DefinicionIcono = { viewBox: vb, paths: f.payload.paths };
+      if (Array.isArray(f.payload.fills) && f.payload.fills.some(Boolean)) {
+        def.fills = f.payload.fills;
+      }
+      mapa[f.id] = def;
     }
     ICONOS_DINAMICOS.set(mapa);
+  }
+
+  /** Patrones dinámicos guardados en `cosmeticos.payload`: se registran para `estiloPortada()`. */
+  private registrarPatrones(filas: FilaCosmetico[]) {
+    PATRONES_DINAMICOS.clear();
+    for (const f of filas) {
+      if (f.tipo !== 'patron' || !f.payload?.cssBackground) continue;
+      if (validarPatronCss(f.payload.cssBackground) !== null) continue;
+      PATRONES_DINAMICOS.set(f.id.toLowerCase(), {
+        backgroundImage: f.payload.cssBackground,
+        backgroundSize: f.payload.backgroundSize || undefined,
+        backgroundPosition: f.payload.backgroundPosition || undefined,
+        backgroundRepeat: f.payload.backgroundRepeat || undefined,
+      });
+    }
   }
 
   // ---------------------------------------------------------- reglas de visibilidad
@@ -125,19 +160,18 @@ export class CatalogoService {
     aplicar: (b: T, f: FilaCosmetico) => T,
   ): T[] {
     const filas = this.filas().filter(f => f.tipo === tipo);
-    const mapa = new Map(filas.map(f => [f.id.toLowerCase(), f]));
-    const salida: T[] = [];
-    for (const b of base) {
-      const f = mapa.get(b.id.toLowerCase());
-      if (!f) { salida.push(b); continue; }
-      if (this.visible(f)) salida.push(aplicar(b, f));
+    // Si la tabla en BD ya tiene filas para este tipo, la BD es la fuente única de verdad
+    if (filas.length > 0) {
+      const mapaBase = new Map(base.map(b => [b.id.toLowerCase(), b]));
+      return filas
+        .filter(f => this.visible(f))
+        .sort((a, b) => a.orden - b.orden)
+        .map(f => {
+          const b = mapaBase.get(f.id.toLowerCase());
+          return b ? aplicar(b, f) : desdeFila(f);
+        });
     }
-    const baseIds = new Set(base.map(b => b.id.toLowerCase()));
-    filas
-      .filter(f => !baseIds.has(f.id.toLowerCase()) && this.visible(f))
-      .sort((a, b) => a.orden - b.orden)
-      .forEach(f => salida.push(desdeFila(f)));
-    return salida;
+    return base;
   }
 
   // ---------------------------------------------------------------- catálogos

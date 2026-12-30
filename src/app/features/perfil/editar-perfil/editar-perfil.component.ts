@@ -69,6 +69,7 @@ export class EditarPerfilComponent implements OnInit {
   guardando = signal(false);
   aviso = signal<Aviso | null>(null);
   errorGuardado = signal<string | null>(null);
+  avisoObsoletos = signal<string | null>(null);
   private timerAviso: ReturnType<typeof setTimeout> | null = null;
 
   /** Lo que está guardado en la base de datos. */
@@ -113,7 +114,11 @@ export class EditarPerfilComponent implements OnInit {
     const { data: { user } } = await this.db.auth.getUser();
     if (!user) { this.router.navigate(['/login']); return; }
     this.usuarioId = user.id;
-    await Promise.all([this.cargar(), this.cargarSuscripcion(), this.plan.cargar(), this.catalogo.cargar()]);
+    await Promise.all([this.cargar(), this.cargarSuscripcion(), this.plan.cargar(), this.catalogo.cargar(true)]);
+    if (this.base()) {
+      this.form = this.extraer(this.base());
+      this.original = JSON.stringify(this.form);
+    }
   }
 
   private async cargar() {
@@ -165,10 +170,43 @@ export class EditarPerfilComponent implements OnInit {
     out.color_portada = out.color_portada || '#134e4a';
     out.color_texto_portada = '#ffffff';
     out.patron_portada = out.patron_portada || 'liso';
-    out.avatar_icono = out.avatar_icono || src.avatar_svg_id || null;
+    // Nunca copiar avatar_svg_id ('tira' o URL de Google) en avatar_icono
+    out.avatar_icono = out.avatar_icono || null;
     out.avatar_marco = out.avatar_marco || 'nivel';
     out.insignias_destacadas = [...(out.insignias_destacadas ?? [])];
     out.maquinas_maneja = this.normalizarMaquinas(out.maquinas_maneja);
+
+    const obsoletos: string[] = [];
+    const normId = (v: unknown) => String(v ?? '').trim().toLowerCase();
+    const filasCat = this.catalogo.filas();
+    if (filasCat.length > 0) {
+      const tieneEnCat = (tipo: string, val: unknown) => {
+        const n = normId(val);
+        if (!n) return true;
+        return filasCat.some(f => f.tipo === tipo && f.activo !== false && normId(f.id) === n);
+      };
+      if (!tieneEnCat('color', out.color_portada)) {
+        obsoletos.push(`Color "${out.color_portada}"`);
+        out.color_portada = '#134e4a';
+      }
+      if (!tieneEnCat('patron', out.patron_portada)) {
+        obsoletos.push(`Patrón "${out.patron_portada}"`);
+        out.patron_portada = 'liso';
+      }
+      if (!tieneEnCat('icono', out.avatar_icono)) {
+        obsoletos.push(`Ícono "${out.avatar_icono}"`);
+        out.avatar_icono = null;
+      }
+      if (!tieneEnCat('marco', out.avatar_marco)) {
+        obsoletos.push(`Marco "${out.avatar_marco}"`);
+        out.avatar_marco = 'nivel';
+      }
+    }
+    this.avisoObsoletos.set(
+      obsoletos.length > 0
+        ? `Ajustamos automáticamente ${obsoletos.join(', ')} porque ya no está en el catálogo vigente.`
+        : null
+    );
     if ('cantidad_maquinas' in out) out.cantidad_maquinas = Number(out.cantidad_maquinas) || 0;
     if ('cantidad_operarios' in out) out.cantidad_operarios = Number(out.cantidad_operarios) || 0;
     if ('cep' in out) out.cep = out.cep ?? '';
@@ -317,6 +355,9 @@ export class EditarPerfilComponent implements OnInit {
   }
 
   private formatearErrorSupabase(e: any): string {
+    if (e?.code === 'P0001' && typeof e?.message === 'string' && e.message.toLowerCase().includes('catálogo')) {
+      return `${e.message}. Cambia o quita esa opción en Apariencia e intenta guardar de nuevo.`;
+    }
     const partes: string[] = [];
     if (e?.status) partes.push(`HTTP ${e.status}`);
     if (e?.code) partes.push(`código ${e.code}`);

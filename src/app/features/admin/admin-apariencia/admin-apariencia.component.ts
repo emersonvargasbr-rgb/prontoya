@@ -7,7 +7,7 @@ import { UI, mensajeAmigable } from '../../../core/utils/helpers';
 import {
   AVATAR_ILUSTRACIONES, AVATAR_MARCOS, COLORES_PORTADA, PATRONES_PORTADA, estiloPortada,
 } from '../../../core/utils/gamificacion';
-import { parsearPaths, validarAvatarSvg } from '../../../core/utils/svg-seguro';
+import { parsearFills, parsearPaths, validarAvatarSvg, validarPatronCss } from '../../../core/utils/svg-seguro';
 import { IconComponent } from '../../../shared/components/icon.component';
 import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
@@ -25,11 +25,15 @@ interface ItemAdmin {
   hasta: string;
   viewBox: string;
   paths: string;   // una línea = un path
+  fills: string;   // opcional: una línea = #rrggbb o vacío
+  cssBackground: string;
+  backgroundSize: string;
   esDefecto: boolean;
   nuevo: boolean;
 }
 
 const ID_AVATAR = /^avatar-[a-z0-9]+(-[a-z0-9]+)*$/;
+const ID_PATRON = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 const aLocal = (iso: string | null) => {
@@ -74,7 +78,14 @@ export class AdminAparienciaComponent implements OnInit {
   ]);
 
   lista = computed(() => this.items(this.tipo()));
-  puedeCrear = computed(() => this.tipo() === 'icono' || this.tipo() === 'color');
+  puedeCrear = computed(() => this.tipo() === 'icono' || this.tipo() === 'color' || this.tipo() === 'patron');
+
+  readonly presetsPatron = [
+    { nombre: 'Puntos', css: 'radial-gradient(rgba(255,255,255,.22) 1.5px, transparent 1.5px)', size: '14px 14px' },
+    { nombre: 'Rayas', css: 'repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 6px, transparent 6px 14px)', size: '' },
+    { nombre: 'Cuadrícula', css: 'linear-gradient(rgba(255,255,255,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.10) 1px, transparent 1px)', size: '18px 18px' },
+    { nombre: 'Brillo', css: 'linear-gradient(120deg, rgba(255,255,255,.28), transparent 45%, rgba(255,255,255,.15) 75%, transparent)', size: '' },
+  ];
 
   constructor(private supabaseService: SupabaseService, readonly catalogo: CatalogoService) {}
 
@@ -107,7 +118,8 @@ export class AdminAparienciaComponent implements OnInit {
       const f = porId.get(d.id);
       out.push(f ? this.desdeFila(f, true) : {
         tipo, id: d.id, nombre: d.nombre, tier: NIVEL_TIER[d.nivelMin] ?? 'basico', orden: i + 1, activo: true,
-        seguidores_min: d.seguidoresMin ?? null, pista: d.pista ?? '', desde: '', hasta: '', viewBox: '', paths: '',
+        seguidores_min: d.seguidoresMin ?? null, pista: d.pista ?? '', desde: '', hasta: '',
+        viewBox: '', paths: '', fills: '', cssBackground: '', backgroundSize: '',
         esDefecto: true, nuevo: false,
       });
       porId.delete(d.id);
@@ -121,7 +133,11 @@ export class AdminAparienciaComponent implements OnInit {
       tipo: f.tipo, id: f.id, nombre: f.nombre ?? f.id, tier: f.tier, orden: f.orden ?? 0, activo: f.activo !== false,
       seguidores_min: f.seguidores_min, pista: f.pista ?? '',
       desde: aLocal(f.disponible_desde), hasta: aLocal(f.disponible_hasta),
-      viewBox: f.payload?.viewBox ?? '', paths: (f.payload?.paths ?? []).join('\n'),
+      viewBox: f.payload?.viewBox ?? '',
+      paths: (f.payload?.paths ?? []).join('\n'),
+      fills: (f.payload?.fills ?? []).map(x => x ?? '').join('\n'),
+      cssBackground: f.payload?.cssBackground ?? '',
+      backgroundSize: f.payload?.backgroundSize ?? '',
       esDefecto, nuevo: false,
     };
   }
@@ -133,24 +149,54 @@ export class AdminAparienciaComponent implements OnInit {
     this.pegado = '';
     this.errorSvg.set(null);
     this.editando.set({
-      tipo: t, id: t === 'color' ? '#' : 'avatar-', nombre: '', tier: 'pro', orden, activo: true,
-      seguidores_min: null, pista: '', desde: '', hasta: '', viewBox: '0 0 100 100', paths: '',
-      esDefecto: false, nuevo: true,
+      tipo: t,
+      id: t === 'color' ? '#' : t === 'icono' ? 'avatar-' : '',
+      nombre: '',
+      tier: 'pro',
+      orden,
+      activo: true,
+      seguidores_min: null,
+      pista: '',
+      desde: '',
+      hasta: '',
+      viewBox: '0 0 100 100',
+      paths: '',
+      fills: '',
+      cssBackground: t === 'patron' ? this.presetsPatron[0].css : '',
+      backgroundSize: t === 'patron' ? this.presetsPatron[0].size : '',
+      esDefecto: false,
+      nuevo: true,
     });
   }
 
   editar(i: ItemAdmin) { this.pegado = ''; this.errorSvg.set(null); this.editando.set({ ...i }); }
   cerrar() { this.editando.set(null); }
 
-  /** Del SVG completo sólo se toman el viewBox y los atributos d de los <path>: nunca el HTML. */
+  /** Del SVG completo sólo se toman el viewBox y los atributos d (y fill opcional) de los <path>: nunca el HTML. */
   extraerDePegado() {
     const f = this.editando();
     if (!f) return;
     const vb = /viewBox\s*=\s*["']([^"']+)["']/i.exec(this.pegado)?.[1]?.trim().replace(/[\s,]+/g, ' ');
-    const ds = [...this.pegado.matchAll(/\sd\s*=\s*"([^"]+)"/gi)].map(m => m[1].trim());
+    const pathTags = [...this.pegado.matchAll(/<path\b[^>]*>/gi)].map(m => m[0]);
+    const ds: string[] = [];
+    const fs: string[] = [];
+    if (pathTags.length > 0) {
+      for (const tag of pathTags) {
+        const dMatch = /\sd\s*=\s*["']([^"']+)["']/i.exec(tag);
+        if (!dMatch) continue;
+        ds.push(dMatch[1].trim());
+        const fillMatch = /\sfill\s*=\s*["'](#[0-9a-fA-F]{3,6})["']/i.exec(tag);
+        fs.push(fillMatch ? fillMatch[1] : '');
+      }
+    } else {
+      for (const m of this.pegado.matchAll(/\sd\s*=\s*["']([^"']+)["']/gi)) {
+        ds.push(m[1].trim());
+      }
+    }
     if (!vb || ds.length === 0) { this.errorSvg.set('No encontré un viewBox y al menos un path con d="…".'); return; }
     f.viewBox = vb;
     f.paths = ds.join('\n');
+    if (fs.some(Boolean)) f.fills = fs.join('\n');
     this.errorSvg.set(validarAvatarSvg(vb, ds));
     this.pegado = '';
   }
@@ -162,6 +208,21 @@ export class AdminAparienciaComponent implements OnInit {
   }
 
   pathsDe(f: ItemAdmin): string[] { return parsearPaths(f.paths); }
+  fillsDe(f: ItemAdmin): (string | null)[] { return parsearFills(f.fills, this.pathsDe(f).length); }
+
+  aplicarPresetPatron(f: ItemAdmin, p: { css: string; size: string }) {
+    f.cssBackground = p.css;
+    f.backgroundSize = p.size;
+  }
+
+  previewPatron(f: ItemAdmin): Record<string, string> {
+    if (f.cssBackground.trim()) {
+      const out: Record<string, string> = { backgroundColor: '#134e4a', backgroundImage: f.cssBackground.trim() };
+      if (f.backgroundSize.trim()) out['backgroundSize'] = f.backgroundSize.trim();
+      return out;
+    }
+    return estiloPortada('#134e4a', f.id);
+  }
 
   async guardar() {
     const f = this.editando();
@@ -171,16 +232,27 @@ export class AdminAparienciaComponent implements OnInit {
     if (f.nuevo) {
       if (f.tipo === 'icono' && !ID_AVATAR.test(id)) return this.notificar('El código del avatar debe ser como "avatar-zorro" (minúsculas, números y guiones).', 'error');
       if (f.tipo === 'color' && !HEX.test(id)) return this.notificar('El color debe ser hexadecimal, por ejemplo #0d9488.', 'error');
+      if (f.tipo === 'patron' && !ID_PATRON.test(id)) return this.notificar('El código del patrón debe usar minúsculas, números y guiones (ej: "malla-fina").', 'error');
       if (this.lista().some(i => i.id.toLowerCase() === id.toLowerCase())) return this.notificar('Ya existe un elemento con ese código.', 'error');
     }
     if (!f.nombre.trim()) return this.notificar('Ponle un nombre.', 'error');
 
-    let payload: { viewBox: string; paths: string[] } | null = null;
+    let payload: Record<string, unknown> | null = null;
     if (f.tipo === 'icono' && (f.nuevo || !f.esDefecto)) {
       const paths = parsearPaths(f.paths);
       const err = validarAvatarSvg(f.viewBox, paths);
       if (err) { this.errorSvg.set(err); return this.notificar(err, 'error'); }
-      payload = { viewBox: f.viewBox.trim(), paths };
+      const fills = parsearFills(f.fills, paths.length);
+      payload = fills.some(Boolean)
+        ? { viewBox: f.viewBox.trim(), paths, fills }
+        : { viewBox: f.viewBox.trim(), paths };
+    } else if (f.tipo === 'patron' && (f.nuevo || !f.esDefecto || f.cssBackground.trim())) {
+      const err = validarPatronCss(f.cssBackground);
+      if (err) return this.notificar(err, 'error');
+      payload = {
+        cssBackground: f.cssBackground.trim(),
+        ...(f.backgroundSize.trim() ? { backgroundSize: f.backgroundSize.trim() } : {}),
+      };
     }
     if (f.desde && f.hasta && new Date(f.hasta) <= new Date(f.desde)) return this.notificar('La fecha de fin debe ser posterior a la de inicio.', 'error');
 

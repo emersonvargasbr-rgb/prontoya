@@ -35,3 +35,28 @@ export function validarAvatarSvg(viewBox: string, paths: string[]): string | nul
   if (i >= 0) return `El path ${i + 1} contiene caracteres no permitidos o es demasiado largo. Pega sólo el valor del atributo d="…".`;
   return null;
 }
+
+const RE_HEX_CORTO_LARGO = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+export function parsearFills(texto: string, cantidadPaths: number): (string | null)[] {
+  const lineas = (texto ?? '').split(/\r?\n/).map(l => l.trim());
+  const out: (string | null)[] = [];
+  for (let i = 0; i < cantidadPaths; i++) {
+    const val = lineas[i] ?? '';
+    out.push(val && RE_HEX_CORTO_LARGO.test(val) ? val : null);
+  }
+  return out;
+}
+
+export function validarPatronCss(cssBackground: string): string | null {
+  const v = (cssBackground ?? '').trim();
+  if (!v) return 'Ingresa un gradiente CSS válido para el patrón.';
+  if (v.length > 1000) return 'El patrón CSS es demasiado largo (máximo 1000 caracteres).';
+  if (/(url\s*\(|expression|javascript:|;|<|>)/i.test(v)) {
+    return 'Por seguridad no se permiten URLs externas, punto y coma ni scripts.';
+  }
+  if (!/^(repeating-)?(linear|radial|conic)-gradient\(/i.test(v)) {
+    return 'El patrón debe iniciar con linear-gradient, repeating-linear-gradient, radial-gradient o conic-gradient.';
+  }
+  return null;
+}

@@ -7,11 +7,11 @@
   <section *ngIf="!editando()" class="space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-xs text-slate-500">
-        <ng-container *ngIf="puedeCrear()">Puedes crear elementos nuevos.</ng-container>
-        <ng-container *ngIf="!puedeCrear()">Los patrones y marcos nuevos necesitan CSS en el código; aquí ajustas nivel, orden, visibilidad y fechas.</ng-container>
+        <ng-container *ngIf="puedeCrear()">Puedes crear avatares SVG, colores y patrones de portada directamente en la base de datos.</ng-container>
+        <ng-container *ngIf="!puedeCrear()">Aquí ajustas nivel, orden, visibilidad y fechas de los marcos.</ng-container>
       </p>
       <button *ngIf="puedeCrear()" type="button" (click)="nuevo()" [ngClass]="ui.btnPrimario" class="!text-xs">
-        <app-icon nombre="plus" clase="w-3.5 h-3.5" /> {{ tipo() === 'icono' ? 'Nuevo avatar' : 'Nuevo color' }}
+        <app-icon nombre="plus" clase="w-3.5 h-3.5" /> {{ tipo() === 'icono' ? 'Nuevo avatar' : tipo() === 'color' ? 'Nuevo color' : 'Nuevo patrón' }}
       </button>
     </div>
 
@@ -94,8 +94,28 @@
         <label [ngClass]="ui.etiqueta">Paths (uno por línea: sólo el valor de d)
           <textarea [(ngModel)]="f.paths" (ngModelChange)="alCambiarSvg()" rows="6" [ngClass]="ui.input" class="font-mono text-xs"></textarea>
         </label>
+        <label [ngClass]="ui.etiqueta">Colores por path, opcional (uno por línea en #rrggbb; vacío = color automático)
+          <textarea [(ngModel)]="f.fills" rows="3" [ngClass]="ui.input" class="font-mono text-xs" placeholder="#0f766e&#10;#f59e0b"></textarea>
+        </label>
         <p *ngIf="errorSvg()" class="rounded-lg bg-rose-50 p-2 text-xs font-medium text-rose-700">{{ errorSvg() }}</p>
-        <p class="text-[11px] text-slate-500">Por seguridad no se aceptan scripts, imágenes ni estilos: sólo trazos. El servidor valida lo mismo.</p>
+        <p class="text-[11px] text-slate-500">Por seguridad no se aceptan scripts, imágenes ni estilos: sólo trazos y colores hex. El servidor valida lo mismo.</p>
+      </div>
+
+      <!-- Patrón de portada dinámico -->
+      <div *ngIf="f.tipo === 'patron' && (f.nuevo || !f.esDefecto)" [ngClass]="ui.card" class="space-y-3 p-4">
+        <h3 class="text-sm font-bold">Diseño del patrón (gradiente CSS)</h3>
+        <div class="flex flex-wrap gap-1.5">
+          <button *ngFor="let p of presetsPatron" type="button" (click)="aplicarPresetPatron(f, p)"
+                  class="rounded-full bg-stone-100 px-3 py-1 text-[11px] font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800">
+            Usar {{ p.nombre }}
+          </button>
+        </div>
+        <label [ngClass]="ui.etiqueta">cssBackground (solo gradientes CSS)
+          <textarea [(ngModel)]="f.cssBackground" rows="3" [ngClass]="ui.input" class="font-mono text-xs" placeholder="radial-gradient(rgba(255,255,255,.22) 1.5px, transparent 1.5px)"></textarea>
+        </label>
+        <label [ngClass]="ui.etiqueta">backgroundSize (opcional)
+          <input type="text" [(ngModel)]="f.backgroundSize" [ngClass]="ui.inputGrande" class="font-mono" placeholder="Ej: 14px 14px">
+        </label>
       </div>
 
       <div class="flex gap-2">
@@ -111,12 +131,12 @@
         <ng-container [ngSwitch]="f.tipo">
           <ng-container *ngSwitchCase="'icono'">
             <svg *ngIf="f.nuevo || !f.esDefecto; else integrado" [attr.viewBox]="f.viewBox || '0 0 100 100'" class="h-24 w-24 text-teal-800" fill="currentColor" aria-hidden="true">
-              <path *ngFor="let d of pathsDe(f)" [attr.d]="d" />
+              <path *ngFor="let d of pathsDe(f); let idx = index" [attr.d]="d" [attr.fill]="fillsDe(f)[idx] || 'currentColor'" />
             </svg>
             <ng-template #integrado><app-icon [nombre]="f.id" clase="h-24 w-24 text-teal-800" /></ng-template>
           </ng-container>
           <span *ngSwitchCase="'color'" class="h-20 w-full rounded-xl" [style.background]="f.id"></span>
-          <span *ngSwitchCase="'patron'" class="h-20 w-full rounded-xl" [ngStyle]="estiloPortada('#134e4a', f.id)"></span>
+          <span *ngSwitchCase="'patron'" class="h-20 w-full rounded-xl" [ngStyle]="previewPatron(f)"></span>
           <app-icon *ngSwitchDefault nombre="shield" clase="h-16 w-16 text-teal-800" />
         </ng-container>
         <p class="text-sm font-bold">{{ f.nombre || 'Sin nombre' }}</p>

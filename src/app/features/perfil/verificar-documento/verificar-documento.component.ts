@@ -182,9 +182,7 @@ export class VerificarDocumentoComponent implements OnInit {
 
     this.guardando.set(true);
     try {
-      let verificadoCnpj = false;
-      let estadoDoc: 'verificado' | 'pendiente' = 'pendiente';
-      let mensajeExito = `${this.tipoDoc()} registrado correctamente para verificación.`;
+      let mensajeExito = `${this.tipoDoc()} verificado correctamente.`;
 
       if (esEmp) {
         const consulta = await this.brasilApi.consultarDocumento(digitos);
@@ -202,23 +200,23 @@ export class VerificarDocumentoComponent implements OnInit {
         }
 
         if (situacion === 'ATIVA') {
-          verificadoCnpj = true;
-          estadoDoc = 'verificado';
           mensajeExito = 'CNPJ verificado en la base pública.';
         }
       }
 
+      const { data: rpcRes, error } = await this.db.rpc('verificar_documento', {
+        p_documento: digitos,
+      });
+      if (error) throw error;
+
       const cambios: Record<string, unknown> = {
         documento: digitos,
-        documento_tipo: esEmp ? 'cnpj' : 'cpf',
-        documento_verificado: verificadoCnpj,
-        verificado: verificadoCnpj ? true : !!p.verificado,
-        estado_documento: estadoDoc,
+        documento_tipo: (rpcRes as any)?.tipo ?? (esEmp ? 'cnpj' : 'cpf'),
+        documento_verificado: true,
+        verificado: true,
+        estado_documento: 'verificado',
       };
       if (esEmp) cambios['cnpj'] = digitos;
-
-      const { error } = await this.db.from('perfiles').update(cambios).eq('id', p.id);
-      if (error) throw error;
 
       this.documento = this.brasilApi.formatearDocumento(digitos);
       this.perfil.update(curr => ({ ...curr, ...cambios }));
@@ -228,6 +226,11 @@ export class VerificarDocumentoComponent implements OnInit {
       this.notificar(mensajeExito);
       setTimeout(() => this.router.navigate([this.rutaVolver()]), 1000);
     } catch (e: any) {
+      console.error('[VerificarDocumento.enviar] Error Supabase:', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
       this.error.set(mensajeAmigable(e, `No pudimos guardar tu ${this.tipoDoc()}. Intenta nuevamente.`));
     } finally {
       this.guardando.set(false);

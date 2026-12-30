@@ -326,8 +326,26 @@ export function cosmeticoDesbloqueado(
 }
 
 /** Estilo CSS de la portada (color + patrón), listo para [ngStyle]. */
+export interface PatronDinamicoCss {
+  backgroundImage: string;
+  backgroundSize?: string;
+  backgroundPosition?: string;
+  backgroundRepeat?: string;
+}
+
+/** Patrones creados desde el Panel Admin (tabla `cosmeticos`). */
+export const PATRONES_DINAMICOS = new Map<string, PatronDinamicoCss>();
+
 export function estiloPortada(color?: string | null, patron?: string | null): Record<string, string> {
   const c = color || '#134e4a';
+  const dyn = patron ? PATRONES_DINAMICOS.get(patron.toLowerCase()) : undefined;
+  if (dyn) {
+    const out: Record<string, string> = { backgroundColor: c, backgroundImage: dyn.backgroundImage };
+    if (dyn.backgroundSize) out['backgroundSize'] = dyn.backgroundSize;
+    if (dyn.backgroundPosition) out['backgroundPosition'] = dyn.backgroundPosition;
+    if (dyn.backgroundRepeat) out['backgroundRepeat'] = dyn.backgroundRepeat;
+    return out;
+  }
   switch (patron) {
     case 'diagonales':
       return { backgroundColor: c, backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,.10) 0 6px, transparent 6px 14px)' };
