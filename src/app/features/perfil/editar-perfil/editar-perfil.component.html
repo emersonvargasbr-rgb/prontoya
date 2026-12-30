@@ -321,15 +321,44 @@
       </section>
 
       <!-- ================================================ DOCUMENTO Y UBICACIÓN -->
-      <section [ngClass]="ui.card" class="space-y-4 p-4">
+      <section id="verificar-documento" [ngClass]="ui.card" class="space-y-4 p-4">
         <h2 class="text-sm font-bold">{{ esEmpresa ? 'Datos de la empresa' : 'Documento' }}</h2>
 
         <div class="flex items-center justify-between gap-3 rounded-lg border p-3" [ngClass]="docVerificado() ? 'border-teal-200 bg-teal-50/60' : 'border-amber-200 bg-amber-50/60'">
           <p class="flex items-center gap-2 text-sm font-semibold" [ngClass]="docVerificado() ? 'text-teal-900' : 'text-amber-900'">
             <app-icon [nombre]="docVerificado() ? 'verified' : 'alert'" clase="w-5 h-5 shrink-0" />
             {{ docVerificado() ? docTipo() + ' verificado' : 'Falta verificar tu ' + docTipo() }}
+            <span *ngIf="docVerificado() && base()?.documento" class="font-mono text-xs font-normal opacity-80">
+              ({{ brasilApi.formatearDocumento(base()?.documento) }})
+            </span>
           </p>
-          <a routerLink="/verificar-documento" [queryParams]="{ volver: '/editar-perfil' }" [ngClass]="ui.btnSecundario" class="!px-3 !py-1.5 !text-xs">{{ docVerificado() ? 'Ver' : 'Verificar' }}</a>
+        </div>
+
+        <div *ngIf="!docVerificado()" class="space-y-2.5 rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+          <label [ngClass]="ui.etiqueta">
+            {{ esEmpresa ? 'Número de CNPJ (14 dígitos)' : 'Número de CPF (11 dígitos)' }}
+            <input #inputDocumentoVerif
+                   type="text"
+                   [(ngModel)]="documentoVerifInput"
+                   name="documento_verif"
+                   maxlength="18"
+                   (blur)="formatearDocumentoVerif()"
+                   [placeholder]="esEmpresa ? '00.000.000/0000-00' : '000.000.000-00'"
+                   [ngClass]="ui.inputGrande"
+                   class="font-mono">
+          </label>
+          <p class="text-[11px] text-slate-500">
+            {{ esEmpresa
+              ? 'Validamos el CNPJ en BrasilAPI pública y comprobamos que no esté duplicado.'
+              : 'Validamos el CPF (módulo 11) y su unicidad en la plataforma.' }}
+          </p>
+          <button type="button"
+                  (click)="verificarDocumentoEnPerfil()"
+                  [disabled]="verificandoDoc() || !documentoVerifInput.trim()"
+                  [ngClass]="ui.btnPrimario"
+                  class="w-full sm:w-auto">
+            {{ verificandoDoc() ? 'Validando...' : 'Validar y guardar ' + docTipo() }}
+          </button>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2" *ngIf="esEmpresa">

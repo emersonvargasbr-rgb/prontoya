@@ -216,6 +216,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   operacionesAdjudicadas = signal<OperacionFinanciera[]>([]);
   cortesAsignados = signal<OperacionFinanciera[]>([]);
   vistaFinanzas = signal<'manuales' | 'adjudicados' | 'asignados'>('manuales');
+  mostrarResumenGrid = signal(true);
   equipoConectado = signal<PersonaVinculada[]>([]);
   seguidos = signal<PersonaVinculada[]>([]);
 
@@ -414,6 +415,51 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
   adjudicadosFiltrados = computed(() => this.filtrarOperacionesLista(this.operacionesAdjudicadas()));
   asignadosFiltrados = computed(() => this.filtrarOperacionesLista(this.cortesAsignados()));
+
+  circunferenciaAnillo(radio = 22): number {
+    return +(2 * Math.PI * radio).toFixed(2);
+  }
+
+  dashOffsetAnillo(pct: number, radio = 22): number {
+    const circ = 2 * Math.PI * radio;
+    const p = Math.max(0, Math.min(100, Number(pct || 0)));
+    return +(circ * (1 - p / 100)).toFixed(2);
+  }
+
+  pctPagadoOp(op: OperacionFinanciera): number {
+    if (!op.monto_total || op.monto_total <= 0) return op.estado_pago === 'pagado' ? 100 : 0;
+    return Math.min(100, Math.round((op.monto_pagado / op.monto_total) * 100));
+  }
+
+  trackByCorteId(_i: number, item: CorteVista): string {
+    return item.corte.id;
+  }
+
+  trackByOpId(_i: number, op: OperacionFinanciera): string {
+    return op.id;
+  }
+
+  aplicarTarjetaResumen(tipo: 'manuales' | 'adjudicados' | 'asignados' | 'por_cobrar' | 'en_proceso' | 'acabado') {
+    if (tipo === 'manuales') {
+      this.vistaFinanzas.set('manuales');
+      this.filtroEstado.set('todos');
+    } else if (tipo === 'adjudicados') {
+      this.vistaFinanzas.set('adjudicados');
+      this.filtroEstado.set('todos');
+    } else if (tipo === 'asignados') {
+      this.vistaFinanzas.set('asignados');
+      this.filtroEstado.set('todos');
+    } else if (tipo === 'por_cobrar') {
+      this.vistaFinanzas.set('manuales');
+      this.filtroEstado.set('en_espera_de_pago');
+    } else if (tipo === 'en_proceso') {
+      this.vistaFinanzas.set('manuales');
+      this.filtroEstado.set('en_proceso');
+    } else if (tipo === 'acabado') {
+      this.vistaFinanzas.set('manuales');
+      this.filtroEstado.set('acabado');
+    }
+  }
 
   async ngOnInit() {
     this.vistaFinanzas.set(this.vistaInicial);

@@ -41,22 +41,83 @@
       <button type="button" role="tab" [attr.aria-selected]="vistaFinanzas() === 'manuales'"
               (click)="vistaFinanzas.set('manuales')"
               class="rounded-xl px-2 py-2 text-xs font-bold transition"
-              [ngClass]="vistaFinanzas() === 'manuales' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600'">
+              [ngClass]="vistaFinanzas() === 'manuales' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600'">
         Manuales ({{ cortes().length }})
       </button>
       <button type="button" role="tab" [attr.aria-selected]="vistaFinanzas() === 'adjudicados'"
               (click)="vistaFinanzas.set('adjudicados')"
               class="rounded-xl px-2 py-2 text-xs font-bold transition"
-              [ngClass]="vistaFinanzas() === 'adjudicados' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600'">
+              [ngClass]="vistaFinanzas() === 'adjudicados' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600'">
         Adjudicados ({{ operacionesAdjudicadas().length }})
       </button>
       <button type="button" role="tab" [attr.aria-selected]="vistaFinanzas() === 'asignados'"
               (click)="vistaFinanzas.set('asignados')"
               class="rounded-xl px-2 py-2 text-xs font-bold transition"
-              [ngClass]="vistaFinanzas() === 'asignados' ? 'bg-white text-emerald-800 shadow-sm' : 'text-slate-600'">
+              [ngClass]="vistaFinanzas() === 'asignados' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600'">
         Asignados ({{ cortesAsignados().length }})
       </button>
     </div>
+
+    <!-- Grid de resumen de estado (inspirado en pantalla 1 del collage) -->
+    <section class="space-y-2 rounded-3xl border border-emerald-100 bg-emerald-50/40 p-3">
+      <div class="flex items-center justify-between px-1">
+        <span class="text-xs font-bold text-slate-800">Resumen general</span>
+        <button type="button" (click)="mostrarResumenGrid.set(!mostrarResumenGrid())"
+                class="text-[11px] font-semibold text-emerald-800 hover:underline">
+          {{ mostrarResumenGrid() ? 'Ocultar' : 'Mostrar' }}
+        </button>
+      </div>
+
+      <div *ngIf="mostrarResumenGrid()" class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <button type="button" (click)="aplicarTarjetaResumen('manuales')"
+                class="rounded-2xl bg-[#047857] p-3 text-left text-white shadow-xs transition active:scale-[0.98]"
+                [ngClass]="vistaFinanzas() === 'manuales' && filtroEstado() === 'todos' ? 'ring-2 ring-emerald-900 ring-offset-1' : 'opacity-95 hover:opacity-100'">
+          <span class="block text-[11px] font-semibold text-emerald-100">Manuales</span>
+          <span class="mt-0.5 block text-xl font-extrabold leading-tight">{{ cortes().length }}</span>
+          <span class="block text-[10px] text-emerald-100/90">Cortes activos</span>
+        </button>
+
+        <button type="button" (click)="aplicarTarjetaResumen('adjudicados')"
+                class="rounded-2xl bg-[#059669] p-3 text-left text-white shadow-xs transition active:scale-[0.98]"
+                [ngClass]="vistaFinanzas() === 'adjudicados' ? 'ring-2 ring-emerald-900 ring-offset-1' : 'opacity-95 hover:opacity-100'">
+          <span class="block text-[11px] font-semibold text-emerald-100">Adjudicados</span>
+          <span class="mt-0.5 block text-xl font-extrabold leading-tight">{{ operacionesAdjudicadas().length }}</span>
+          <span class="block text-[10px] text-emerald-100/90">Por postulación</span>
+        </button>
+
+        <button type="button" (click)="aplicarTarjetaResumen('por_cobrar')"
+                class="rounded-2xl bg-[#0f766e] p-3 text-left text-white shadow-xs transition active:scale-[0.98]"
+                [ngClass]="vistaFinanzas() === 'manuales' && filtroEstado() === 'en_espera_de_pago' ? 'ring-2 ring-emerald-900 ring-offset-1' : 'opacity-95 hover:opacity-100'">
+          <span class="block text-[11px] font-semibold text-teal-100">Por cobrar</span>
+          <span class="mt-0.5 block text-xl font-extrabold leading-tight">{{ conteos().en_espera_de_pago + conteos().parcial }}</span>
+          <span class="block text-[10px] text-teal-100/90">R$ {{ resumen().porCobrar | number:'1.2-2' }}</span>
+        </button>
+
+        <button type="button" (click)="aplicarTarjetaResumen('en_proceso')"
+                class="rounded-2xl bg-white p-3 text-left text-slate-900 ring-1 ring-emerald-200 transition active:scale-[0.98]"
+                [ngClass]="vistaFinanzas() === 'manuales' && filtroEstado() === 'en_proceso' ? 'ring-2 ring-emerald-700 bg-emerald-50/70' : ''">
+          <span class="block text-[11px] font-semibold text-emerald-800">En proceso</span>
+          <span class="mt-0.5 block text-xl font-extrabold leading-tight text-emerald-950">{{ conteos().en_proceso }}</span>
+          <span class="block text-[10px] text-slate-500">Trabajando</span>
+        </button>
+
+        <button type="button" (click)="aplicarTarjetaResumen('acabado')"
+                class="rounded-2xl bg-white p-3 text-left text-slate-900 ring-1 ring-emerald-200 transition active:scale-[0.98]"
+                [ngClass]="vistaFinanzas() === 'manuales' && filtroEstado() === 'acabado' ? 'ring-2 ring-emerald-700 bg-emerald-50/70' : ''">
+          <span class="block text-[11px] font-semibold text-emerald-800">Terminados</span>
+          <span class="mt-0.5 block text-xl font-extrabold leading-tight text-emerald-950">{{ conteos().acabado }}</span>
+          <span class="block text-[10px] text-slate-500">Listos para cobro</span>
+        </button>
+
+        <button type="button" (click)="aplicarTarjetaResumen('asignados')"
+                class="rounded-2xl bg-white p-3 text-left text-slate-900 ring-1 ring-emerald-200 transition active:scale-[0.98]"
+                [ngClass]="vistaFinanzas() === 'asignados' ? 'ring-2 ring-emerald-700 bg-emerald-50/70' : ''">
+          <span class="block text-[11px] font-semibold text-emerald-800">Asignados</span>
+          <span class="mt-0.5 block text-xl font-extrabold leading-tight text-emerald-950">{{ cortesAsignados().length }}</span>
+          <span class="block text-[10px] text-slate-500">Equipo / Operario</span>
+        </button>
+      </div>
+    </section>
 
     <!-- ===================================================== ADJUDICADOS / POSTULACIONES y CORTES ASIGNADOS -->
     <section *ngIf="vistaFinanzas() !== 'manuales'" class="space-y-3">
@@ -83,20 +144,38 @@
             : 'No tienes cortes asignados que coincidan con este filtro.' }}
         </div>
 
-        <article *ngFor="let op of listaOps" class="space-y-3 rounded-3xl border border-stone-200 bg-white p-4">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <span class="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">{{ op.codigo }}</span>
+        <article *ngFor="let op of listaOps; trackBy: trackByOpId" class="space-y-3 rounded-3xl border border-emerald-100 bg-white p-4 shadow-xs">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[10px] font-extrabold text-white">{{ op.codigo }}</span>
+                <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  {{ op.tabla === 'historial_operaciones' ? 'Adjudicado · Postulación' : 'Asignado' }}
+                </span>
+              </div>
               <h3 class="mt-1 truncate text-sm font-bold text-slate-900">{{ op.titulo }}</h3>
               <p class="text-xs text-slate-500">
                 {{ op.contraparteNombre }} · {{ op.cantidad_piezas | number }} pzas
                 <ng-container *ngIf="op.pago_por_pieza > 0"> · R$ {{ op.pago_por_pieza | number:'1.2-2' }}/pza</ng-container>
               </p>
             </div>
-            <span class="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold"
-                  [ngClass]="op.estado_pago === 'pagado' ? 'bg-emerald-600 text-white' : op.estado_pago === 'parcial' ? 'bg-yellow-100 text-yellow-900' : 'bg-stone-100 text-slate-700'">
-              {{ op.estado_pago === 'pagado' ? 'Pagado' : op.estado_pago === 'parcial' ? 'Parcial' : 'Pendiente' }}
-            </span>
+
+            <!-- Anillo real de progreso de pago -->
+            <div class="flex shrink-0 flex-col items-center gap-1">
+              <div class="relative h-12 w-12" role="progressbar" [attr.aria-valuenow]="pctPagadoOp(op)" aria-valuemin="0" aria-valuemax="100">
+                <svg class="h-12 w-12 -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
+                  <circle cx="20" cy="20" r="15" fill="none" stroke="#e2e8f0" stroke-width="4" />
+                  <circle cx="20" cy="20" r="15" fill="none" stroke="#059669" stroke-width="4" stroke-linecap="round"
+                          [attr.stroke-dasharray]="circunferenciaAnillo(15)"
+                          [attr.stroke-dashoffset]="dashOffsetAnillo(pctPagadoOp(op), 15)" />
+                </svg>
+                <span class="absolute inset-0 flex items-center justify-center text-[10px] font-extrabold text-emerald-900">{{ pctPagadoOp(op) }}%</span>
+              </div>
+              <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                    [ngClass]="op.estado_pago === 'pagado' ? 'bg-emerald-600 text-white' : op.estado_pago === 'parcial' ? 'bg-yellow-100 text-yellow-900' : 'bg-stone-100 text-slate-700'">
+                {{ op.estado_pago === 'pagado' ? 'Pagado' : op.estado_pago === 'parcial' ? 'Parcial' : 'Pendiente' }}
+              </span>
+            </div>
           </div>
 
           <div class="grid grid-cols-3 gap-2 rounded-2xl bg-stone-50 p-2.5 text-center text-xs">
@@ -223,23 +302,31 @@
 
           <button
             type="button"
-            *ngFor="let it of cortesVistaFiltrados()"
+            *ngFor="let it of cortesVistaFiltrados(); trackBy: trackByCorteId"
             (click)="seleccionarCorte(it.corte.id)"
-            class="flex w-full min-w-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition"
-            [ngClass]="it.corte.id === corteActivo()?.corte?.id ? 'bg-emerald-50' : 'active:bg-stone-100'"
+            class="flex w-full min-w-0 items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition"
+            [ngClass]="it.corte.id === corteActivo()?.corte?.id ? 'border-emerald-300 bg-emerald-50/90' : 'border-stone-100 bg-white active:bg-stone-100'"
           >
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-sm font-bold text-emerald-700 shadow-sm">
-              {{ (it.corte.descripcion || '?').charAt(0).toUpperCase() }}
-            </span>
+            <!-- Mini anillo real de progreso de avance -->
+            <div class="relative h-10 w-10 shrink-0" role="progressbar" [attr.aria-valuenow]="it.pct" aria-valuemin="0" aria-valuemax="100">
+              <svg class="h-10 w-10 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+                <circle cx="18" cy="18" r="14" fill="none" stroke="#e2e8f0" stroke-width="3.5" />
+                <circle cx="18" cy="18" r="14" fill="none" stroke="#059669" stroke-width="3.5" stroke-linecap="round"
+                        [attr.stroke-dasharray]="circunferenciaAnillo(14)"
+                        [attr.stroke-dashoffset]="dashOffsetAnillo(it.pct, 14)" />
+              </svg>
+              <span class="absolute inset-0 flex items-center justify-center text-[9px] font-extrabold text-emerald-900">{{ it.pct }}%</span>
+            </div>
             <span class="min-w-0 flex-1">
-              <span class="flex items-center gap-1.5">
-                <span class="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-700">{{ codigoManualDe(it.corte) }}</span>
-                <span class="block truncate text-sm font-semibold text-emerald-900">{{ it.corte.descripcion }}</span>
+              <span class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">{{ codigoManualDe(it.corte) }}</span>
+                <span class="rounded-full bg-emerald-100/80 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">Manual</span>
+                <span class="block truncate text-sm font-semibold text-emerald-950">{{ it.corte.descripcion }}</span>
               </span>
               <span class="block truncate text-[11px] text-slate-500">{{ it.resumenLinea }}</span>
             </span>
             <span class="shrink-0 text-right">
-              <span class="block text-xs font-bold">R$ {{ it.total | number:'1.2-2' }}</span>
+              <span class="block text-xs font-bold text-slate-900">R$ {{ it.total | number:'1.2-2' }}</span>
               <span
                 class="mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold"
                 [ngClass]="{
@@ -309,14 +396,18 @@
         </div>
       </section>
 
-      <!-- ============ MODELOS RÁPIDOS DE CORTE ============ -->
+      <!-- ============ MODELOS RÁPIDOS DE CORTE (inspirado en pantalla 2 del collage) ============ -->
       <section *ngIf="!bloqueadoPorPlan() || plantillas.listaDe('corte_manual').length > 0"
-               class="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3">
+               class="space-y-2.5 rounded-3xl border border-emerald-100 bg-emerald-50/40 p-3.5">
+        <div class="rounded-2xl bg-[#047857] px-3.5 py-2.5 text-xs text-white">
+          <p class="font-bold">Cortes predefinidos (plantillas)</p>
+          <p class="mt-0.5 text-[11px] text-emerald-100">Usa plantillas guardadas para registrar cortes manuales más rápido sin volver a escribir etapas ni tarifas.</p>
+        </div>
         <app-chips-plantillas
           #chipsCorte
           ambito="corte_manual"
           [usuarioId]="usuarioIdSignal()"
-          titulo="Modelos rápidos de corte"
+          titulo="Plantillas guardadas"
           [planPago]="tienePlanPago()"
           (aplicar)="aplicarPlantillaCorte($event)"
           (guardadoOk)="notificar('Modelo «' + $event.nombre_corto + '» guardado.')" />
@@ -466,10 +557,10 @@
 
       <!-- ============ DETALLE DEL CORTE ============ -->
       <ng-container *ngIf="corteActivo() as item">
-        <!-- Avance: una etapa = un sello -->
-        <section class="space-y-3 rounded-3xl border border-emerald-100 p-4">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
+        <!-- Avance: anillo de progreso real + sellos (inspirado en pantalla 3 del collage) -->
+        <section class="space-y-3 rounded-3xl border border-emerald-100 bg-white p-4">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -479,15 +570,29 @@
                 >
                   <app-icon nombre="copy" clase="h-2.5 w-2.5" /> {{ codigoManualDe(item.corte) }}
                 </button>
+                <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Manual</span>
                 <p class="truncate text-xs font-semibold text-emerald-800/70">
                   {{ item.corte.taller_nombre || 'Sin taller' }} · {{ item.corte.cantidad_piezas }} pzs
                 </p>
               </div>
-              <h3 class="mt-0.5 truncate text-lg font-bold">{{ item.corte.descripcion }}</h3>
+              <h3 class="mt-1 truncate text-lg font-bold">{{ item.corte.descripcion }}</h3>
             </div>
-            <span class="shrink-0 rounded-full bg-emerald-50 px-3 py-1 text-sm font-bold text-emerald-800">
-              {{ item.ramasHechas }}/{{ item.ramasTotal }}
-            </span>
+
+            <!-- Anillo circular de progreso real -->
+            <div class="relative h-16 w-16 shrink-0" role="progressbar"
+                 [attr.aria-valuenow]="item.pct" aria-valuemin="0" aria-valuemax="100"
+                 [attr.title]="item.ramasHechas + ' de ' + item.ramasTotal + ' etapas completadas'">
+              <svg class="h-16 w-16 -rotate-90" viewBox="0 0 60 60" aria-hidden="true">
+                <circle cx="30" cy="30" r="24" fill="none" stroke="#d1fae5" stroke-width="5.5" />
+                <circle cx="30" cy="30" r="24" fill="none" stroke="#047857" stroke-width="5.5" stroke-linecap="round"
+                        [attr.stroke-dasharray]="circunferenciaAnillo(24)"
+                        [attr.stroke-dashoffset]="dashOffsetAnillo(item.pct, 24)" />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center leading-none">
+                <span class="text-xs font-extrabold text-emerald-900">{{ item.pct }}%</span>
+                <span class="mt-0.5 text-[9px] font-semibold text-slate-500">{{ item.ramasHechas }}/{{ item.ramasTotal }}</span>
+              </div>
+            </div>
           </div>
 
           <div class="flex flex-wrap gap-2" *ngIf="item.corte.operaciones.length > 0">

@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { Component, ElementRef, OnInit, PLATFORM_ID, ViewChild, computed, inject, signal } from '@angular/core';
+import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
+import { BrasilApi } from '../../../core/services/brasil-api';
 
 import { ROL_ETIQUETA, ROL_PANEL, UI, mensajeAmigable } from '../../../core/utils/helpers';
 import {
@@ -65,8 +66,14 @@ export class EditarPerfilComponent implements OnInit {
   readonly estiloPortada = estiloPortada;
 
   usuarioId = '';
+  private readonly esNavegador = isPlatformBrowser(inject(PLATFORM_ID));
+  readonly brasilApi = inject(BrasilApi);
+  @ViewChild('inputDocumentoVerif') inputDocumentoVerif?: ElementRef<HTMLInputElement>;
+
   cargando = signal(true);
   guardando = signal(false);
+  verificandoDoc = signal(false);
+  documentoVerifInput = '';
   aviso = signal<Aviso | null>(null);
   errorGuardado = signal<string | null>(null);
   avisoObsoletos = signal<string | null>(null);
@@ -102,6 +109,7 @@ export class EditarPerfilComponent implements OnInit {
   constructor(
     private supabaseService: SupabaseService,
     private router: Router,
+    private route: ActivatedRoute,
     readonly plan: PlanService,
     readonly catalogo: CatalogoService,
     private sesion: SesionService,
@@ -118,6 +126,91 @@ export class EditarPerfilComponent implements OnInit {
     if (this.base()) {
       this.form = this.extraer(this.base());
       this.original = JSON.stringify(this.form);
+      const docInicial = this.base()?.cnpj || this.base()?.documento || '';
+      this.documentoVerifInput = docInicial ? this.brasilApi.formatearDocumento(docInicial) : '';
+    }
+    this.enfocarDocumentoSiCorresponde();
+  }
+
+  private enfocarDocumentoSiCorresponde() {
+    if (!this.esNavegador) return;
+    const frag = this.route.snapshot.fragment;
+    const focusParam = this.route.snapshot.queryParamMap.get('focus');
+    if (frag === 'verificar-documento' || focusParam === 'documento') {
+      setTimeout(() => {
+        document.getElementById('verificar-documento')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const input = this.inputDocumentoVerif?.nativeElement;
+        if (input && !input.disabled) {
+          input.focus({ preventScroll: true });
+        }
+      }, 80);
+    }
+  }
+
+  formatearDocumentoVerif() {
+    const limpio = this.brasilApi.limpiarDocumento(this.documentoVerifInput);
+    if (limpio.length === 11 || limpio.length === 14) {
+      this.documentoVerifInput = this.brasilApi.formatearDocumento(limpio);
+    }
+  }
+
+  async verificarDocumentoEnPerfil() {
+    if (this.verificandoDoc()) return;
+    const digitos = this.brasilApi.limpiarDocumento(this.documentoVerifInput);
+    const esEmp = this.esEmpresa;
+
+    if (esEmp && !this.brasilApi.validarCnpj(digitos)) {
+      this.notificar('El CNPJ ingresado no es válido. Revisa los 14 dígitos.', 'error');
+      return;
+    }
+    if (!esEmp && !this.brasilApi.validarCpf(digitos)) {
+      this.notificar('El CPF ingresado no es válido. Revisa los 11 dígitos.', 'error');
+      return;
+    }
+
+    this.verificandoDoc.set(true);
+    try {
+      let mensajeExito = `${this.docTipo()} verificado correctamente.`;
+
+      if (esEmp) {
+        const consulta = await this.brasilApi.consultarDocumento(digitos);
+        const situacion = (consulta.situacion ?? '').toUpperCase();
+        if (situacion && situacion !== 'ATIVA' && !situacion.includes('SIN CONSULTA')) {
+          this.notificar(`El CNPJ figura con situación "${consulta.situacion}". No puede verificarse como activo.`, 'error');
+          return;
+        }
+        if (situacion === 'ATIVA') {
+          mensajeExito = 'CNPJ verificado en BrasilAPI.';
+        }
+      }
+
+      const { data: rpcRes, error } = await this.db.rpc('verificar_documento', { p_documento: digitos });
+      if (error) throw error;
+
+      const tipo = (rpcRes as any)?.tipo ?? (esEmp ? 'cnpj' : 'cpf');
+      this.documentoVerifInput = this.brasilApi.formatearDocumento(digitos);
+      this.base.update(b => ({
+        ...b,
+        documento: digitos,
+        cnpj: esEmp ? digitos : b?.cnpj,
+        documento_tipo: tipo,
+        documento_verificado: true,
+        verificado: true,
+        estado_documento: 'verificado',
+      }));
+      cachePerfiles.delete(this.usuarioId);
+      cacheContextos.clear();
+      await this.sesion.recargar();
+      this.notificar(mensajeExito);
+    } catch (e: any) {
+      console.error('[EditarPerfil.verificarDocumentoEnPerfil] Error Supabase:', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
+      this.notificar(mensajeAmigable(e, `No pudimos verificar tu ${this.docTipo()}. Intenta nuevamente.`), 'error');
+    } finally {
+      this.verificandoDoc.set(false);
     }
   }
 
