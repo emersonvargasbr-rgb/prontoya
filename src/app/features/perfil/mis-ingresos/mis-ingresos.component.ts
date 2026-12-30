@@ -183,6 +183,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
   @Input() oficinaId: string | null = null;
   @Input() vistaInicial: 'manuales' | 'adjudicados' | 'asignados' = 'manuales';
+  @Input() soloManuales = false;
   @Output() totalCambio = new EventEmitter<number>();
 
   private supabaseService = inject(SupabaseService);
@@ -217,6 +218,28 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   cortesAsignados = signal<OperacionFinanciera[]>([]);
   vistaFinanzas = signal<'manuales' | 'adjudicados' | 'asignados'>('manuales');
   mostrarResumenGrid = signal(true);
+  modoVista = signal<'cuadricula' | 'lista'>('cuadricula');
+
+  resumenManuales = computed(() => {
+    const lista = this.cortesVistaFiltrados();
+    const total = lista.length;
+    let acabados = 0;
+    let enProceso = 0;
+    let piezas = 0;
+    for (const it of lista) {
+      if (it.corte.estado_trabajo === 'acabado') acabados++;
+      else enProceso++;
+      piezas += Number(it.corte.cantidad_piezas || 0);
+    }
+    const pct = total > 0 ? Math.round((acabados / total) * 100) : 0;
+    return { total, acabados, enProceso, piezas, pct };
+  });
+
+  tarifaPorPiezaDe(item: CorteVista): number {
+    if (item.corte.modalidad_pago === 'mensual_fijo') return 0;
+    const pzs = Number(item.corte.cantidad_piezas || 0);
+    return pzs > 0 ? item.total / pzs : 0;
+  }
   equipoConectado = signal<PersonaVinculada[]>([]);
   seguidos = signal<PersonaVinculada[]>([]);
 
@@ -462,7 +485,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   }
 
   async ngOnInit() {
-    this.vistaFinanzas.set(this.vistaInicial);
+    this.vistaFinanzas.set(this.soloManuales ? 'manuales' : this.vistaInicial);
     await this.planService.cargar();
     this.inicializado = true;
     if (!this.uidCargado) {
@@ -471,6 +494,9 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['soloManuales'] && this.soloManuales) {
+      this.vistaFinanzas.set('manuales');
+    }
     const cambioOficina = changes['oficinaId'];
     if (!this.inicializado || !cambioOficina || cambioOficina.currentValue === this.uidCargado) {
       return;
@@ -939,11 +965,16 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     else if (res === 'error') this.notificar('No se pudo compartir el comprobante.', 'error');
   }
 
-  seleccionarCorte(id: string) {
+  seleccionarCorte(id: string, hacerScroll = false) {
     this.corteSeleccionadoId.set(id);
     this.editandoCorteId.set(null);
     this.etapaAbiertaId.set(null);
     this.verListaCortes.set(false);
+    if (hacerScroll && typeof document !== 'undefined') {
+      requestAnimationFrame(() => {
+        document.getElementById('detalle-corte-activo')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
   }
 
   alternarEtapaAbierta(id: string) {
@@ -960,12 +991,20 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     return op.operacion?.trim() || op.maquina || 'Etapa';
   }
 
+  private deslizarAFormNuevoCorte() {
+    if (typeof document === 'undefined') return;
+    setTimeout(() => {
+      document.getElementById('form-nuevo-corte')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
+  }
+
   abrirNuevoCorte() {
     if (this.bloqueadoPorPlan()) return;
     this.operacionesModeloPendientes = [];
     this.guardarComoModelo = false;
     this.nombreModeloNuevo = '';
     this.mostrarFormNuevoCorte.set(true);
+    this.deslizarAFormNuevoCorte();
   }
 
   aplicarPlantillaCorte(p: PlantillaRapida) {
@@ -976,6 +1015,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     this.operacionesModeloPendientes = Array.isArray(d['operaciones']) ? d['operaciones'] : [];
     this.guardarComoModelo = false;
     this.mostrarFormNuevoCorte.set(true);
+    this.deslizarAFormNuevoCorte();
     this.notificar(`Modelo "${p.nombre_corto}" cargado. Ajusta piezas o etapas y confirma.`);
   }
 
@@ -994,6 +1034,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     }));
     this.guardarComoModelo = false;
     this.mostrarFormNuevoCorte.set(true);
+    this.deslizarAFormNuevoCorte();
     this.notificar('Corte duplicado en el formulario. Ajusta y confirma.');
   }
 
@@ -1407,7 +1448,12 @@ export class CortesManualesComponent implements OnInit, OnChanges {
             uid,
           );
         } catch (errMod: any) {
-          console.warn('No se pudo guardar modelo rápido:', errMod?.message);
+          console.error('[CortesManuales.crearCorte.plantilla]', {
+            code: errMod?.code,
+            message: errMod?.message,
+            details: errMod?.details,
+          });
+          this.notificar(mensajeAmigable(errMod, 'El corte se creó, pero no se pudo guardar la plantilla.'), 'error');
         }
       }
 

@@ -632,6 +632,7 @@ export class ControlLiquidacionCarritoComponent implements OnInit, OnChanges {
     this.notaPago = '';
     this.notificar(esParcial ? 'Abono parcial registrado.' : 'Liquidación procesada con éxito.');
     await this.cargarDatosOperario();
+
   }
 
   private notificar(texto: string, tipo: 'ok' | 'error' = 'ok') {

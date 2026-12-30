@@ -595,7 +595,7 @@
             <p class="mt-0.5 text-xs text-stone-500">Registra cortes de operarios y trabajos que gestionas fuera de los lotes de la plataforma.</p>
           </div>
 
-          <app-cortes-manuales [oficinaId]="usuarioId" (totalCambio)="totalCortesManuales.set($event)"></app-cortes-manuales>
+          <app-cortes-manuales [oficinaId]="usuarioId" [soloManuales]="true" (totalCambio)="totalCortesManuales.set($event)"></app-cortes-manuales>
         </div>
       </section>
 

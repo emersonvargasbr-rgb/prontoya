@@ -59,7 +59,15 @@ export class PlantillasService {
         .order('updated_at', { ascending: false })
         .limit(30);
 
-      if (error) throw error;
+      if (error) {
+        console.error('[PlantillasService.listar]', {
+          ambito,
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
       const filas = (data ?? []) as PlantillaRapida[];
       this.setLista(ambito, filas);
       return filas;
@@ -112,7 +120,15 @@ export class PlantillasService {
       .select('id, usuario_id, ambito, nombre_corto, datos, usos, created_at, updated_at')
       .single();
 
-    if (error) throw error;
+    if (error) {
+      console.error('[PlantillasService.crear]', {
+        ambito,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      });
+      throw error;
+    }
     const creada = data as PlantillaRapida;
     this.setLista(ambito, [creada, ...this.listaDe(ambito)]);
     return creada;
@@ -134,7 +150,15 @@ export class PlantillasService {
       .select('id, nombre_corto, updated_at')
       .maybeSingle();
 
-    if (error) throw error;
+    if (error) {
+      console.error('[PlantillasService.crear]', {
+        ambito,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      });
+      throw error;
+    }
     if (!data) throw new Error('No se pudo confirmar el cambio de nombre.');
 
     this.setLista(
@@ -153,7 +177,15 @@ export class PlantillasService {
       .select('id')
       .maybeSingle();
 
-    if (error) throw error;
+    if (error) {
+      console.error('[PlantillasService.crear]', {
+        ambito,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      });
+      throw error;
+    }
     if (!data) throw new Error('No se encontró el modelo para eliminar.');
 
     this.setLista(ambito, this.listaDe(ambito).filter(p => p.id !== id));

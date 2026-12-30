@@ -41,18 +41,28 @@ import { IconComponent } from '../icon.component';
         </button>
       </div>
 
-      <!-- Fila horizontal compacta mobile-first -->
+      <!-- Fila horizontal compacta mobile-first (tarjetas/chips esmeralda de 1 toque) -->
       <div *ngIf="lista().length > 0"
-           class="flex w-full max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+           class="flex w-full max-w-full items-stretch gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button *ngFor="let p of lista()"
                 type="button"
                 (click)="pulsarChip(p)"
-                class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-semibold transition active:scale-95"
+                class="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border px-3 py-2 text-left text-xs font-semibold transition active:scale-95"
                 [ngClass]="planPago
-                  ? 'border-[#183a28]/25 bg-[#183a28]/[0.06] text-[#183a28] hover:bg-[#183a28]/10'
+                  ? 'border-emerald-300 bg-emerald-50/90 text-emerald-950 shadow-2xs hover:bg-emerald-100'
                   : 'border-stone-200 bg-stone-100 text-slate-500'">
-          <app-icon [nombre]="planPago ? 'plus' : 'lock'" clase="h-3 w-3 shrink-0" />
-          <span>{{ p.nombre_corto }}</span>
+          <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-xl"
+                [ngClass]="planPago ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-slate-500'">
+            <app-icon [nombre]="planPago ? 'plus' : 'lock'" clase="h-3.5 w-3.5 shrink-0" />
+          </span>
+          <span class="flex flex-col leading-tight">
+            <span class="font-bold">{{ p.nombre_corto }}</span>
+            <span *ngIf="p.datos['cantidad_piezas']"
+                  class="text-[10px] font-medium"
+                  [ngClass]="planPago ? 'text-emerald-700' : 'text-slate-400'">
+              {{ p.datos['cantidad_piezas'] }} pzs<ng-container *ngIf="p.datos['operaciones']?.length"> · {{ p.datos['operaciones'].length }} etapas</ng-container>
+            </span>
+          </span>
         </button>
       </div>
 
@@ -258,6 +268,11 @@ export class ChipsPlantillasComponent implements OnChanges {
       this.modalGuardar.set(null);
       this.guardadoOk.emit(creada);
     } catch (e: any) {
+      console.error('[ChipsPlantillas.confirmarGuardarModal]', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
       this.errorGuardar.set(mensajeAmigable(e, 'No se pudo guardar el modelo.'));
     } finally {
       this.guardandoNuevo.set(false);
