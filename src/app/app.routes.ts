@@ -2,10 +2,13 @@ import { Routes } from '@angular/router';
 import { roleGuard } from './core/guards/role-guard';
 import { authGuard } from './core/guards/auth-guard';
 import { adminGuard } from './core/guards/admin-guard';
-import { MainLayoutComponent } from './layout/main-layout/main-layout.component';
-import { FeedTrabajosComponent } from './features/publicaciones/feed-trabajos/feed-trabajos.component';
 
 export const routes: Routes = [
+  {
+    path: '',
+    pathMatch: 'full',
+    loadComponent: () => import('./features/bienvenida/bienvenida.component').then(m => m.BienvenidaComponent),
+  },
   {
     path: 'login',
     loadComponent: () => import('./features/auth/login/login.component').then(m => m.LoginComponent),
@@ -27,11 +30,12 @@ export const routes: Routes = [
 
   {
     path: '',
-    component: MainLayoutComponent,
+    loadComponent: () => import('./layout/main-layout/main-layout.component').then(m => m.MainLayoutComponent),
     children: [
-      { path: '', redirectTo: 'feed', pathMatch: 'full' },
-
-      { path: 'feed', component: FeedTrabajosComponent },
+      {
+        path: 'feed',
+        loadComponent: () => import('./features/publicaciones/feed-trabajos/feed-trabajos.component').then(m => m.FeedTrabajosComponent),
+      },
       {
         path: 'trabajo/:id',
         loadComponent: () => import('./features/publicaciones/detalle-trabajo/detalle-trabajo.component').then(m => m.DetalleTrabajoComponent),

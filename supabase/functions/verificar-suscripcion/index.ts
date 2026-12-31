@@ -174,17 +174,24 @@ function normalizarNombre(valor: unknown): string {
     .trim();
 }
 
-/** true / false, o null si la transacción no trae datos suficientes del pagador. */
-function pagadorCoincide(tx: any, declarado: string | null, nombrePerfil: string | null): boolean | null {
+interface ResultadoIdentidad {
+  uidOk: boolean | null;
+  nombreOk: boolean | null;
+  pagadorOk: boolean | null;
+  detalle: string | null;
+}
+
+/** Separa la validación de UID (exacto) vs nombre normalizado para no rechazar en bloque por diferencias de alias. */
+function evaluarIdentidadPagador(tx: any, declarado: string | null, nombrePerfil: string | null): ResultadoIdentidad {
   const info = tx.payerInfo ?? {};
-  const cuentaDeclarada = declarado ? declarado.trim().toLowerCase() : '';
+  const cuentaDeclarada = declarado ? normalizarIdTx(declarado) : '';
   const cuentas = [info.binanceId, info.accountId, info.email, info.payerId]
     .filter(Boolean)
-    .map((v: unknown) => String(v).trim().toLowerCase());
+    .map((v: unknown) => normalizarIdTx(v));
 
-  let cuentaOk: boolean | null = null;
+  let uidOk: boolean | null = null;
   if (cuentaDeclarada) {
-    cuentaOk = cuentas.length === 0 ? null : cuentas.includes(cuentaDeclarada);
+    uidOk = cuentas.length === 0 ? null : cuentas.includes(cuentaDeclarada);
   }
 
   const nombres = [info.name, info.nickname, info.realName, info.payerName]
@@ -197,9 +204,38 @@ function pagadorCoincide(tx: any, declarado: string | null, nombrePerfil: string
     nombreOk = nombres.length === 0 ? null : nombres.includes(nombreEsperado);
   }
 
-  if (cuentaOk === false || nombreOk === false) return false;
-  if (cuentaOk === true || nombreOk === true) return true;
-  return null;
+  // Si el UID coincide exactamente, priorizamos el UID aunque el nombre/alias varíe.
+  if (uidOk === true) {
+    return {
+      uidOk,
+      nombreOk,
+      pagadorOk: true,
+      detalle: nombreOk === false ? 'UID de Binance coincide (el nombre/alias en Binance difiere del perfil).' : null,
+    };
+  }
+  if (uidOk === false) {
+    return {
+      uidOk,
+      nombreOk,
+      pagadorOk: false,
+      detalle: 'El Binance UID/correo del pagador en Binance no coincide con el declarado en la solicitud.',
+    };
+  }
+  // Sin UID declarado o sin UID en respuesta de Binance: evaluar nombre sin bloquear si falta dato
+  if (nombreOk === false) {
+    return {
+      uidOk,
+      nombreOk,
+      pagadorOk: null,
+      detalle: 'El nombre en Binance difiere del perfil (sin UID para confirmar). Revisar manualmente.',
+    };
+  }
+  return {
+    uidOk,
+    nombreOk,
+    pagadorOk: nombreOk === true ? true : null,
+    detalle: null,
+  };
 }
 
 Deno.serve(async (req) => {
@@ -232,9 +268,10 @@ Deno.serve(async (req) => {
     const { data: perfil } = await admin.from('perfiles').select('nombre_completo').eq('id', s.perfil_id).maybeSingle();
     const { data: usosReferencia } = await admin
       .from('suscripciones')
-      .select('id')
+      .select('id, estado')
       .neq('id', s.id)
       .eq('referencia_pago', s.referencia_pago)
+      .in('estado', ['Pendiente', 'Activa'])
       .limit(1);
     const codigoYaUsado = Array.isArray(usosReferencia) && usosReferencia.length > 0;
 
@@ -341,28 +378,66 @@ Deno.serve(async (req) => {
         const monto = Number(tx.amount);
         const monedaOk = MONEDAS.includes(String(tx.currency).toUpperCase());
         const montoOk = monto > 0 && monto >= esperado * (1 - tolerancia);
-        const pagador = pagadorCoincide(tx, s.binance_pagador, perfil?.nombre_completo ?? null);
-        const todoOk = monedaOk && montoOk && pagador !== false;
+        const identidad = evaluarIdentidadPagador(tx, s.binance_pagador, perfil?.nombre_completo ?? null);
+        const esTercero = Boolean(s.requiere_revision_tercero);
+        const movimientoOk = monedaOk && montoOk;
+        const todoOk = movimientoOk && (esTercero ? true : identidad.pagadorOk !== false);
+
+        const estadoVerif = !movimientoOk
+          ? 'no_coincide'
+          : esTercero
+            ? 'revision_tercero'
+            : identidad.pagadorOk === false
+              ? 'no_coincide'
+              : 'coincide';
+
+        const mensaje = estadoVerif === 'revision_tercero'
+          ? `Movimiento real encontrado en Binance (${monto} ${tx.currency}), marcado como pago de tercero. Requiere revisión manual del admin.${s.nota_tercero ? ` Nota: ${s.nota_tercero}` : ''}`
+          : estadoVerif === 'coincide'
+            ? (identidad.detalle ?? (identidad.pagadorOk === null
+                ? 'Movimiento y monto confirmados en Binance. Falta UID para confirmar identidad automáticamente.'
+                : 'Pago encontrado: movimiento, monto, moneda e identidad coinciden.'))
+            : [
+                !monedaOk && 'La moneda no es USDT/USDC.',
+                !montoOk && `El monto recibido (${monto}) es menor al esperado (${esperado}).`,
+                identidad.pagadorOk === false && (identidad.detalle ?? 'El UID del pagador no coincide.'),
+              ].filter(Boolean).join(' ');
+
         v = {
-          estado: todoOk ? 'coincide' : 'no_coincide',
-          moneda_ok: monedaOk, monto_ok: montoOk, pagador_ok: pagador,
-          monto_recibido: monto, moneda: tx.currency, monto_esperado: esperado,
+          estado: estadoVerif,
+          moneda_ok: monedaOk,
+          monto_ok: montoOk,
+          uid_ok: identidad.uidOk,
+          nombre_ok: identidad.nombreOk,
+          pagador_ok: esTercero ? null : identidad.pagadorOk,
+          requiere_revision_tercero: esTercero,
+          monto_recibido: monto,
+          moneda: tx.currency,
+          monto_esperado: esperado,
           fecha_tx: tx.transactionTime ?? null,
           tx_id_encontrado: tx.transactionId ?? tx.orderId ?? null,
           order_id_encontrado: tx.orderId ?? null,
           tipo_tx: tx.transactionType ?? null,
-          mensaje: todoOk
-            ? (pagador === null ? 'Pago encontrado y monto correcto. No se pudo comprobar quién lo hizo.' : 'Pago encontrado: monto, moneda y pagador coinciden.')
-            : [!monedaOk && 'La moneda no es USDT/USDC.', !montoOk && `El monto recibido (${monto}) es menor al esperado (${esperado}).`, pagador === false && 'El Binance ID o el nombre del pagador no coincide con la cuenta de esta suscripción.'].filter(Boolean).join(' '),
+          mensaje,
         };
       }
     }
     v.verificado_en = new Date().toISOString();
-    await admin.from('suscripciones').update({ verificacion: v }).eq('id', s.id);
+    const pagoVerificadoOk = v.estado === 'coincide' || v.estado === 'revision_tercero';
+    await admin
+      .from('suscripciones')
+      .update({ verificacion: v, pago_verificado: pagoVerificadoOk })
+      .eq('id', s.id);
 
-    // ---- aprobación automática (opcional, desactivada por defecto)
+    // ---- aprobación automática (opcional, desactivada por defecto, nunca auto-aprueba pagos de terceros)
     let aprobada = false;
-    if (config?.auto_aprobar && v.estado === 'coincide' && v.pagador_ok === true && s.estado === 'Pendiente') {
+    if (
+      config?.auto_aprobar &&
+      !s.requiere_revision_tercero &&
+      v.estado === 'coincide' &&
+      v.pagador_ok === true &&
+      s.estado === 'Pendiente'
+    ) {
       const { error } = await admin.rpc('aprobar_suscripcion', {
         sid: s.id,
         nota: 'Aprobada automáticamente tras verificar el pago en Binance.',

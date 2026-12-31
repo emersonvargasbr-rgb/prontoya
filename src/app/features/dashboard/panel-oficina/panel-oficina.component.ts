@@ -416,22 +416,10 @@ export class PanelOficinaComponent implements OnInit {
 
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);
-      const estadosAnuncios = await this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id));
-      this.estadoOperativoAnuncios.set(estadosAnuncios);
-      this.publicacionesConProceso.set(
-        estadosAnuncios
-          ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
-          : null,
-      );
       this.historial.set(hist.data ?? []);
       this.equipo.set((emp.data ?? []).map((e: any) => ({ ...e, funcionario: uno(e.funcionario) })));
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, funcionario: uno(a.funcionario) })));
       this.conexionesTotal.set(nConexiones);
-      await Promise.all([
-        this.plan.cargarUso(id),
-        this.social.solicitudesRecibidas().then(d => this.vinculosPendientes.set(d.length)).catch(() => this.vinculosPendientes.set(0)),
-      ]);
-
       this.lotes.set(
         (lotes.data ?? []).map((l: any) => {
           const pub = uno(l.publicacion);
@@ -446,6 +434,21 @@ export class PanelOficinaComponent implements OnInit {
           };
         })
       );
+      this.cargando.set(false);
+
+      // Cargas secundarias en segundo plano para no bloquear el primer pintado del panel
+      void Promise.all([
+        this.plan.cargarUso(id).catch(() => null),
+        this.social.solicitudesRecibidas().then(d => this.vinculosPendientes.set(d.length)).catch(() => this.vinculosPendientes.set(0)),
+        this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id)).then(estadosAnuncios => {
+          this.estadoOperativoAnuncios.set(estadosAnuncios);
+          this.publicacionesConProceso.set(
+            estadosAnuncios
+              ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
+              : null,
+          );
+        }).catch(() => null),
+      ]);
     } catch (e) {
       console.error('Error cargando panel de taller:', e);
       this.notificar('No pudimos cargar tu panel en este momento. Intenta actualizar en unos segundos.', 'error');

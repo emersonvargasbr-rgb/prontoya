@@ -107,14 +107,35 @@ const QR_BINANCE_URL = '/pagospronto.png';
           </div>
 
           <div class="space-y-4">
+            <div *ngIf="reintentoId()" class="flex items-start justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+              <div>
+                <p class="font-bold">Corrigiendo solicitud rechazada</p>
+                <p class="mt-0.5 text-amber-900/80">Actualiza el código o comprobante sin crear solicitudes duplicadas.</p>
+              </div>
+              <button type="button" (click)="cancelarCorreccion()" class="shrink-0 font-bold underline">Cancelar</button>
+            </div>
+
             <label [ngClass]="ui.etiqueta">ID de orden / código de transacción de Binance
               <input type="text" [(ngModel)]="codigo" name="codigo" autocomplete="off" spellcheck="false"
-                     placeholder="Lo ves en el recibo de Binance" [ngClass]="ui.inputGrande" class="font-mono">
+                     placeholder="Ej: 474194862484283392" [ngClass]="ui.inputGrande" class="font-mono">
             </label>
 
-            <label [ngClass]="ui.etiqueta">Tu Binance ID o correo de Binance <span class="font-normal text-slate-400">(recomendado)</span>
+            <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-semibold text-slate-800">
+              <input type="checkbox" [(ngModel)]="pagadorEsTercero" name="pagadorEsTercero" class="h-4 w-4 accent-emerald-700">
+              <span>Pagó un tercero / otra cuenta de Binance</span>
+            </label>
+
+            <label [ngClass]="ui.etiqueta">
+              {{ pagadorEsTercero ? 'UID o correo del tercero que pagó (obligatorio)' : 'Tu Binance ID o correo de Binance' }}
+              <span *ngIf="!pagadorEsTercero" class="font-normal text-slate-400">(recomendado)</span>
               <input type="text" [(ngModel)]="pagador" name="pagador" autocomplete="off"
-                     placeholder="Nos permite comprobar que el pago es tuyo" [ngClass]="ui.inputGrande">
+                     [placeholder]="pagadorEsTercero ? 'Ej: 1109494916 o correo del pagador' : 'Ej: 1109494916 (tu Binance UID)'"
+                     [ngClass]="ui.inputGrande">
+            </label>
+
+            <label *ngIf="pagadorEsTercero" [ngClass]="ui.etiqueta">Nota breve sobre quién pagó (obligatorio)
+              <input type="text" [(ngModel)]="notaTercero" name="notaTercero" maxlength="140"
+                     placeholder="Ej: Pagó mi socio / esposa desde su cuenta Binance" [ngClass]="ui.inputGrande">
             </label>
 
             <div>
@@ -122,6 +143,9 @@ const QR_BINANCE_URL = '/pagospronto.png';
               <input id="comprobante" type="file" (change)="alElegirArchivo($event)" accept="image/png,image/jpeg,image/webp,application/pdf"
                      class="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs file:mr-3 file:rounded-md file:border-0 file:bg-amber-50 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-amber-800 hover:file:bg-amber-100">
               <p *ngIf="archivo()" class="mt-1 text-xs text-slate-500">{{ archivo()!.name }} · {{ archivo()!.size / 1024 | number:'1.0-0' }} KB</p>
+              <p *ngIf="!archivo()" class="mt-1 text-[11px] font-medium text-amber-700">
+                Aviso: sin captura adjunta la revisión manual puede demorar más.
+              </p>
             </div>
 
             <p *ngIf="error()" role="alert" class="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700">
@@ -139,13 +163,28 @@ const QR_BINANCE_URL = '/pagospronto.png';
         <section *ngIf="!cargando() && misSolicitudes().length" class="space-y-2">
           <h2 class="text-sm font-bold">Tus solicitudes</h2>
           <ul [ngClass]="ui.card" class="divide-y divide-stone-100">
-            <li *ngFor="let s of misSolicitudes()" class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-              <div class="min-w-0">
-                <p class="font-semibold">{{ nombrePlan(s.plan_id) }} · {{ s.ciclo }}</p>
-                <p class="text-xs text-slate-500">{{ s.created_at | date:'dd/MM/yyyy HH:mm' }}<span *ngIf="s.referencia_pago"> · <span class="font-mono">{{ s.referencia_pago }}</span></span></p>
+            <li *ngFor="let s of misSolicitudes()" class="space-y-1.5 px-4 py-3 text-sm">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-semibold">{{ nombrePlan(s.plan_id) }} · {{ s.ciclo }}</p>
+                  <p class="text-xs text-slate-500">
+                    {{ s.created_at | date:'dd/MM/yyyy HH:mm' }}
+                    <span *ngIf="s.referencia_pago"> · <span class="font-mono">{{ s.referencia_pago }}</span></span>
+                    <span *ngIf="s.requiere_revision_tercero"> · Pago de tercero</span>
+                  </p>
+                </div>
+                <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                      [ngClass]="estadoClase(s.estado)">{{ s.estado }}</span>
               </div>
-              <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                    [ngClass]="estadoClase(s.estado)">{{ s.estado }}</span>
+              <p *ngIf="s.estado === 'Rechazada' && s.nota_admin" class="text-xs text-rose-700">
+                Motivo: {{ s.nota_admin }}
+              </p>
+              <div *ngIf="s.estado === 'Rechazada' && (s.intentos_reenvio ?? 0) < 3" class="pt-0.5">
+                <button type="button" (click)="cargarParaCorregir(s)"
+                        class="rounded-lg border border-emerald-700 px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-50">
+                  Corregir y reenviar ({{ s.intentos_reenvio ?? 0 }}/3)
+                </button>
+              </div>
             </li>
           </ul>
         </section>
@@ -167,8 +206,12 @@ const QR_BINANCE_URL = '/pagospronto.png';
             <div class="flex justify-between"><dt class="text-slate-500">Ciclo</dt><dd class="font-bold">{{ etiquetaCiclo[c.ciclo] }}</dd></div>
             <div class="flex justify-between"><dt class="text-slate-500">Monto</dt><dd class="font-bold text-teal-800">{{ c.monto_usdt | number:'1.2-2' }} USDT / USDC</dd></div>
             <div class="flex justify-between"><dt class="text-slate-500">Referencia</dt><dd class="font-mono font-bold">{{ codigo.trim() }}</dd></div>
+            <div class="flex justify-between" *ngIf="pagadorEsTercero"><dt class="text-slate-500">Pago de tercero</dt><dd class="font-bold text-amber-800">Sí · revisión manual</dd></div>
             <div class="flex justify-between" *ngIf="archivo()"><dt class="text-slate-500">Comprobante</dt><dd class="truncate max-w-[12rem] font-semibold">{{ archivo()!.name }}</dd></div>
           </dl>
+          <p *ngIf="!archivo()" class="rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
+            No adjuntaste captura de comprobante. Puedes continuar, pero recomendamos subirla si la tienes.
+          </p>
           <div class="flex gap-2">
             <button type="button" (click)="mostrarConfirmacion.set(false)" [ngClass]="ui.btnSecundario" class="flex-1">Revisar</button>
             <button type="button" (click)="enviar()" [disabled]="enviando()" [ngClass]="ui.btnPrimario" class="flex-1">
@@ -206,9 +249,12 @@ export class CheckoutSuscripcionComponent implements OnInit {
   cot = signal<CotizacionSuscripcion | null>(null);
   misSolicitudes = signal<any[]>([]);
   archivo = signal<File | null>(null);
+  reintentoId = signal<string | null>(null);
 
   codigo = '';
   pagador = '';
+  pagadorEsTercero = false;
+  notaTercero = '';
 
   constructor(
     private route: ActivatedRoute,
@@ -290,13 +336,37 @@ export class CheckoutSuscripcionComponent implements OnInit {
   private async cargarSolicitudes(userId: string) {
     const { data, error } = await this.db
       .from('suscripciones')
-      .select('id, plan_id, ciclo, estado, created_at, referencia_pago')
+      .select('id, plan_id, ciclo, estado, created_at, referencia_pago, binance_pagador, requiere_revision_tercero, nota_tercero, nota_admin, intentos_reenvio')
       .eq('perfil_id', userId)
       .order('created_at', { ascending: false })
       .limit(5);
-    if (!error) {
-      this.misSolicitudes.set(data ?? []);
+    if (error) {
+      console.error('[CheckoutSuscripcion.cargarSolicitudes]', {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      });
+      return;
     }
+    this.misSolicitudes.set(data ?? []);
+  }
+
+  cargarParaCorregir(s: any) {
+    this.error.set('');
+    this.reintentoId.set(s.id);
+    if (s.plan_id) this.planId.set(s.plan_id);
+    if (CICLOS_VALIDOS.includes(s.ciclo)) this.ciclo.set(s.ciclo);
+    this.codigo = '';
+    this.pagador = String(s.binance_pagador ?? '');
+    this.pagadorEsTercero = !!s.requiere_revision_tercero;
+    this.notaTercero = String(s.nota_tercero ?? '');
+    void this.cotizar();
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  cancelarCorreccion() {
+    this.reintentoId.set(null);
+    this.error.set('');
   }
 
   async alElegirArchivo(ev: Event) {
@@ -352,10 +422,27 @@ export class CheckoutSuscripcionComponent implements OnInit {
     } catch { /* sin permiso de portapapeles */ }
   }
 
+  private validarFormulario(): string | null {
+    const cod = this.codigo.trim().replace(/^#+/, '');
+    const pag = this.pagador.trim();
+    if (cod.length < 6 || !/\d/.test(cod)) {
+      return 'Ingresa un orderId o txId válido de Binance (mínimo 6 caracteres y debe incluir números, no tu nombre).';
+    }
+    if (pag && cod.toLowerCase() === pag.toLowerCase()) {
+      return 'El código de transacción (orderId) y el Binance UID del pagador no pueden ser el mismo valor.';
+    }
+    if (this.pagadorEsTercero) {
+      if (!pag) return 'Indica el UID o correo del tercero que realizó el pago.';
+      if (!this.notaTercero.trim()) return 'Agrega una nota breve explicando quién realizó el pago.';
+    }
+    return null;
+  }
+
   abrirConfirmacion() {
     this.error.set('');
-    if (this.codigo.trim().length < 6) {
-      this.error.set('Ingresa el código de transacción de Binance (mínimo 6 caracteres).');
+    const err = this.validarFormulario();
+    if (err) {
+      this.error.set(err);
       return;
     }
     this.mostrarConfirmacion.set(true);
@@ -363,11 +450,12 @@ export class CheckoutSuscripcionComponent implements OnInit {
 
   async enviar() {
     this.error.set('');
-    const codigo = this.codigo.trim();
-    if (codigo.length < 6) {
-      this.error.set('Ingresa el código de transacción de Binance.');
+    const err = this.validarFormulario();
+    if (err) {
+      this.error.set(err);
       return;
     }
+    const codigo = this.codigo.trim().replace(/^#+/, '');
 
     this.enviando.set(true);
     try {
@@ -380,7 +468,13 @@ export class CheckoutSuscripcionComponent implements OnInit {
         const limpio = f.name.normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-60);
         ruta = `${user.id}/${Date.now()}_${limpio}`;
         const { error: errSubida } = await this.db.storage.from('comprobantes').upload(ruta, f, { contentType: f.type });
-        if (errSubida) throw new Error('No se pudo subir el comprobante: ' + errSubida.message);
+        if (errSubida) {
+          console.error('[CheckoutSuscripcion.upload]', {
+            code: (errSubida as any).statusCode ?? null,
+            message: errSubida.message,
+          });
+          throw new Error('No se pudo subir el comprobante: ' + errSubida.message);
+        }
       }
 
       try {
@@ -390,6 +484,9 @@ export class CheckoutSuscripcionComponent implements OnInit {
           referencia: codigo,
           comprobante: ruta,
           pagador: this.pagador.trim() || null,
+          pagadorEsTercero: this.pagadorEsTercero,
+          notaTercero: this.pagadorEsTercero ? this.notaTercero.trim() : null,
+          reintentoId: this.reintentoId(),
         });
       } catch (rpcErr: any) {
         if (ruta) await this.db.storage.from('comprobantes').remove([ruta]);
@@ -397,9 +494,15 @@ export class CheckoutSuscripcionComponent implements OnInit {
       }
 
       this.mostrarConfirmacion.set(false);
+      this.reintentoId.set(null);
       this.enviado.set(true);
       await this.cargarSolicitudes(user.id);
     } catch (e: any) {
+      console.error('[CheckoutSuscripcion.enviar]', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
       this.mostrarConfirmacion.set(false);
       this.error.set(mensajeAmigable(e, 'Ocurrió un error al registrar el pago.'));
     } finally {

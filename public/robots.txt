@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /
+Allow: /feed
+Allow: /trabajo/
+Allow: /perfil/
+Disallow: /panel-
+Disallow: /admin/
+Disallow: /editar-perfil
+Disallow: /verificar-documento
+Disallow: /checkout-suscripcion
+Disallow: /mis-ingresos
+Disallow: /lotes-activos
+Disallow: /historial-lotes
+Disallow: /crear-publicacion
+Disallow: /onboarding-perfil
+Disallow: /completar-perfil
+Disallow: /auth/

@@ -442,7 +442,6 @@ export class PanelTiendaComponent implements OnInit {
       ]);
       this.propuestasPendientes.set(nPropuestas);
       this.vinculosPendientes.set(nVinculos);
-      await Promise.all([this.plan.cargar(), this.plan.cargarUso(id)]);
 
       [perf, pubs, lotes, hist, emp, asig].forEach(r => r.error && console.error('Error en consulta del panel:', r.error));
 
@@ -450,17 +449,25 @@ export class PanelTiendaComponent implements OnInit {
       this.suscripcionActiva.set(subActiva);
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);
-      const estadosAnuncios = await this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id));
-      this.estadoOperativoAnuncios.set(estadosAnuncios);
-      this.publicacionesConProceso.set(
-        estadosAnuncios
-          ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
-          : null,
-      );
       this.historial.set((hist.data ?? []).map((h: any) => ({ ...h, oficina: uno(h.oficina) })));
       this.equipo.set((emp.data ?? []).map((e: any) => ({ ...e, funcionario: uno(e.funcionario) })));
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, funcionario: uno(a.funcionario) })));
       this.conexionesTotal.set(nConexiones);
+
+      // Desbloquea el primer pintado del panel y ejecuta estado/plan en segundo plano
+      queueMicrotask(() => this.cargando.set(false));
+      void Promise.all([
+        this.plan.cargar().catch(() => null),
+        this.plan.cargarUso(id).catch(() => null),
+        this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id)).then(estadosAnuncios => {
+          this.estadoOperativoAnuncios.set(estadosAnuncios);
+          this.publicacionesConProceso.set(
+            estadosAnuncios
+              ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
+              : null,
+          );
+        }).catch(() => null),
+      ]);
 
       this.lotes.set(
         (lotes.data ?? []).map((l: any) => {

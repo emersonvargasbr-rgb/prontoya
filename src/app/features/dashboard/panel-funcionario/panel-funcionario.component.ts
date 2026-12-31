@@ -522,8 +522,6 @@ export class PanelFuncionarioComponent implements OnInit {
         this.red.contarConexiones(id).catch(() => 0),
         this.propuestasService.contarPendientesRecibidas(id).catch(() => 0),
       ]);
-      await this.plan.cargar();
-
       [perf, asig, post, pubs, emp, evals].forEach(
         r => r.error && console.error('Error cargando dato del panel de operario:', r.error)
       );
@@ -535,15 +533,21 @@ export class PanelFuncionarioComponent implements OnInit {
       this.asignaciones.set((asig.data ?? []).map((a: any) => ({ ...a, empleador: uno(a.empleador) })));
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);
-      const estadosAnuncios = await this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id));
-      this.estadoOperativoAnuncios.set(estadosAnuncios);
-      this.publicacionesConProceso.set(
-        estadosAnuncios
-          ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
-          : null,
-      );
       this.empleadores.set((emp.data ?? []).map((e: any) => ({ ...e, empleador: uno(e.empleador) })));
       this.evaluaciones.set((evals.data ?? []).map((e: any) => ({ ...e, evaluador: uno(e.evaluador) })));
+      this.cargando.set(false);
+
+      void Promise.all([
+        this.plan.cargar().catch(() => null),
+        this.estadoAnuncios.obtenerEstadoOperativo(publicaciones.map((p: any) => p.id)).then(estadosAnuncios => {
+          this.estadoOperativoAnuncios.set(estadosAnuncios);
+          this.publicacionesConProceso.set(
+            estadosAnuncios
+              ? new Set(Array.from(estadosAnuncios.entries()).filter(([, est]) => est.protegido).map(([pid]) => pid))
+              : null,
+          );
+        }).catch(() => null),
+      ]);
       this.postulaciones.set(
         (post.data ?? [])
           .map((p: any) => {

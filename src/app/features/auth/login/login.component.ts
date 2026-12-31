@@ -11,6 +11,7 @@ import {
   obtenerUltimoCorreoRecordado,
 } from '../../../core/services/supabase.service';
 import { mensajeAmigable } from '../../../core/utils/helpers';
+import { cargarTurnstileScript } from '../../../core/utils/turnstile';
 import { environment } from '../../../../enviroments/enviroment';
 
 
@@ -102,11 +103,18 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
       return true;
     };
 
-    if (!montar()) {
-      this.intervaloScript = setInterval(() => {
-        if (montar()) clearInterval(this.intervaloScript);
-      }, 200);
-    }
+    void cargarTurnstileScript()
+      .then(() => {
+        if (!montar()) {
+          this.intervaloScript = setInterval(() => {
+            if (montar()) clearInterval(this.intervaloScript);
+          }, 200);
+        }
+      })
+      .catch(() => {
+        this.mensajeError = 'No se pudo cargar la verificación de seguridad. Recarga la página.';
+        this.cdr.detectChanges();
+      });
   }
 
   private reiniciarCaptcha(): void {

@@ -1,7 +1,7 @@
 import {
   Component, ElementRef, HostListener, OnDestroy, OnInit, PLATFORM_ID, ViewChild, afterNextRender, computed, inject, signal,
 } from '@angular/core';
-import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { SupabaseService } from '../../../core/services/supabase.service';
@@ -239,7 +239,16 @@ export class FeedTrabajosComponent implements OnInit, OnDestroy {
     }
   }
 
+  private doc = inject(DOCUMENT);
+
   ngOnInit(): void {
+    let link = this.doc.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+    if (!link) {
+      link = this.doc.createElement('link');
+      link.setAttribute('rel', 'canonical');
+      this.doc.head.appendChild(link);
+    }
+    link.setAttribute('href', 'https://prontoya-liard.vercel.app/feed');
     // La carga inicial se inicia desde el constructor con afterNextRender
     // para respetar el contexto de inyección de Angular y evitar NG0203.
   }

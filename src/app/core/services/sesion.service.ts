@@ -89,7 +89,8 @@ export class SesionService {
       if (this.userId) void this.cargarPendientes();
     });
 
-    this.promesaInicial = this.authService.esperarSesionHidratada().then(() => this.recargar());
+    this.promesaInicial = Promise.resolve();
+    void this.authService.esperarSesionHidratada().then(() => this.recargar());
     return this.promesaInicial;
   }
 
@@ -116,9 +117,12 @@ export class SesionService {
         this.rolCache.set(data.rol);
         localStorage.setItem('rol_usuario', data.rol);
       }
-      await Promise.all([this.cargarPendientes(), this.catalogo.cargar()]).catch(() => null);
-      const { data: adm } = await this.db.rpc('es_admin');
-      this.esAdmin.set(adm === true);
+      const [, , admRes] = await Promise.all([
+        this.cargarPendientes().catch(() => null),
+        this.catalogo.cargar().catch(() => null),
+        this.db.rpc('es_admin'),
+      ]);
+      this.esAdmin.set(admRes?.data === true);
     } catch (e) {
       console.warn('Error secundario en SesionService.recargar():', e);
     } finally {

@@ -1,8 +1,23 @@
 {
   "version": 2,
+  "headers": [
+    {
+      "source": "/(robots\\.txt|llms\\.txt)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!robots\\.txt$|llms\\.txt$|manifest\\.webmanifest$|sw\\.js$|.*\\.(?:js|mjs|css|png|jpg|jpeg|webp|svg|ico|woff2?|txt|json|xml|map)$).*)",
       "destination": "/"
     }
   ]

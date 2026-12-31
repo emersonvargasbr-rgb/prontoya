@@ -579,6 +579,9 @@ export class PlanService {
     referencia: string;
     comprobante: string | null;
     pagador: string | null;
+    pagadorEsTercero?: boolean;
+    notaTercero?: string | null;
+    reintentoId?: string | null;
   }) {
     const { data, error } = await this.db.rpc('solicitar_suscripcion', {
       p_plan: params.plan,
@@ -586,8 +589,18 @@ export class PlanService {
       p_referencia: params.referencia,
       p_comprobante: params.comprobante,
       p_pagador: params.pagador,
+      p_pagador_es_tercero: !!params.pagadorEsTercero,
+      p_nota_tercero: params.notaTercero ?? null,
+      p_reintento_id: params.reintentoId ?? null,
     });
-    if (error) throw error;
+    if (error) {
+      console.error('[PlanService.solicitarSuscripcion]', {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      });
+      throw error;
+    }
     return data;
   }
 

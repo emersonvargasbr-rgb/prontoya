@@ -5,6 +5,7 @@ import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { SupabaseService } from '../../../core/services/supabase.service';
 import { mensajeAmigable } from '../../../core/utils/helpers';
+import { cargarTurnstileScript } from '../../../core/utils/turnstile';
 import {
   ESPECIALIDADES_POR_ROL, MODALIDADES_COMERCIALES, PAISES_ORIGEN, PUESTOS_Y_OFICIOS, ZONAS_CATALOGO,
 } from '../../../core/utils/catalogos';
@@ -125,11 +126,18 @@ export class RegistroComponent implements AfterViewInit, OnDestroy {
       return true;
     };
 
-    if (!montar()) {
-      this.intervaloScript = setInterval(() => {
-        if (montar()) clearInterval(this.intervaloScript);
-      }, 200);
-    }
+    void cargarTurnstileScript()
+      .then(() => {
+        if (!montar()) {
+          this.intervaloScript = setInterval(() => {
+            if (montar()) clearInterval(this.intervaloScript);
+          }, 200);
+        }
+      })
+      .catch(() => {
+        this.mensajeError = 'No se pudo cargar la verificación de seguridad. Recarga la página.';
+        this.cdr.detectChanges();
+      });
   }
 
   private reiniciarCaptcha(): void {

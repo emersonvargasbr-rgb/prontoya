@@ -1,0 +1,17 @@
+# ProntoYA
+
+> Plataforma web mobile-first para conectar tiendas de moda, talleres/oficinas de confección y operarios textiles en São Paulo (Brás) y Latinoamérica.
+
+## Qué ofrece ProntoYA
+- Publicación y búsqueda de vacantes, lotes de confección y servicios textiles en tiempo real (`/feed`).
+- Gestión de producción por etapas, asignación de operaciones a operarios, control de piezas y liquidaciones.
+- Verificación de identidad (CPF/CNPJ) y reputación basada en entregas.
+
+## Rutas públicas principales
+- `/`: Página de bienvenida ligera de ProntoYA.
+- `/feed`: Tablero público de vacantes, lotes y talleres disponibles.
+- `/login` y `/registro`: Acceso y creación de cuenta.
+
+## Empresas asociadas
+- Onica — Marketing y diseño.
+- Novell — Software y sistemas.

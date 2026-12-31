@@ -34,10 +34,12 @@ interface CoincidenciaParcial {
 }
 
 interface Verificacion {
-  estado: 'coincide' | 'no_coincide' | 'no_encontrado' | 'no_disponible';
+  estado: 'coincide' | 'no_coincide' | 'no_encontrado' | 'no_disponible' | 'revision_tercero';
   mensaje: string;
   monto_recibido?: number; moneda?: string; monto_esperado?: number;
   moneda_ok?: boolean; monto_ok?: boolean; pagador_ok?: boolean | null;
+  uid_ok?: boolean | null; nombre_ok?: boolean | null;
+  requiere_revision_tercero?: boolean;
   verificado_en?: string;
   status_http?: number;
   binance_code?: string | null;
@@ -140,8 +142,8 @@ export class AdminSuscripcionesComponent implements OnInit {
           .from('suscripciones')
           .select(`
             id, ciclo, estado, inicia_el, expira_el, metodo_pago, comprobante_url, referencia_pago, created_at,
-            verificacion, monto_usdt, binance_pagador,
-            perfil:perfil_id (id, nombre_completo, rol, telefono, correo, zona_ubicacion, verificado, plan, plan_vigente_hasta, avatar_svg_id, avatar_icono, avatar_color, avatar_marco),
+            verificacion, monto_usdt, binance_pagador, requiere_revision_tercero, nota_tercero, pago_verificado, intentos_reenvio,
+            perfil:perfil_id (id, nombre_completo, rol, telefono, correo, zona_ubicacion, verificado, documento_verificado, plan, plan_vigente_hasta, avatar_svg_id, avatar_icono, avatar_color, avatar_marco),
             plan:plan_id (id, nombre, grupo, mensual, trimestral, anual)
           `)
           .order('created_at', { ascending: false })
@@ -335,6 +337,12 @@ export class AdminSuscripcionesComponent implements OnInit {
       this.notificar(ok);
       await this.cargar();
     } catch (e: any) {
+      console.error('[AdminSuscripciones.ejecutar]', {
+        id,
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
       this.notificar(mensajeAmigable(e, 'No se pudo completar la acción.'), 'error');
     } finally {
       this.procesando.set(null);
@@ -350,10 +358,11 @@ export class AdminSuscripcionesComponent implements OnInit {
 
   claseVerificacion(v: Verificacion | null | undefined): string {
     switch (v?.estado) {
-      case 'coincide':      return 'border-teal-200 bg-teal-50 text-teal-900';
-      case 'no_coincide':   return 'border-rose-200 bg-rose-50 text-rose-800';
-      case 'no_encontrado': return 'border-amber-200 bg-amber-50 text-amber-900';
-      default:              return 'border-stone-200 bg-stone-50 text-slate-700';
+      case 'coincide':         return 'border-teal-200 bg-teal-50 text-teal-900';
+      case 'revision_tercero': return 'border-amber-300 bg-amber-50 text-amber-950';
+      case 'no_coincide':      return 'border-rose-200 bg-rose-50 text-rose-800';
+      case 'no_encontrado':    return 'border-amber-200 bg-amber-50 text-amber-900';
+      default:                 return 'border-stone-200 bg-stone-50 text-slate-700';
     }
   }
 
