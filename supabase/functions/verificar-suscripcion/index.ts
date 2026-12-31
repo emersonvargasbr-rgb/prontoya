@@ -317,6 +317,46 @@ Deno.serve(async (req) => {
           mensaje: 'Este código de transacción ya fue usado en otra suscripción. Posible comprobante reutilizado; exige una captura original y rechaza si no puede verificarse.',
         };
       } else if (!tx) {
+        // ¿Los campos venían invertidos? (ej: orderId/txId pegado en binance_pagador y alias en referencia_pago)
+        const txInvertida = pagadorDeclarado
+          ? historial.find((t: any) => {
+              if (!idsDeTransaccion(t).includes(pagadorDeclarado)) return false;
+              const m = Number(t.amount ?? 0);
+              const mon = String(t.currency ?? '').toUpperCase();
+              return MONEDAS.includes(mon) && m > 0 && m >= esperado * (1 - tolerancia);
+            })
+          : undefined;
+
+        if (txInvertida) {
+          const montoInv = Number(txInvertida.amount);
+          console.warn('[verificar-suscripcion] Campos invertidos detectados', {
+            suscripcion_id: s.id,
+            referencia_pago: s.referencia_pago,
+            binance_pagador: s.binance_pagador,
+            tx_id_encontrado: txInvertida.transactionId ?? null,
+            order_id_encontrado: txInvertida.orderId ?? null,
+            monto_recibido: montoInv,
+            moneda: txInvertida.currency,
+          });
+          v = {
+            estado: 'campos_invertidos',
+            campos_invertidos: true,
+            moneda_ok: true,
+            monto_ok: true,
+            pagador_ok: null,
+            monto_recibido: montoInv,
+            moneda: txInvertida.currency,
+            monto_esperado: esperado,
+            fecha_tx: txInvertida.transactionTime ?? null,
+            tx_id_encontrado: txInvertida.transactionId ?? txInvertida.orderId ?? null,
+            order_id_encontrado: txInvertida.orderId ?? null,
+            tipo_tx: txInvertida.transactionType ?? null,
+            status_http: resBinance.statusHttp,
+            binance_code: resBinance.binanceCode,
+            total_movimientos_ventana: historial.length,
+            mensaje: `Campos invertidos detectados: el código "${s.binance_pagador}" coincide con el ${txInvertida.orderId ? 'orderId' : 'txId'} en Binance (${montoInv} ${txInvertida.currency}), pero fue ingresado en "Pagador en Binance" y "${s.referencia_pago}" en "Referencia". Requiere revisión manual antes de aprobar.`,
+          };
+        } else {
         // Fallback de diagnóstico: buscar coincidencias parciales por monto / UID pagador / fecha
         const coincidenciasParciales = historial
           .map((t: any) => {
@@ -374,6 +414,7 @@ Deno.serve(async (req) => {
             ? `El código "${s.referencia_pago}" no coincidió exactamente, pero hay ${coincidenciasParciales.length} movimiento(s) parecido(s) por monto, UID o fecha en Binance Pay. Revisa el diagnóstico abajo.`
             : `Ese código no aparece entre los ${historial.length} movimientos de Binance Pay de las últimas 48h. Puede ser un tipo de transferencia fuera de Pay (ej. Spot/Funding/C2C) o un ID distinto al transactionId/orderId.`,
         };
+        }
       } else {
         const monto = Number(tx.amount);
         const monedaOk = MONEDAS.includes(String(tx.currency).toUpperCase());

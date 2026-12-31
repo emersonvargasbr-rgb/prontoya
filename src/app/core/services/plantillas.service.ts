@@ -210,21 +210,26 @@ export class PlantillasService {
     descripcion: string;
     taller_nombre?: string | null;
     cantidad_piezas: number;
-    operaciones?: { maquina: string; operacion?: string | null; pago_por_pieza?: number | null }[];
+    operaciones?: { maquina: string; operacion?: string | null; pago_por_pieza?: number | null; estado?: string | null; asignado_a_id?: string | null }[];
     monto_total?: number | null;
   }): Record<string, any> {
+    const ops = (c.operaciones ?? [])
+      .slice(0, 25)
+      .map(op => ({
+        maquina: (op.maquina || 'Overlock').trim(),
+        operacion: (op.operacion || '').trim(),
+        pago_por_pieza: Math.max(0, Number(op.pago_por_pieza || 0)),
+        estado: op.estado || 'pendiente',
+        asignado_a_id: op.asignado_a_id ?? null,
+      }));
+    const maquinasUnicas = Array.from(new Set(ops.map(o => o.maquina).filter(Boolean)));
     return {
       descripcion: (c.descripcion || '').trim(),
       taller_nombre: (c.taller_nombre || '').trim(),
       cantidad_piezas: Math.max(1, Number(c.cantidad_piezas) || 50),
       monto_base: Number(c.monto_total || 0) || null,
-      operaciones: (c.operaciones ?? [])
-        .slice(0, 15)
-        .map(op => ({
-          maquina: op.maquina || 'Overlock',
-          operacion: (op.operacion || '').trim(),
-          pago_por_pieza: Math.max(0, Number(op.pago_por_pieza || 0)),
-        })),
+      maquinas_usadas: maquinasUnicas,
+      operaciones: ops,
     };
   }
 

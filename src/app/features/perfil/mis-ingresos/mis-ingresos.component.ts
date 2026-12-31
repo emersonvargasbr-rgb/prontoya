@@ -72,6 +72,8 @@ export interface PersonaVinculada {
   origen: 'equipo' | 'codigo' | 'seguido';
 }
 
+export type EstadoEtapa = 'pendiente' | 'en_proceso' | 'terminado';
+
 export interface RamaOperacion {
   id: string;
   codigo?: string | null;
@@ -86,6 +88,7 @@ export interface RamaOperacion {
   piezas_defecto: number;
   pago_por_pieza: number;
   completada: boolean;
+  estado?: EstadoEtapa | null;
   completada_en: string | null;
   notas?: string | null;
 }
@@ -204,7 +207,10 @@ export class CortesManualesComponent implements OnInit, OnChanges {
 
   guardarComoModelo = false;
   nombreModeloNuevo = '';
-  operacionesModeloPendientes: { maquina: string; operacion: string; pago_por_pieza: number }[] = [];
+  operacionesModeloPendientes: { maquina: string; operacion: string; pago_por_pieza: number; estado?: EstadoEtapa; asignado_a_id?: string | null }[] = [];
+  maquinasPersonalizadas = signal<{ id: string; nombre: string }[]>([]);
+  otraMaquinaInput: Record<string, string> = {};
+  guardandoMaquina = signal(false);
 
   cargando = signal(true);
   guardando = signal(false);
@@ -287,20 +293,56 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     { id: 'pagado', etiqueta: 'Cobrados' },
   ];
 
-  readonly presetsOperacion: PresetOperacion[] = [
-    { etiqueta: 'Overlock · Mangas/cuerpo', maquina: 'Overlock', operacion: 'Mangas y cuerpo' },
-    { etiqueta: 'Galonera · Cuello', maquina: 'Galonera', operacion: 'Unir cuello' },
-    { etiqueta: 'Galonera · Ruedo', maquina: 'Galonera', operacion: 'Ruedo / bainha' },
-    { etiqueta: 'Recta · Pespunte', maquina: 'Recta', operacion: 'Pespunte' },
+  readonly maquinasBase: string[] = [
+    'Overlock',
+    'Interlock',
+    'Galoneira / Collareta',
+    'Recta',
+    'Elastiquera',
+    'Caseadora (Ojal)',
+    'Botonera',
+    'Atracadora',
+    'Corte / Tizado',
+    'Plancha / Vapor',
+    'Revisión / Empaque',
   ];
 
-  readonly maquinasOpciones = [
-    { v: 'Overlock', t: 'Overlock' },
-    { v: 'Galonera', t: 'Galonera' },
-    { v: 'Recta', t: 'Recta' },
-    { v: 'Botonera', t: 'Botonera' },
-    { v: 'Manual / Acabado', t: 'Manual' },
+  readonly presetsOperacion: PresetOperacion[] = [
+    { etiqueta: 'Detalle 1', maquina: 'Overlock', operacion: 'Detalle 1' },
+    { etiqueta: 'Detalle 2', maquina: 'Recta', operacion: 'Detalle 2' },
+    { etiqueta: 'Detalle 3', maquina: 'Galoneira / Collareta', operacion: 'Detalle 3' },
+    { etiqueta: 'Cerrar / Unir', maquina: 'Overlock', operacion: 'Cerrar / Unir' },
+    { etiqueta: 'Ruedo / Dobladillo', maquina: 'Galoneira / Collareta', operacion: 'Ruedo / Dobladillo' },
+    { etiqueta: 'Cintura / Elástico', maquina: 'Elastiquera', operacion: 'Cintura / Elástico' },
+    { etiqueta: 'Acabado / Limpieza', maquina: 'Revisión / Empaque', operacion: 'Acabado / Limpieza' },
+    { etiqueta: 'Otro', maquina: 'Otro', operacion: '' },
   ];
+
+  maquinasCatalogo = computed(() => {
+    const vistas = new Set<string>();
+    const salida: string[] = [];
+    for (const m of [...this.maquinasBase, ...this.maquinasPersonalizadas().map(x => x.nombre)]) {
+      const limpio = m.trim();
+      const norm = limpio.toLowerCase();
+      if (!limpio || norm === 'otro' || vistas.has(norm)) continue;
+      vistas.add(norm);
+      salida.push(limpio);
+    }
+    salida.push('Otro');
+    return salida;
+  });
+
+  maquinaFueraDeCatalogo(nombre: string | null | undefined): boolean {
+    const norm = String(nombre ?? '').trim().toLowerCase();
+    if (!norm || norm === 'otro') return false;
+    return !this.maquinasCatalogo().some(m => m.toLowerCase() === norm);
+  }
+
+  estadoDeRama(op: RamaOperacion): EstadoEtapa {
+    if (op.estado === 'terminado' || op.completada) return 'terminado';
+    if (op.estado === 'en_proceso') return 'en_proceso';
+    return 'pendiente';
+  }
 
   bloqueadoPorPlan = computed(() => !this.planService.tienePlanPago());
   tienePlanPago = computed(() => this.planService.tienePlanPago());
@@ -669,7 +711,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       this.uidCargado = uid;
       this.usuarioIdSignal.set(uid);
 
-      const [cortesRes, opsRes, divRes, empRes, segRes, pagosRes, histRes, asigRes, subRes] = await Promise.all([
+      const [cortesRes, opsRes, divRes, empRes, segRes, pagosRes, histRes, asigRes, subRes, maqRes] = await Promise.all([
         this.db
           .from('cortes_manuales')
           .select('*')
@@ -715,7 +757,22 @@ export class CortesManualesComponent implements OnInit, OnChanges {
           .select('*, empleador:empleador_id (id, nombre_completo), funcionario:funcionario_id (id, nombre_completo)')
           .or(`empleador_id.eq.${uid},funcionario_id.eq.${uid}`)
           .order('created_at', { ascending: false }),
+        this.db
+          .from('maquinas_usuario')
+          .select('id, nombre')
+          .eq('usuario_id', uid)
+          .order('nombre', { ascending: true }),
       ]);
+
+      if (maqRes.error) {
+        console.error('[CortesManuales.cargarDatos.maquinas_usuario]', {
+          code: maqRes.error.code,
+          message: maqRes.error.message,
+          details: maqRes.error.details,
+        });
+      } else {
+        this.maquinasPersonalizadas.set((maqRes.data ?? []) as { id: string; nombre: string }[]);
+      }
 
       if (cortesRes.error) throw cortesRes.error;
       if (opsRes.error) throw opsRes.error;
@@ -1012,11 +1069,35 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     this.nuevoCorte.descripcion = String(d['descripcion'] || p.nombre_corto || '');
     this.nuevoCorte.taller_nombre = String(d['taller_nombre'] || '');
     this.nuevoCorte.cantidad_piezas = Math.max(1, Number(d['cantidad_piezas'] || 50));
-    this.operacionesModeloPendientes = Array.isArray(d['operaciones']) ? d['operaciones'] : [];
+    const opsRaw = Array.isArray(d['operaciones']) ? d['operaciones'] : [];
+    this.operacionesModeloPendientes = opsRaw.map((op: any) => ({
+      maquina: String(op?.maquina || 'Overlock').trim(),
+      operacion: String(op?.operacion || '').trim(),
+      pago_por_pieza: Math.max(0, Number(op?.pago_por_pieza || 0)),
+      estado: (op?.estado === 'en_proceso' || op?.estado === 'terminado' ? op.estado : 'pendiente') as EstadoEtapa,
+      asignado_a_id: op?.asignado_a_id ?? null,
+    }));
+    // Asegurar que máquinas personalizadas de la plantilla aparezcan disponibles en el catálogo local
+    for (const op of this.operacionesModeloPendientes) {
+      if (this.maquinaFueraDeCatalogo(op.maquina)) {
+        this.maquinasPersonalizadas.update(prev => [...prev, { id: `tpl_${op.maquina}`, nombre: op.maquina }]);
+      }
+    }
     this.guardarComoModelo = false;
     this.mostrarFormNuevoCorte.set(true);
     this.deslizarAFormNuevoCorte();
-    this.notificar(`Modelo "${p.nombre_corto}" cargado. Ajusta piezas o etapas y confirma.`);
+    this.notificar(`Modelo "${p.nombre_corto}" cargado (${this.operacionesModeloPendientes.length} etapas).`);
+  }
+
+  agregarOperacionModelo() {
+    this.operacionesModeloPendientes = [
+      ...this.operacionesModeloPendientes,
+      { maquina: 'Overlock', operacion: `Detalle ${this.operacionesModeloPendientes.length + 1}`, pago_por_pieza: 0, estado: 'pendiente', asignado_a_id: null },
+    ];
+  }
+
+  quitarOperacionModelo(idx: number) {
+    this.operacionesModeloPendientes = this.operacionesModeloPendientes.filter((_, i) => i !== idx);
   }
 
   duplicarCorteExistente(item: CorteVista) {
@@ -1407,22 +1488,35 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       };
 
       if (this.operacionesModeloPendientes.length > 0) {
-        const opsPayload = this.operacionesModeloPendientes.map(op => ({
-          corte_id: nuevo.id,
-          usuario_id: uid,
-          maquina: op.maquina || 'Overlock',
-          operacion: op.operacion || '',
-          cantidad_piezas: nuevo.cantidad_piezas || 0,
-          piezas_defecto: 0,
-          pago_por_pieza: Math.max(0, Number(op.pago_por_pieza || 0)),
-          completada: false,
-          completada_en: null,
-        }));
-        const { data: opsInsertadas } = await this.db
+        const opsPayload = this.operacionesModeloPendientes.map(op => {
+          const est: EstadoEtapa = op.estado === 'terminado' || op.estado === 'en_proceso' ? op.estado : 'pendiente';
+          const comp = est === 'terminado';
+          return {
+            corte_id: nuevo.id,
+            usuario_id: uid,
+            asignado_a_id: op.asignado_a_id ?? null,
+            maquina: (op.maquina || 'Overlock').trim(),
+            operacion: (op.operacion || '').trim(),
+            cantidad_piezas: nuevo.cantidad_piezas || 0,
+            piezas_defecto: 0,
+            pago_por_pieza: Math.max(0, Number(op.pago_por_pieza || 0)),
+            estado: est,
+            completada: comp,
+            completada_en: comp ? new Date().toISOString() : null,
+          };
+        });
+        const { data: opsInsertadas, error: errOps } = await this.db
           .from('cortes_manuales_operaciones')
           .insert(opsPayload)
           .select('*');
-        if (Array.isArray(opsInsertadas)) {
+        if (errOps) {
+          console.error('[CortesManuales.crearCorte.operaciones]', {
+            code: errOps.code,
+            message: errOps.message,
+            details: errOps.details,
+          });
+          this.notificar(mensajeAmigable(errOps, 'El corte se creó, pero algunas etapas no se guardaron.'), 'error');
+        } else if (Array.isArray(opsInsertadas)) {
           nuevo.operaciones = opsInsertadas as RamaOperacion[];
           const totOps = nuevo.operaciones.reduce((a, o) => a + (Number(o.cantidad_piezas || 0) * Number(o.pago_por_pieza || 0)), 0);
           if (totOps > 0) {
@@ -1484,11 +1578,12 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       const payload = {
         corte_id: corte.id,
         usuario_id: corte.usuario_id,
-        maquina: preset?.maquina ?? 'Overlock',
+        maquina: preset?.maquina === 'Otro' ? 'Overlock' : (preset?.maquina ?? 'Overlock'),
         operacion: preset?.operacion ?? '',
         cantidad_piezas: corte.cantidad_piezas || 0,
         piezas_defecto: 0,
         pago_por_pieza: 0,
+        estado: 'pendiente' as EstadoEtapa,
         completada: false,
         completada_en: null,
       };
@@ -1521,23 +1616,133 @@ export class CortesManualesComponent implements OnInit, OnChanges {
     }
   }
 
-  async guardarRama(corte: CorteManual, op: RamaOperacion) {
+  async guardarMaquinaPersonalizada(op: RamaOperacion, nombreRaw?: string) {
+    const limpio = String(nombreRaw ?? this.otraMaquinaInput[op.id] ?? '').trim().replace(/\s+/g, ' ');
+    if (limpio.length < 2) {
+      this.notificar('Escribe el nombre de la máquina u oficio (mínimo 2 caracteres).', 'error');
+      return;
+    }
+    const existente = this.maquinasCatalogo().find(m => m.toLowerCase() === limpio.toLowerCase() && m !== 'Otro');
+    if (existente) {
+      op.maquina = existente;
+      this.otraMaquinaInput[op.id] = '';
+      this.notificar(`"${existente}" ya estaba en tu catálogo y fue seleccionada.`);
+      return;
+    }
+
+    const uid = this.uidCargado || (await this.resolverUsuarioId());
+    if (!uid) return;
+    this.guardandoMaquina.set(true);
+    try {
+      const { data, error } = await this.db
+        .from('maquinas_usuario')
+        .insert({ usuario_id: uid, nombre: limpio })
+        .select('id, nombre')
+        .single();
+      if (error) {
+        console.error('[CortesManuales.guardarMaquinaPersonalizada]', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
+      this.maquinasPersonalizadas.update(prev => [...prev, data as { id: string; nombre: string }]);
+      op.maquina = (data as any).nombre;
+      this.otraMaquinaInput[op.id] = '';
+      this.notificar(`Máquina "${op.maquina}" guardada en tu catálogo.`);
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar la máquina personalizada.'), 'error');
+    } finally {
+      this.guardandoMaquina.set(false);
+    }
+  }
+
+  async cambiarEstadoRama(corte: CorteManual, op: RamaOperacion, nuevoEstadoEtapa: EstadoEtapa) {
     if (this.bloqueadoPorPlan()) return;
+    const completada = nuevoEstadoEtapa === 'terminado';
+    const completadaEn = completada ? (op.completada_en ?? new Date().toISOString()) : null;
+    const nuevoEstadoCorte: EstadoTrabajo =
+      completada && corte.operaciones.every(r => (r.id === op.id ? true : r.completada))
+        ? 'acabado'
+        : 'en_proceso';
+
     this.guardando.set(true);
     try {
       const { error } = await this.db
         .from('cortes_manuales_operaciones')
+        .update({ estado: nuevoEstadoEtapa, completada, completada_en: completadaEn })
+        .eq('id', op.id);
+      if (error) {
+        console.error('[CortesManuales.cambiarEstadoRama]', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
+      op.estado = nuevoEstadoEtapa;
+      op.completada = completada;
+      op.completada_en = completadaEn;
+
+      let totalCalculado = 0;
+      const subtotalOp = this.calcularSubtotalRama(op);
+      this.cortes.update(lista => {
+        const actualizada = lista.map(c => {
+          if (c.id !== corte.id) return c;
+          const operaciones = c.operaciones.map(r =>
+            r.id === op.id ? { ...r, estado: nuevoEstadoEtapa, completada, completada_en: completadaEn } : r
+          );
+          totalCalculado = Number(
+            operaciones.reduce((acc, r) => acc + this.calcularSubtotalRama(r), 0).toFixed(2)
+          );
+          return { ...c, operaciones, estado_trabajo: nuevoEstadoCorte, monto_total: totalCalculado };
+        });
+        this.emitirTotalGlobal(actualizada);
+        return actualizada;
+      });
+      await this.db
+        .from('cortes_manuales')
+        .update({ estado_trabajo: nuevoEstadoCorte, monto_total: totalCalculado })
+        .eq('id', corte.id);
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo actualizar el estado de la etapa.'), 'error');
+    } finally {
+      this.guardando.set(false);
+    }
+  }
+
+  async guardarRama(corte: CorteManual, op: RamaOperacion) {
+    if (this.bloqueadoPorPlan()) return;
+    if (op.maquina === 'Otro' && this.otraMaquinaInput[op.id]?.trim()) {
+      await this.guardarMaquinaPersonalizada(op, this.otraMaquinaInput[op.id]);
+    }
+    this.guardando.set(true);
+    try {
+      const est = this.estadoDeRama(op);
+      const completada = est === 'terminado';
+      const { error } = await this.db
+        .from('cortes_manuales_operaciones')
         .update({
-          maquina: op.maquina,
+          maquina: op.maquina === 'Otro' ? 'Otro' : op.maquina.trim(),
           operacion: op.operacion.trim(),
           asignado_a_id: op.asignado_a_id ?? null,
           cantidad_piezas: Math.max(0, Number(op.cantidad_piezas || 0)),
           piezas_defecto: Math.max(0, Number(op.piezas_defecto || 0)),
           pago_por_pieza: Math.max(0, Number(op.pago_por_pieza || 0)),
+          estado: est,
+          completada,
         })
         .eq('id', op.id);
 
-      if (error) throw error;
+      if (error) {
+        console.error('[CortesManuales.guardarRama]', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
       await this.sincronizarTotalesCorte(corte.id);
       if (op.asignado_a_id && op.asignado_a_id !== this.uidCargado) {
         void this.notifs.emitir({
@@ -1549,9 +1754,9 @@ export class CortesManualesComponent implements OnInit, OnChanges {
           resumen: `Sub-corte asignado en "${corte.descripcion}": ${op.operacion.trim() || op.maquina} (${op.cantidad_piezas || 0} pzas).`,
         });
       }
-      this.notificar('Rama guardada.');
+      this.notificar('Etapa guardada.');
     } catch (e: any) {
-      this.notificar(mensajeAmigable(e, 'No se pudo guardar la rama.'), 'error');
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar la etapa.'), 'error');
     } finally {
       this.guardando.set(false);
     }
@@ -1560,6 +1765,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
   async alternarCompletada(corte: CorteManual, op: RamaOperacion) {
     if (this.bloqueadoPorPlan()) return;
     const ibaACompletar = !op.completada;
+    const nuevoEstadoEtapa: EstadoEtapa = ibaACompletar ? 'terminado' : 'pendiente';
     const nuevoEstado: EstadoTrabajo =
       ibaACompletar && corte.operaciones.every(r => (r.id === op.id ? true : r.completada))
         ? 'acabado'
@@ -1570,10 +1776,17 @@ export class CortesManualesComponent implements OnInit, OnChanges {
       const completadaEn = ibaACompletar ? new Date().toISOString() : null;
       const { error } = await this.db
         .from('cortes_manuales_operaciones')
-        .update({ completada: ibaACompletar, completada_en: completadaEn })
+        .update({ estado: nuevoEstadoEtapa, completada: ibaACompletar, completada_en: completadaEn })
         .eq('id', op.id);
 
-      if (error) throw error;
+      if (error) {
+        console.error('[CortesManuales.alternarCompletada]', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
 
       let totalCalculado = 0;
       const subtotalOp = this.calcularSubtotalRama(op);
@@ -1582,7 +1795,7 @@ export class CortesManualesComponent implements OnInit, OnChanges {
         const actualizada = lista.map(c => {
           if (c.id !== corte.id) return c;
           const operaciones = c.operaciones.map(r =>
-            r.id === op.id ? { ...r, completada: ibaACompletar, completada_en: completadaEn } : r
+            r.id === op.id ? { ...r, estado: nuevoEstadoEtapa, completada: ibaACompletar, completada_en: completadaEn } : r
           );
           totalCalculado = Number(
             operaciones.reduce((acc, r) => acc + this.calcularSubtotalRama(r), 0).toFixed(2)

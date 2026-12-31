@@ -356,8 +356,12 @@ export class CheckoutSuscripcionComponent implements OnInit {
     this.reintentoId.set(s.id);
     if (s.plan_id) this.planId.set(s.plan_id);
     if (CICLOS_VALIDOS.includes(s.ciclo)) this.ciclo.set(s.ciclo);
-    this.codigo = '';
-    this.pagador = String(s.binance_pagador ?? '');
+    const refPrev = String(s.referencia_pago ?? '').trim();
+    const pagPrev = String(s.binance_pagador ?? '').trim();
+    const pagPareceTx = /^(P_|M_P_)/i.test(pagPrev) || /^\d{16,}$/.test(pagPrev);
+    // Evita arrastrar campos cruzados de un intento previo
+    this.codigo = pagPareceTx ? pagPrev : (/\d/.test(refPrev) && refPrev.length >= 6 ? refPrev : '');
+    this.pagador = pagPareceTx ? '' : pagPrev;
     this.pagadorEsTercero = !!s.requiere_revision_tercero;
     this.notaTercero = String(s.nota_tercero ?? '');
     void this.cotizar();
@@ -428,8 +432,18 @@ export class CheckoutSuscripcionComponent implements OnInit {
     if (cod.length < 6 || !/\d/.test(cod)) {
       return 'Ingresa un orderId o txId válido de Binance (mínimo 6 caracteres y debe incluir números, no tu nombre).';
     }
-    if (pag && cod.toLowerCase() === pag.toLowerCase()) {
-      return 'El código de transacción (orderId) y el Binance UID del pagador no pueden ser el mismo valor.';
+    if (pag) {
+      if (cod.toLowerCase() === pag.toLowerCase()) {
+        return 'El código de transacción (orderId) y el Binance UID del pagador no pueden ser el mismo valor.';
+      }
+      if (!pag.includes('@')) {
+        if (/^(P_|M_P_)/i.test(pag) || /^\d{16,}$/.test(pag)) {
+          return 'Parece que pegaste un orderId/txId en "Pagador en Binance". Ahí va tu Binance UID (6 a 15 dígitos) o tu correo de Binance.';
+        }
+        if (!/^\d{6,15}$/.test(pag)) {
+          return 'El Binance UID del pagador debe tener entre 6 y 15 dígitos (o ingresa tu correo de Binance).';
+        }
+      }
     }
     if (this.pagadorEsTercero) {
       if (!pag) return 'Indica el UID o correo del tercero que realizó el pago.';

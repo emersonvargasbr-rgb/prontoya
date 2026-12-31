@@ -152,6 +152,10 @@
             <div class="flex items-start gap-2">
               <app-icon [nombre]="iconoVerificacion(v)" clase="w-4 h-4 shrink-0 mt-0.5" />
               <div class="min-w-0 flex-1 space-y-1">
+                <p *ngIf="v.estado === 'campos_invertidos' || v.campos_invertidos"
+                   class="inline-block rounded bg-orange-200/80 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-orange-950">
+                  Campos invertidos · Revisión manual
+                </p>
                 <p class="font-medium">{{ v.mensaje }}</p>
                 <p *ngIf="v.status_http !== undefined || v.binance_code" class="font-mono text-[10px] opacity-80">
                   HTTP {{ v.status_http ?? '—' }}

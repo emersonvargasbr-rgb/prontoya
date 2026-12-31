@@ -34,12 +34,13 @@ interface CoincidenciaParcial {
 }
 
 interface Verificacion {
-  estado: 'coincide' | 'no_coincide' | 'no_encontrado' | 'no_disponible' | 'revision_tercero';
+  estado: 'coincide' | 'no_coincide' | 'no_encontrado' | 'no_disponible' | 'revision_tercero' | 'campos_invertidos';
   mensaje: string;
   monto_recibido?: number; moneda?: string; monto_esperado?: number;
   moneda_ok?: boolean; monto_ok?: boolean; pagador_ok?: boolean | null;
   uid_ok?: boolean | null; nombre_ok?: boolean | null;
   requiere_revision_tercero?: boolean;
+  campos_invertidos?: boolean;
   verificado_en?: string;
   status_http?: number;
   binance_code?: string | null;
@@ -358,11 +359,12 @@ export class AdminSuscripcionesComponent implements OnInit {
 
   claseVerificacion(v: Verificacion | null | undefined): string {
     switch (v?.estado) {
-      case 'coincide':         return 'border-teal-200 bg-teal-50 text-teal-900';
-      case 'revision_tercero': return 'border-amber-300 bg-amber-50 text-amber-950';
-      case 'no_coincide':      return 'border-rose-200 bg-rose-50 text-rose-800';
-      case 'no_encontrado':    return 'border-amber-200 bg-amber-50 text-amber-900';
-      default:                 return 'border-stone-200 bg-stone-50 text-slate-700';
+      case 'coincide':          return 'border-teal-200 bg-teal-50 text-teal-900';
+      case 'revision_tercero':  return 'border-amber-300 bg-amber-50 text-amber-950';
+      case 'campos_invertidos': return 'border-orange-300 bg-orange-50 text-orange-950';
+      case 'no_coincide':       return 'border-rose-200 bg-rose-50 text-rose-800';
+      case 'no_encontrado':     return 'border-amber-200 bg-amber-50 text-amber-900';
+      default:                  return 'border-stone-200 bg-stone-50 text-slate-700';
     }
   }
 
