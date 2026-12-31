@@ -58,6 +58,16 @@ export class TarjetaTrabajoComponent {
     return nombres.join(', ') + extra;
   }
 
+  get partesResumen(): string {
+    const partes = Array.isArray(this.t.partes_desglose) ? this.t.partes_desglose.filter(Boolean) : [];
+    if (partes.length) {
+      const preview = partes.slice(0, 3).join(', ');
+      return `${partes.length} ${partes.length === 1 ? 'parte' : 'partes'} · ${preview}${partes.length > 3 ? '…' : ''}`;
+    }
+    const cant = Number(this.t.cantidad_partes || 0);
+    return cant > 0 ? `${cant} ${cant === 1 ? 'parte' : 'partes'} por prenda` : '';
+  }
+
   get dato(): string {
     const t = this.t;
     if (this.esEmpleo) {

@@ -225,6 +225,19 @@
           </div>
         </div>
 
+        <!-- Partes del corte (si el anuncio incluye desglose) -->
+        <div *ngIf="trabajo().partes_desglose?.length" class="space-y-1.5">
+          <h2 class="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            Partes del corte ({{ trabajo().partes_desglose.length }})
+          </h2>
+          <div class="flex flex-wrap gap-1.5">
+            <span *ngFor="let pt of trabajo().partes_desglose"
+                  class="inline-flex items-center rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-semibold text-emerald-900">
+              {{ pt }}
+            </span>
+          </div>
+        </div>
+
         <!-- Condiciones -->
         <div *ngIf="beneficios().length" class="space-y-1.5">
           <h2 class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Condiciones</h2>

@@ -174,13 +174,52 @@ export class CrearPublicacionComponent implements OnInit {
     }
   }
 
+  readonly tallasDisponibles = ['P', 'M', 'G', 'GG', 'XG', 'G1', 'G2', 'G3', 'Único'];
+  tallasSeleccionadas: string[] = [];
+
+  alternarTalla(talla: string) {
+    const sufijoAnterior = this.tallasSeleccionadas.length ? ` ${this.tallasSeleccionadas.join('/')}` : '';
+    let base = (this.publicacion.titulo || '').trim();
+    if (sufijoAnterior && base.endsWith(sufijoAnterior.trim())) {
+      base = base.slice(0, base.length - sufijoAnterior.trim().length).trim();
+    }
+    this.tallasSeleccionadas = this.tallasSeleccionadas.includes(talla)
+      ? this.tallasSeleccionadas.filter(t => t !== talla)
+      : [...this.tallasSeleccionadas, talla];
+    const nuevoSufijo = this.tallasSeleccionadas.length ? ` ${this.tallasSeleccionadas.join('/')}` : '';
+    this.publicacion.titulo = `${base}${nuevoSufijo}`.trim().slice(0, 100);
+  }
+
+  alternarParte(pt: string) {
+    const actual = this.publicacion.partes_desglose ?? [];
+    this.publicacion.partes_desglose = actual.includes(pt)
+      ? actual.filter((x: string) => x !== pt)
+      : [...actual, pt];
+    if (this.publicacion.partes_desglose.length > 0) {
+      this.publicacion.cantidad_partes = this.publicacion.partes_desglose.length;
+    }
+  }
+
+  agregarPartePersonalizada(input: HTMLInputElement) {
+    const limpio = input.value.trim().replace(/\s+/g, ' ');
+    if (!limpio) return;
+    const actual = this.publicacion.partes_desglose ?? [];
+    if (!actual.some((x: string) => x.toLowerCase() === limpio.toLowerCase())) {
+      this.publicacion.partes_desglose = [...actual, limpio];
+      this.publicacion.cantidad_partes = this.publicacion.partes_desglose.length;
+    }
+    input.value = '';
+  }
+
   private nuevaPublicacion(tipo: Tipo) {
     return {
       tipo_publicacion: tipo,
       titulo: '',
       descripcion: '',
+      cantidad_partes: null as number | null,
       cantidad_piezas: null as number | null,
       pago_por_pieza: null as number | null,
+      partes_desglose: [] as string[],
       maquinas_requeridas: [] as string[],
       zona_ubicacion: 'Brás',
       zona_otra: '',
@@ -687,8 +726,10 @@ export class CrearPublicacionComponent implements OnInit {
         tipo_publicacion: p.tipo_publicacion,
         titulo: p.titulo.trim(),
         descripcion: p.descripcion.trim(),
+        cantidad_partes: esLote ? (Number(p.cantidad_partes) || (p.partes_desglose?.length || null)) : null,
         cantidad_piezas: Number(p.cantidad_piezas) || 0,
         pago_por_pieza: Number(p.pago_por_pieza) || 0,
+        partes_desglose: (esCorte || esLote) ? (p.partes_desglose ?? []) : [],
         maquinas_requeridas: p.maquinas_requeridas,
         zona_ubicacion: this.zonaFinal,
         logistica_entrega: p.logistica_entrega,

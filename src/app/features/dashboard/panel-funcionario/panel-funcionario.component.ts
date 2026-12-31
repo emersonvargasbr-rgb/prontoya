@@ -23,8 +23,11 @@ import { AnuncioCuentaRegresivaComponent } from '../../../shared/components/anun
 import { TabItem, TabsComponent } from '../../../shared/components/tabs.component';
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import {
-  AccionRapida, ItemActividad, PanelInicioComponent, TileResumen,
+  AccionRapida, DesgloseContraparte, ItemActividad, PanelInicioComponent, TileResumen,
 } from '../../../shared/components/panel-inicio.component';
+import {
+  FuenteTrabajo, guardarPreferenciaFuenteServidor, leerPreferenciaFuenteLocal,
+} from '../../../core/utils/preferencia-trabajo';
 import { RedPersonasComponent } from '../../../shared/components/red-personas.component';
 import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
 
@@ -111,7 +114,13 @@ export class PanelFuncionarioComponent implements OnInit {
   publicacionesConProceso = signal<Set<string> | null>(null);
   estadoOperativoAnuncios = signal<Map<string, EstadoOperativoAnuncio> | null>(null);
   empleadores = signal<any[]>([]);
+  valesPersonales = signal<any[]>([]);
   evaluaciones = signal<any[]>([]);
+  activeSource = signal<FuenteTrabajo>('postulacion');
+  defaultSource = signal<FuenteTrabajo>('postulacion');
+  salidaPendiente = signal<DesgloseContraparte | null>(null);
+  salidaForm = { monto: 0, nota: '', comprobante: '' };
+  guardandoSalida = signal(false);
 
   // --------------------------------------------------------------- derivados
   statsRed = computed(() => ({
@@ -159,6 +168,52 @@ export class PanelFuncionarioComponent implements OnInit {
     this.asignaciones()
       .filter(a => a.estado === 'Terminado')
       .reduce((t, a) => t + Number(a.monto_total || 0), 0)
+  );
+
+  valesCobradosTotal = computed(() =>
+    this.valesPersonales()
+      .filter(v => ['Pendiente', 'Aprobado', 'Descontado'].includes(v.estado))
+      .reduce((t, v) => t + Number(v.monto || 0), 0)
+  );
+
+  desgloseContrapartes = computed<DesgloseContraparte[]>(() => {
+    const mapa = new Map<string, DesgloseContraparte>();
+    for (const emp of this.empleadores()) {
+      const eid = emp.empleador_id || emp.empleador?.id;
+      if (!eid) continue;
+      mapa.set(eid, {
+        id: eid,
+        nombre: emp.empleador?.nombre_completo || 'Oficina / Taller',
+        estadoVinculo: emp.estado_vinculo || (emp.estado === 'Activo' ? 'activo' : 'liquidado'),
+        monto: 0,
+        puedeLiquidarSalida: emp.estado_vinculo === 'cerrado_con_saldo',
+      });
+    }
+    for (const a of this.asignaciones()) {
+      if (a.estado === 'Cancelado' || a.estado_pago === 'pagado') continue;
+      const eid = a.empleador_id || a.empleador?.id;
+      if (!eid) continue;
+      const emp = this.empleadores().find(e => (e.empleador_id || e.empleador?.id) === eid);
+      const ultimoPagoMs = emp?.ultimo_pago_at ? new Date(emp.ultimo_pago_at).getTime() : 0;
+      const fechaAsigMs = a.fecha_inicio ? new Date(a.fecha_inicio).getTime() : 0;
+      if (ultimoPagoMs > 0 && fechaAsigMs > 0 && fechaAsigMs <= ultimoPagoMs && a.estado === 'Cerrado') continue;
+      const saldo = Math.max(0, Number(a.monto_neto ?? a.monto_total ?? 0) - Number(a.monto_pagado || 0));
+      const prev = mapa.get(eid) ?? {
+        id: eid,
+        nombre: a.empleador?.nombre_completo || 'Oficina / Taller',
+        estadoVinculo: (emp?.estado_vinculo || 'activo') as 'activo' | 'cerrado_con_saldo' | 'liquidado',
+        monto: 0,
+        puedeLiquidarSalida: emp?.estado_vinculo === 'cerrado_con_saldo',
+      };
+      prev.monto = +(prev.monto + saldo).toFixed(2);
+      if (prev.monto > 0 && prev.estadoVinculo === 'cerrado_con_saldo') prev.puedeLiquidarSalida = true;
+      mapa.set(eid, prev);
+    }
+    return Array.from(mapa.values()).sort((a, b) => b.monto - a.monto);
+  });
+
+  acumuladoDesdeUltimoPago = computed(() =>
+    this.desgloseContrapartes().reduce((t, c) => t + c.monto, 0)
   );
 
   postulacionesPendientes = computed(() => this.postulaciones().filter(p => p.estado === 'Pendiente').length);
@@ -488,7 +543,7 @@ export class PanelFuncionarioComponent implements OnInit {
     this.estadoOperativoAnuncios.set(null);
     const id = this.usuarioId;
     try {
-      const [perf, subActiva, asig, post, pubs, emp, evals, nConexiones, nPropuestas] = await Promise.all([
+      const [perf, subActiva, asig, post, pubs, emp, valesRes, evals, nConexiones, nPropuestas] = await Promise.all([
         this.db.from('perfiles_publicos').select('*').eq('id', id).single(),
         this.cargarSuscripcionActiva(id),
         this.db
@@ -511,9 +566,12 @@ export class PanelFuncionarioComponent implements OnInit {
           .order('created_at', { ascending: false }),
         this.db
           .from('empleados')
-          .select('id, fecha_ingreso, empleador:empleador_id (id, nombre_completo, telefono, zona_ubicacion, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)')
-          .eq('funcionario_id', id)
-          .eq('estado', 'Activo'),
+          .select('id, empleador_id, estado, estado_vinculo, ultimo_pago_at, fecha_ingreso, empleador:empleador_id (id, nombre_completo, telefono, zona_ubicacion, rol, verificado, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)')
+          .eq('funcionario_id', id),
+        this.db
+          .from('vales_adelantos')
+          .select('id, empleador_id, monto, estado, fecha')
+          .eq('funcionario_id', id),
         this.db
           .from('evaluaciones')
           .select('id, estrellas, comentario, created_at, evaluador:evaluador_id (nombre_completo)')
@@ -527,6 +585,14 @@ export class PanelFuncionarioComponent implements OnInit {
       );
 
       this.perfil.set(perf.data);
+      const prefSrv = perf.data?.preferencia_fuente_trabajo;
+      const prefLocal = leerPreferenciaFuenteLocal(id);
+      const prefEfectiva: FuenteTrabajo =
+        prefSrv === 'manual' || prefSrv === 'postulacion'
+          ? prefSrv
+          : (prefLocal ?? 'postulacion');
+      this.defaultSource.set(prefEfectiva);
+      this.activeSource.set(prefEfectiva);
       this.suscripcionActiva.set(subActiva);
       this.conexionesTotal.set(nConexiones);
       this.propuestasPendientes.set(nPropuestas);
@@ -534,6 +600,15 @@ export class PanelFuncionarioComponent implements OnInit {
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);
       this.empleadores.set((emp.data ?? []).map((e: any) => ({ ...e, empleador: uno(e.empleador) })));
+      if (valesRes.error) {
+        console.error('[PanelFuncionario.cargar.vales]', {
+          code: valesRes.error.code,
+          message: valesRes.error.message,
+          details: valesRes.error.details,
+        });
+      } else {
+        this.valesPersonales.set(valesRes.data ?? []);
+      }
       this.evaluaciones.set((evals.data ?? []).map((e: any) => ({ ...e, evaluador: uno(e.evaluador) })));
       this.cargando.set(false);
 
@@ -806,6 +881,66 @@ export class PanelFuncionarioComponent implements OnInit {
       return acc + Number(a.monto_neto ?? a.monto_total ?? 0);
     }, 0);
   });
+
+  alternarFuente() {
+    this.activeSource.update(v => (v === 'postulacion' ? 'manual' : 'postulacion'));
+  }
+
+  async fijarFuentePredeterminada() {
+    const actual = this.activeSource();
+    try {
+      await guardarPreferenciaFuenteServidor(this.db, this.usuarioId, actual);
+      this.defaultSource.set(actual);
+      this.notificar(
+        actual === 'manual'
+          ? 'Cortes manuales quedó fijado como tu vista predeterminada.'
+          : 'Mis trabajos (postulación) quedó fijado como tu vista predeterminada.',
+      );
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar tu preferencia.'), 'error');
+    }
+  }
+
+  abrirLiquidarSalida(c: DesgloseContraparte) {
+    this.salidaPendiente.set(c);
+    this.salidaForm = { monto: c.monto, nota: 'Liquidación de salida / saldo histórico', comprobante: '' };
+  }
+
+  async confirmarLiquidarSalida() {
+    const c = this.salidaPendiente();
+    if (!c || this.guardandoSalida()) return;
+    const monto = Number(this.salidaForm.monto || 0);
+    if (!(monto > 0)) {
+      this.notificar('Ingresa un monto mayor a 0.', 'error');
+      return;
+    }
+    this.guardandoSalida.set(true);
+    try {
+      const { error } = await this.db.from('liquidaciones_pagos').insert({
+        usuario_id: this.usuarioId,
+        referencia_tipo: 'cierre_salida',
+        referencia_id: c.id,
+        monto_brl: monto,
+        nota: this.salidaForm.nota.trim() || null,
+        comprobante_url: this.salidaForm.comprobante.trim() || null,
+      });
+      if (error) {
+        console.error('[PanelFuncionario.confirmarLiquidarSalida]', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
+      this.salidaPendiente.set(null);
+      this.notificar('Abono / cierre de salida registrado con trazabilidad.');
+      await this.cargar();
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo registrar el abono.'), 'error');
+    } finally {
+      this.guardandoSalida.set(false);
+    }
+  }
 
   kpiPrincipal = computed(() => ({
     etq: `Liquidado (${this.mesAnteriorEtiqueta()})`,

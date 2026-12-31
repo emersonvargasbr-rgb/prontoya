@@ -25,8 +25,11 @@ import { TabItem, TabsComponent } from '../../../shared/components/tabs.componen
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { SolicitudesVinculoComponent } from '../../../shared/components/solicitudes-vinculo.component';
 import {
-  AccionRapida, ItemActividad, PanelInicioComponent, TileResumen,
+  AccionRapida, DesgloseContraparte, ItemActividad, PanelInicioComponent, TileResumen,
 } from '../../../shared/components/panel-inicio.component';
+import {
+  FuenteTrabajo, guardarPreferenciaFuenteServidor, leerPreferenciaFuenteLocal,
+} from '../../../core/utils/preferencia-trabajo';
 import { RedPersonasComponent } from '../../../shared/components/red-personas.component';
 import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
 import { InformeCuentasComponent } from '../../../shared/boton-informe-cuentas.component';
@@ -122,6 +125,9 @@ export class PanelTiendaComponent implements OnInit {
   tabPedidos = signal<'solicitados' | 'en_taller' | 'recibidos'>('solicitados');
   vistaPedidos = signal<'cuadricula' | 'lista'>('cuadricula');
   loteSeleccionadoId = signal<string | null>(null);
+  activeSource = signal<FuenteTrabajo>('postulacion');
+  defaultSource = signal<FuenteTrabajo>('postulacion');
+  totalCortesManuales = signal(0);
 
   pedidosEnTaller = computed(() =>
     this.produccion().filter(l => l.estado === 'Aceptado' || l.estado === 'En Proceso')
@@ -149,6 +155,75 @@ export class PanelTiendaComponent implements OnInit {
     const monto = lista.reduce((t, l) => t + Number(l.cantidad_piezas || 0) * Number(l.pago_por_pieza || 0), 0);
     return { lotes: lista.length, piezas, monto };
   });
+
+  saldoPorLiquidarTienda = computed(() =>
+    this.historial()
+      .filter(h => h.estado_pago !== 'pagado')
+      .reduce((t, h) => t + Math.max(0, Number(h.monto_neto ?? h.monto_total ?? 0) - Number(h.monto_pagado || 0)), 0)
+  );
+
+  totalPorPagarOficinas = computed(() => {
+    const enCurso = this.resumenPedidos().monto;
+    const saldoHist = this.saldoPorLiquidarTienda();
+    const equipoPend = this.asignaciones()
+      .filter(a => a.estado !== 'Cancelado' && a.estado_pago !== 'pagado')
+      .reduce((t, a) => t + Math.max(0, Number(a.monto_neto ?? a.monto_total ?? 0) - Number(a.monto_pagado || 0)), 0);
+    return +(enCurso + saldoHist + equipoPend).toFixed(2);
+  });
+
+  desgloseContrapartes = computed<DesgloseContraparte[]>(() => {
+    const mapa = new Map<string, DesgloseContraparte>();
+    for (const l of this.produccion()) {
+      const cid = l.contraparte?.id || l.taller_id;
+      if (!cid) continue;
+      const monto = Number(l.cantidad_piezas || 0) * Number(l.pago_por_pieza || 0);
+      const prev = mapa.get(cid) ?? {
+        id: cid,
+        nombre: l.contraparte?.nombre_completo || 'Oficina / Taller',
+        subtitulo: 'Lote en curso',
+        estadoVinculo: 'activo' as const,
+        monto: 0,
+      };
+      prev.monto = +(prev.monto + monto).toFixed(2);
+      mapa.set(cid, prev);
+    }
+    for (const h of this.historial()) {
+      if (h.estado_pago === 'pagado') continue;
+      const oid = h.oficina_id || h.oficina?.id;
+      if (!oid) continue;
+      const saldo = Math.max(0, Number(h.monto_neto ?? h.monto_total ?? 0) - Number(h.monto_pagado || 0));
+      if (!(saldo > 0)) continue;
+      const prev = mapa.get(oid) ?? {
+        id: oid,
+        nombre: h.oficina?.nombre_completo || 'Oficina / Taller',
+        subtitulo: 'Saldo pendiente por liquidar',
+        estadoVinculo: 'activo' as const,
+        monto: 0,
+      };
+      prev.monto = +(prev.monto + saldo).toFixed(2);
+      mapa.set(oid, prev);
+    }
+    return Array.from(mapa.values()).sort((a, b) => b.monto - a.monto);
+  });
+
+  alternarFuente() {
+    this.activeSource.update(v => (v === 'postulacion' ? 'manual' : 'postulacion'));
+  }
+
+  async fijarFuentePredeterminada() {
+    const actual = this.activeSource();
+    try {
+      await guardarPreferenciaFuenteServidor(this.db, this.usuarioId, actual);
+      this.defaultSource.set(actual);
+      this.notificar(
+        actual === 'manual'
+          ? 'Cortes manuales quedó fijado como tu vista predeterminada.'
+          : 'Pedidos & Lotes quedó fijado como tu vista predeterminada.',
+      );
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar tu preferencia.'), 'error');
+    }
+  }
 
   seleccionarPedido(id: string) {
     this.loteSeleccionadoId.update(v => (v === id ? null : id));
@@ -446,6 +521,14 @@ export class PanelTiendaComponent implements OnInit {
       [perf, pubs, lotes, hist, emp, asig].forEach(r => r.error && console.error('Error en consulta del panel:', r.error));
 
       this.perfil.set(perf.data);
+      const prefSrv = perf.data?.preferencia_fuente_trabajo;
+      const prefLocal = leerPreferenciaFuenteLocal(id);
+      const prefEfectiva: FuenteTrabajo =
+        prefSrv === 'manual' || prefSrv === 'postulacion'
+          ? prefSrv
+          : (prefLocal ?? 'postulacion');
+      this.defaultSource.set(prefEfectiva);
+      this.activeSource.set(prefEfectiva);
       this.suscripcionActiva.set(subActiva);
       const publicaciones = pubs.data ?? [];
       this.misPublicaciones.set(publicaciones);

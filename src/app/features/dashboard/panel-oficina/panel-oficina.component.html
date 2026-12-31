@@ -24,10 +24,16 @@
           rolTxt="Oficina de confección"
           [plan]="resumenPlan()"
           [principal]="{
-            etq: 'Liquidado · ' + mesAnteriorEtiqueta(),
-            valor: moneda(ganadoMesAnterior()),
+            etq: 'Por pagar a funcionarios',
+            valor: moneda(porPagarFuncionarios()),
             sub: equipoActivo().length + ' operarios activos · ' + produccion().length + ' lotes en producción'
           }"
+          [secundario]="{
+            etq: 'Por cobrar de tiendas',
+            valor: moneda(porCobrarTiendas())
+          }"
+          [desgloseContrapartes]="desgloseContrapartes()"
+          (liquidarSalida)="abrirLiquidarSalida($event)"
           [stats]="statsRed()"
           [equipoResumen]="equipoActivo().length"
           [heroEnEscritorio]="true"
@@ -191,6 +197,34 @@
 
       <!-- ================================================ PRODUCCIÓN -->
       <section *ngIf="seccion() === 'produccion'" class="space-y-3.5 max-sm:space-y-2.5">
+        <!-- Barra Swap: Postulación vs Cortes manuales -->
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="truncate text-xs font-extrabold text-emerald-950">
+              {{ activeSource() === 'postulacion' ? 'Producción (Lotes)' : 'Cortes manuales' }}
+            </span>
+            <span *ngIf="activeSource() === defaultSource()"
+                  class="shrink-0 rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
+              Predeterminado
+            </span>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <button *ngIf="activeSource() !== defaultSource()" type="button" (click)="fijarFuentePredeterminada()"
+                    class="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-900 ring-1 ring-emerald-300 hover:bg-emerald-100">
+              Usar como predeterminado
+            </button>
+            <button type="button" (click)="alternarFuente()"
+                    class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-2xs active:scale-95">
+              Swap → {{ activeSource() === 'postulacion' ? 'Manuales' : 'Lotes' }}
+            </button>
+          </div>
+        </div>
+
+        <ng-container *ngIf="activeSource() === 'manual'">
+          <app-cortes-manuales [oficinaId]="usuarioId" [soloManuales]="true" (totalCambio)="totalCortesManuales.set($event)"></app-cortes-manuales>
+        </ng-container>
+
+        <ng-container *ngIf="activeSource() === 'postulacion'">
         <!-- Encabezado y selector Cuadrícula | Lista -->
         <div class="flex items-center justify-between gap-2">
           <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Control de Producción · Lotes</h1>
@@ -354,6 +388,26 @@
         <ng-template #detalleLoteOficina let-l>
           <div class="space-y-3 border-t border-slate-100 bg-slate-50/70 p-4 sm:p-5 max-sm:space-y-2 max-sm:p-3">
 
+            <!-- Referencia de partes del anuncio para delegar (soporta múltiples pasadas) -->
+            <div *ngIf="partesDeLote(l).length > 0" class="space-y-1.5 rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-3">
+              <p class="text-[11px] font-bold uppercase tracking-wide text-emerald-900">
+                Partes del corte ({{ partesDeLote(l).length }}) · toca para delegar pasadas
+              </p>
+              <div class="flex flex-wrap gap-1.5">
+                <button *ngFor="let pt of partesDeLote(l)" type="button"
+                        (click)="seleccionarParteParaDelegar(l, pt)"
+                        class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition"
+                        [ngClass]="pasadasDeParte(l, pt) > 0
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-white text-emerald-900 ring-1 ring-emerald-300 hover:bg-emerald-100'">
+                  <span>{{ pt }}</span>
+                  <span *ngIf="pasadasDeParte(l, pt) > 0" class="rounded-full bg-white/25 px-1.5 text-[9px]">
+                    ×{{ pasadasDeParte(l, pt) }}
+                  </span>
+                </button>
+              </div>
+            </div>
+
             <p *ngIf="l.subs.length === 0" class="text-sm text-slate-500">
               Aún no dividiste este lote. Asigna cada operación (Overlock, Reta, etc.) a un operario de tu equipo.
             </p>
@@ -372,15 +426,20 @@
                   </button>
 
                   <div class="min-w-0 flex-1" [class.opacity-60]="s.estado === 'Terminado' || s.estado === 'Cerrado'">
-                    <p class="flex flex-wrap items-center gap-2 text-sm font-extrabold text-slate-900 max-sm:gap-1"
+                    <p class="flex flex-wrap items-center gap-1.5 break-words text-sm font-extrabold text-slate-900 max-sm:gap-1"
                        [class.line-through]="s.estado === 'Terminado' || s.estado === 'Cerrado'">
                       <button type="button" (click)="copiarCodigo(codigoCorteDe(s, l, i + 1), $event)"
                               title="Copiar código del corte"
                               class="inline-flex items-center gap-1 rounded-md bg-teal-50 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-teal-800 ring-1 ring-teal-200 hover:bg-teal-100 no-underline">
                         {{ codigoCorteDe(s, l, i + 1) }}
                       </button>
-                      {{ s.operacion_maquina }}
+                      <span>{{ s.nombre_operacion || s.operacion_maquina }}</span>
+                      <span *ngIf="s.maquina" class="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700 no-underline">{{ s.maquina }}</span>
+                      <span *ngIf="s.pasada > 1" class="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900 no-underline">Pasada {{ s.pasada }}</span>
                       <span class="rounded-full px-2.5 py-1 text-[10px] font-extrabold no-underline" [ngClass]="claseEstado(s.estado)">{{ s.estado }}</span>
+                    </p>
+                    <p *ngIf="s.partes_incluidas?.length" class="mt-0.5 text-[11px] font-semibold text-emerald-800">
+                      Partes: {{ s.partes_incluidas.join(' + ') }}
                     </p>
                     <p class="mt-1 flex items-center gap-1.5 text-xs text-slate-500 max-sm:gap-1">
                       <app-avatar [nombre]="s.funcionario?.nombre_completo" tamano="sm"
@@ -438,59 +497,101 @@
                 <button type="button" (click)="irA('propuestas')" class="font-semibold text-emerald-800 underline">Propuestas</button>.
               </p>
 
-              <div *ngIf="equipoActivo().length > 0" class="grid gap-3 sm:grid-cols-2 max-sm:gap-1.5">
+              <div *ngIf="equipoActivo().length > 0" class="grid gap-3 sm:grid-cols-2 max-sm:gap-2">
                 <label class="block text-xs font-medium text-slate-700">
                   Operario
-                  <select [(ngModel)]="nuevoSub.funcionario_id" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
+                  <select [ngModel]="nuevoSub.funcionario_id" (ngModelChange)="alCambiarOperarioSub($event)"
+                          class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
                     <option value="" disabled>Elegir operario</option>
-                    <option *ngFor="let e of equipoActivo()" [value]="e.funcionario?.id">{{ e.funcionario?.nombre_completo }}</option>
+                    <option *ngFor="let e of equipoActivo()" [value]="e.funcionario?.id">
+                      {{ e.funcionario?.nombre_completo }} ({{ e.modalidad_pago === 'mensual_fijo' ? 'Mensual' : 'Por pieza' }})
+                    </option>
                   </select>
                 </label>
                 <label class="block text-xs font-medium text-slate-700">
-                  Operación
-                  <select [(ngModel)]="nuevoSub.operacion_maquina" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
-                    <option *ngFor="let o of operaciones" [value]="o">{{ o }}</option>
+                  Máquina / Oficio
+                  <select [ngModel]="nuevoSub.maquina" (ngModelChange)="elegirMaquinaSub($event)" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
+                    <option *ngFor="let o of operacionesDisponibles()" [value]="o">{{ o }}</option>
                   </select>
                 </label>
-                <div class="grid grid-cols-2 gap-2 sm:col-span-2">
-                  <button *ngFor="let m of modalidadesPago" type="button" (click)="cambiarModalidadSub(m.id)"
-                          class="rounded-xl border px-3 py-2 text-left transition"
-                          [ngClass]="nuevoSub.modalidad_pago === m.id ? 'border-emerald-700 bg-emerald-50 text-emerald-950' : 'border-slate-200 bg-white text-slate-700'">
-                    <span class="block text-xs font-bold">{{ m.etiqueta }}</span>
-                    <span class="block text-[10px] opacity-75">{{ m.sub }}</span>
+                <div *ngIf="nuevoSub.maquina === 'Otro'" class="flex items-center gap-2 sm:col-span-2">
+                  <input type="text" [(ngModel)]="otraMaquinaSub" placeholder="Escribe máquina u oficio (ej: Picoteadora)"
+                         class="h-10 min-w-0 flex-1 rounded-xl border border-emerald-200 bg-white px-3 text-xs font-semibold outline-none focus:border-emerald-700" />
+                  <button type="button" [disabled]="guardandoMaquinaSub()" (click)="guardarMaquinaSub()"
+                          class="h-10 shrink-0 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white disabled:opacity-50">
+                    {{ guardandoMaquinaSub() ? 'Guardando...' : 'Guardar' }}
                   </button>
                 </div>
-                <ng-container *ngIf="nuevoSub.modalidad_pago !== 'mensual_fijo'; else sueldoFijoSub">
-                  <label class="block text-xs font-medium text-slate-700">
-                    Piezas
+
+                <!-- Partes incluidas (multi-select, permite múltiples pasadas) -->
+                <div *ngIf="partesDeLote(l).length > 0" class="space-y-1.5 sm:col-span-2">
+                  <p class="text-xs font-medium text-slate-700">Partes incluidas (elige 1 o varias)</p>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button *ngFor="let pt of partesDeLote(l)" type="button" (click)="alternarParteSub(l, pt)"
+                            class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold transition"
+                            [ngClass]="nuevoSub.partes_incluidas.includes(pt)
+                              ? 'bg-emerald-700 text-white'
+                              : 'bg-stone-100 text-slate-700 hover:bg-stone-200'">
+                      <span>{{ pt }}</span>
+                      <span *ngIf="pasadasDeParte(l, pt) > 0" class="rounded-full bg-black/15 px-1 text-[9px]">
+                        ×{{ pasadasDeParte(l, pt) }}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Pasada + Nombre editable de la operación -->
+                <label class="block text-xs font-medium text-slate-700">
+                  Pasada / Etapa
+                  <input type="number" min="1" max="20" [ngModel]="nuevoSub.pasada" (ngModelChange)="cambiarPasadaSub($event)"
+                         class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
+                </label>
+                <label class="block text-xs font-medium text-slate-700">
+                  Nombre de la operación
+                  <input type="text" [(ngModel)]="nuevoSub.nombre_operacion" (input)="opNombreEditadoManual = true"
+                         placeholder="Ej: Overlock · Costa + Frente"
+                         class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
+                </label>
+                <ng-container *ngIf="operarioSeleccionadoContrato() as oc">
+                  <div *ngIf="oc.esMensualista" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950 sm:col-span-2">
+                    <span>
+                      <strong>Mensualista</strong>
+                      <ng-container *ngIf="oc.sueldoBase > 0"> · Sueldo base R$ {{ oc.sueldoBase | number:'1.2-2' }}</ng-container>
+                      <ng-container *ngIf="oc.diaPago"> · Cobra cada día {{ oc.diaPago }}</ng-container>
+                      <span class="block text-[10px] text-emerald-800/80">No se suma tarifa por pieza ni sueldo repetido por corte.</span>
+                    </span>
+                    <button type="button" (click)="irA('equipo')" class="font-bold text-emerald-800 underline">
+                      Editar en Equipo
+                    </button>
+                  </div>
+
+                  <label class="block text-xs font-medium text-slate-700" [class.sm:col-span-2]="oc.esMensualista">
+                    Piezas (control de avance del lote)
                     <input type="number" min="1" [(ngModel)]="nuevoSub.cantidad_piezas" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
                     <span class="mt-1 block text-[11px] text-stone-500 max-sm:mt-0.5">
-                      Ya asignadas en {{ nuevoSub.operacion_maquina }}: {{ piezasAsignadas(l, nuevoSub.operacion_maquina) | number }} de {{ l.cantidad_piezas | number }}
+                      Ya asignadas en {{ nuevoSub.nombre_operacion }}: {{ piezasAsignadas(l, nuevoSub.nombre_operacion) | number }} de {{ l.cantidad_piezas | number }}
                     </span>
                   </label>
-                  <label class="block text-xs font-medium text-slate-700">
-                    Tarifa por pieza (R$)
-                    <input type="number" step="0.01" min="0" [(ngModel)]="nuevoSub.pago_por_pieza" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
-                  </label>
+
+                  <ng-container *ngIf="!oc.esMensualista">
+                    <label class="block text-xs font-medium text-slate-700">
+                      Tarifa por pieza (R$)
+                      <input type="number" step="0.01" min="0" [(ngModel)]="nuevoSub.pago_por_pieza" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
+                    </label>
+                    <label class="block text-xs font-medium text-slate-700">
+                      Ciclo de cobro
+                      <select [ngModel]="nuevoSub.frecuencia_cobro" (ngModelChange)="cambiarFrecuenciaSub($event)"
+                              class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
+                        <option *ngFor="let fc of frecuenciasCobro" [value]="fc.id">{{ fc.etiqueta }}</option>
+                      </select>
+                    </label>
+                    <label class="block text-xs font-medium text-slate-700">
+                      Fecha prevista de pago
+                      <input type="date" [(ngModel)]="nuevoSub.fecha_corte_cobro"
+                             class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
+                    </label>
+                  </ng-container>
                 </ng-container>
-                <ng-template #sueldoFijoSub>
-                  <label class="block text-xs font-medium text-slate-700 sm:col-span-2">
-                    Sueldo fijo mensual (R$)
-                    <input type="number" step="0.01" min="0" [(ngModel)]="nuevoSub.monto_fijo" class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
-                  </label>
-                </ng-template>
-                <label class="block text-xs font-medium text-slate-700">
-                  Ciclo de cobro
-                  <select [ngModel]="nuevoSub.frecuencia_cobro" (ngModelChange)="cambiarFrecuenciaSub($event)"
-                          class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
-                    <option *ngFor="let fc of frecuenciasCobro" [value]="fc.id">{{ fc.etiqueta }}</option>
-                  </select>
-                </label>
-                <label class="block text-xs font-medium text-slate-700">
-                  Fecha prevista de pago
-                  <input type="date" [(ngModel)]="nuevoSub.fecha_corte_cobro"
-                         class="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-700 max-sm:mt-0.5">
-                </label>
                 <div class="flex gap-2 pt-2 sm:col-span-2 max-sm:gap-1 max-sm:pt-1">
                   <button type="button" (click)="loteConFormulario.set(null)"
                           class="flex-1 rounded-full border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50">Cancelar</button>
@@ -510,6 +611,10 @@
                       class="inline-flex items-center gap-1.5 rounded-full border border-emerald-700 bg-white px-3.5 py-2 text-xs font-bold text-emerald-800 transition hover:bg-emerald-50 max-sm:gap-1">
                 <app-icon nombre="plus" clase="w-4 h-4" /> Asignar operación
               </button>
+              <button type="button" (click)="duplicarEstructuraLote(l)"
+                      class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 max-sm:gap-1">
+                <app-icon nombre="copy" clase="w-3.5 h-3.5" /> Duplicar estructura
+              </button>
               <button type="button" (click)="contactarWhatsApp(l.contraparte?.telefono, l.contraparte?.nombre_completo, l.descripcion_corte)"
                       class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:border-emerald-600 hover:bg-emerald-50 max-sm:gap-1">
                 <app-icon nombre="chat" clase="w-4 h-4 text-emerald-600" /> WhatsApp
@@ -526,7 +631,39 @@
            class="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-800">
           <app-icon nombre="plus" clase="h-4 w-4" /> Buscar lotes disponibles
         </a>
+        </ng-container>
       </section>
+
+      <!-- Modal liquidación histórica / cierre de salida -->
+      <div *ngIf="salidaPendiente() as sal"
+           class="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-3 backdrop-blur-xs sm:items-center"
+           (click)="salidaPendiente.set(null)">
+        <div class="w-full max-w-md space-y-3 rounded-3xl bg-white p-5 shadow-xl" (click)="$event.stopPropagation()">
+          <h3 class="text-base font-extrabold text-slate-900">Registrar abono / cierre · {{ sal.nombre }}</h3>
+          <label class="block text-xs font-semibold text-slate-600">
+            Monto (R$)
+            <input type="number" step="0.01" min="0.01" [(ngModel)]="salidaForm.monto"
+                   class="mt-1 h-11 w-full rounded-xl border border-stone-200 px-3 text-sm font-bold outline-none focus:border-emerald-700" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-600">
+            Nota de trazabilidad
+            <input type="text" [(ngModel)]="salidaForm.nota"
+                   class="mt-1 h-11 w-full rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-emerald-700" />
+          </label>
+          <label class="block text-xs font-semibold text-slate-600">
+            URL o ref. comprobante (opcional)
+            <input type="text" [(ngModel)]="salidaForm.comprobante" placeholder="Opcional"
+                   class="mt-1 h-11 w-full rounded-xl border border-stone-200 px-3 text-sm outline-none focus:border-emerald-700" />
+          </label>
+          <div class="flex gap-2 pt-1">
+            <button type="button" (click)="salidaPendiente.set(null)" class="flex-1 rounded-full bg-stone-100 py-2.5 text-xs font-bold text-slate-700">Cancelar</button>
+            <button type="button" [disabled]="guardandoSalida()" (click)="confirmarLiquidarSalida()"
+                    class="flex-1 rounded-full bg-emerald-700 py-2.5 text-xs font-extrabold text-white disabled:opacity-50">
+              {{ guardandoSalida() ? 'Guardando...' : 'Guardar abono' }}
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- ===================================================== EQUIPO Y CONTACTOS (vista unificada) -->
       <section *ngIf="seccion() === 'equipo'" class="space-y-4 max-sm:space-y-2">

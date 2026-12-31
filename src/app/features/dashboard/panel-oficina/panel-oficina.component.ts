@@ -32,8 +32,11 @@ import { TabItem, TabsComponent } from '../../../shared/components/tabs.componen
 import { Aviso, ToastComponent } from '../../../shared/components/toast.component';
 import { SolicitudesVinculoComponent } from '../../../shared/components/solicitudes-vinculo.component';
 import {
-  AccionRapida, ItemActividad, PanelInicioComponent, TileResumen,
+  AccionRapida, DesgloseContraparte, ItemActividad, PanelInicioComponent, TileResumen,
 } from '../../../shared/components/panel-inicio.component';
+import {
+  FuenteTrabajo, guardarPreferenciaFuenteServidor, leerPreferenciaFuenteLocal,
+} from '../../../core/utils/preferencia-trabajo';
 import { RedPersonasComponent } from '../../../shared/components/red-personas.component';
 import { ListaPersonasComponent } from '../../../shared/components/lista-personas.component';
 import { ControlLiquidacionCarritoComponent } from '../../../shared/control-liquidacion-carrito.component';
@@ -82,6 +85,70 @@ export class PanelOficinaComponent implements OnInit {
   get usuarioId(): string { return this._usuarioId(); }
   set usuarioId(v: string) { this._usuarioId.set(v); }
   readonly operaciones = OPERACIONES;
+  maquinasBaseTaller: string[] = [
+    'Overlock',
+    'Interlock',
+    'Galoneira',
+    'Recta',
+    'Elastiquera',
+    'Caseadora',
+    'Botonera',
+    'Atracadora',
+    'Corte',
+    'Plancha',
+    'Empaque',
+  ];
+  maquinasPersonalizadas = signal<{ id: string; nombre: string }[]>([]);
+  otraMaquinaSub = '';
+  guardandoMaquinaSub = signal(false);
+
+  operacionesDisponibles = computed(() => {
+    const vistas = new Set<string>();
+    const salida: string[] = [];
+    for (const m of [...this.maquinasBaseTaller, ...this.maquinasPersonalizadas().map(x => x.nombre), ...this.operaciones]) {
+      const limpio = String(m || '').trim();
+      const norm = limpio.toLowerCase();
+      if (!limpio || norm === 'otro' || vistas.has(norm)) continue;
+      vistas.add(norm);
+      salida.push(limpio);
+    }
+    salida.push('Otro');
+    return salida;
+  });
+
+  partesDeLote(l: any): string[] {
+    const raw = l?.publicacion?.partes_desglose;
+    const lista = Array.isArray(raw) ? raw.filter(Boolean).map((x: any) => String(x).trim()) : [];
+    if (lista.length > 0) return lista;
+    const n = Number(l?.publicacion?.cantidad_partes || 0);
+    if (n > 0 && n <= 20) {
+      return Array.from({ length: n }, (_, i) => `Parte ${i + 1}`);
+    }
+    return [];
+  }
+
+  pasadasDeParte(l: any, parte: string): number {
+    const norm = parte.toLowerCase();
+    return (l?.subs ?? []).filter((s: any) => {
+      const partes = Array.isArray(s?.partes_incluidas) ? s.partes_incluidas : [];
+      return partes.some((p: any) => String(p).toLowerCase() === norm) ||
+        String(s?.operacion_maquina || '').toLowerCase().includes(norm);
+    }).length;
+  }
+
+  parteYaDelegada(l: any, parte: string): boolean {
+    return this.pasadasDeParte(l, parte) > 0;
+  }
+
+  seleccionarParteParaDelegar(lote: any, parte: string) {
+    if (this.plan.cargado() && !this.plan.erpCompleto()) return;
+    if (this.loteConFormulario() !== lote.id) {
+      this.abrirFormulario(lote);
+    }
+    if (!this.nuevoSub.partes_incluidas.includes(parte)) {
+      this.alternarParteSub(lote, parte);
+    }
+  }
 
   // Dentro de PanelOficinaComponent:
   readonly cortesInforme = signal<any[]>([]);
@@ -93,6 +160,11 @@ export class PanelOficinaComponent implements OnInit {
   aviso = signal<Aviso | null>(null);
   loteAbierto = signal<string | null>(null);
   loteConFormulario = signal<string | null>(null);
+  activeSource = signal<FuenteTrabajo>('postulacion');
+  defaultSource = signal<FuenteTrabajo>('postulacion');
+  salidaPendiente = signal<DesgloseContraparte | null>(null);
+  salidaForm = { monto: 0, nota: '', comprobante: '' };
+  guardandoSalida = signal(false);
   listaTipo = signal<TipoLista | null>(null);
 
   // --------------------------------------------------------------------- datos
@@ -118,8 +190,13 @@ export class PanelOficinaComponent implements OnInit {
   // ------------------------------------------------- formularios (no signals)
   readonly frecuenciasCobro = FRECUENCIAS_COBRO;
   readonly modalidadesPago = MODALIDADES_PAGO;
+  opNombreEditadoManual = false;
   nuevoSub = {
     funcionario_id: '',
+    maquina: 'Overlock',
+    partes_incluidas: [] as string[],
+    pasada: 1,
+    nombre_operacion: 'Overlock',
     operacion_maquina: 'Overlock',
     cantidad_piezas: 0,
     pago_por_pieza: 0,
@@ -242,6 +319,62 @@ export class PanelOficinaComponent implements OnInit {
     return { enCurso: activos.length, piezas, monto };
   });
 
+  porPagarFuncionarios = computed(() =>
+    this.asignaciones()
+      .filter(a => a.estado !== 'Cancelado' && a.estado_pago !== 'pagado')
+      .reduce((t, a) => t + Math.max(0, Number(a.monto_neto ?? a.monto_total ?? 0) - Number(a.monto_pagado || 0)), 0)
+  );
+
+  porCobrarTiendas = computed(() => {
+    const histPend = this.historial()
+      .filter(h => h.estado_pago !== 'pagado')
+      .reduce((t, h) => t + Math.max(0, Number(h.monto_neto ?? h.monto_total ?? 0) - Number(h.monto_pagado || 0)), 0);
+    const lotesPend = this.produccion()
+      .reduce((t, l) => t + Number(l.cantidad_piezas || 0) * Number(l.pago_por_pieza || 0), 0);
+    return +(histPend + lotesPend).toFixed(2);
+  });
+
+  desgloseContrapartes = computed<DesgloseContraparte[]>(() => {
+    const mapa = new Map<string, DesgloseContraparte>();
+    for (const a of this.asignaciones()) {
+      if (a.estado === 'Cancelado' || a.estado_pago === 'pagado') continue;
+      const fid = a.funcionario_id || a.funcionario?.id;
+      if (!fid) continue;
+      const saldo = Math.max(0, Number(a.monto_neto ?? a.monto_total ?? 0) - Number(a.monto_pagado || 0));
+      if (!(saldo > 0)) continue;
+      const emp = this.equipo().find(e => (e.funcionario?.id || e.funcionario_id) === fid);
+      const estVinc = (emp?.estado_vinculo || (emp?.estado === 'Activo' ? 'activo' : 'cerrado_con_saldo')) as 'activo' | 'cerrado_con_saldo' | 'liquidado';
+      const prev = mapa.get(`f_${fid}`) ?? {
+        id: fid,
+        nombre: a.funcionario?.nombre_completo || 'Operario',
+        subtitulo: 'Por pagar a operario',
+        estadoVinculo: estVinc,
+        monto: 0,
+        puedeLiquidarSalida: estVinc === 'cerrado_con_saldo',
+      };
+      prev.monto = +(prev.monto + saldo).toFixed(2);
+      mapa.set(`f_${fid}`, prev);
+    }
+    for (const h of this.historial()) {
+      if (h.estado_pago === 'pagado') continue;
+      const tid = h.tienda_id || h.tienda?.id;
+      if (!tid) continue;
+      const saldo = Math.max(0, Number(h.monto_neto ?? h.monto_total ?? 0) - Number(h.monto_pagado || 0));
+      if (!(saldo > 0)) continue;
+      const prev = mapa.get(`t_${tid}`) ?? {
+        id: tid,
+        nombre: h.tienda?.nombre_completo || 'Tienda',
+        subtitulo: 'Por cobrar de tienda',
+        estadoVinculo: 'activo' as const,
+        monto: 0,
+        puedeLiquidarSalida: false,
+      };
+      prev.monto = +(prev.monto + saldo).toFixed(2);
+      mapa.set(`t_${tid}`, prev);
+    }
+    return Array.from(mapa.values()).sort((a, b) => b.monto - a.monto);
+  });
+
   /** Propuestas de tiendas a un anuncio mío "busco_corte". */
   ofertasRecibidas = computed(() =>
     this.lotes().filter(l => l.estado === 'Pendiente' && !l.soyEmisor && l.tipo === 'busco_corte')
@@ -357,7 +490,7 @@ export class PanelOficinaComponent implements OnInit {
     this.estadoOperativoAnuncios.set(null);
     const id = this.usuarioId;
     try {
-      const [perf, pubs, lotes, hist, emp, asig, sus, pls, nConexiones, nPropuestas] = await Promise.all([
+      const [perf, pubs, lotes, hist, emp, asig, sus, pls, nConexiones, nPropuestas, maqRes] = await Promise.all([
         this.db.from('perfiles_publicos').select('*').eq('id', id).single(),
         this.db.from('publicaciones').select('*').eq('creador_id', id).order('created_at', { ascending: false }),
         this.db
@@ -365,7 +498,7 @@ export class PanelOficinaComponent implements OnInit {
           .select(`
             id, codigo, estado, created_at, descripcion_corte, cantidad_piezas, pago_por_pieza,
             taller_id, receptor_id, publicacion_id,
-            publicacion:publicacion_id (id, titulo, tipo_publicacion, creador_id,
+            publicacion:publicacion_id (id, titulo, tipo_publicacion, creador_id, cantidad_partes, partes_desglose,
               creador:creador_id (${PERFIL_MIN})),
             emisor:taller_id (${PERFIL_MIN})
           `)
@@ -378,7 +511,8 @@ export class PanelOficinaComponent implements OnInit {
           .order('fecha_cierre', { ascending: false }),
         this.db
           .from('empleados')
-          .select(`id, estado, fecha_ingreso,
+          .select(`id, funcionario_id, estado, estado_vinculo, ultimo_pago_at, fecha_ingreso,
+            modalidad_pago, sueldo_base_brl, dia_pago_mensual, fecha_inicio_ciclo,
             funcionario:funcionario_id (id, nombre_completo, telefono, especialidad_principal, promedio_estrellas, verificado, maquinas_maneja, avatar_svg_id, avatar_icono, avatar_color, avatar_marco)`)
           .eq('empleador_id', id)
           .order('fecha_ingreso', { ascending: false }),
@@ -398,7 +532,17 @@ export class PanelOficinaComponent implements OnInit {
         this.db.from('planes').select('id, nombre'),
         this.red.contarConexiones(id).catch(() => 0),
         this.propuestasService.contarPendientesRecibidas(id).catch(() => 0),
+        this.db.from('maquinas_usuario').select('id, nombre').eq('usuario_id', id).order('nombre', { ascending: true }),
       ]);
+      if (maqRes.error) {
+        console.error('[PanelOficina.cargar.maquinas_usuario]', {
+          code: maqRes.error.code,
+          message: maqRes.error.message,
+          details: maqRes.error.details,
+        });
+      } else {
+        this.maquinasPersonalizadas.set((maqRes.data ?? []) as { id: string; nombre: string }[]);
+      }
       this.propuestasPendientes.set(nPropuestas);
 
       [perf, pubs, lotes, hist, emp, asig, sus, pls].forEach(
@@ -406,6 +550,14 @@ export class PanelOficinaComponent implements OnInit {
       );
 
       this.perfil.set(perf.data);
+      const prefSrv = perf.data?.preferencia_fuente_trabajo;
+      const prefLocal = leerPreferenciaFuenteLocal(id);
+      const prefEfectiva: FuenteTrabajo =
+        prefSrv === 'manual' || prefSrv === 'postulacion'
+          ? prefSrv
+          : (prefLocal ?? 'postulacion');
+      this.defaultSource.set(prefEfectiva);
+      this.activeSource.set(prefEfectiva);
       this.suscripcionActiva.set(sus.data ?? null);
 
       const mapaPlanes: Record<string, string> = {};
@@ -601,14 +753,84 @@ export class PanelOficinaComponent implements OnInit {
   }
 
   // ============================================================ PRODUCCIÓN / CADENA
+  alternarFuente() {
+    this.activeSource.update(v => (v === 'postulacion' ? 'manual' : 'postulacion'));
+  }
+
+  async fijarFuentePredeterminada() {
+    const actual = this.activeSource();
+    try {
+      await guardarPreferenciaFuenteServidor(this.db, this.usuarioId, actual);
+      this.defaultSource.set(actual);
+      this.notificar(
+        actual === 'manual'
+          ? 'Cortes manuales quedó fijado como tu vista predeterminada.'
+          : 'Control de Producción quedó fijado como tu vista predeterminada.',
+      );
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar tu preferencia.'), 'error');
+    }
+  }
+
+  abrirLiquidarSalida(c: DesgloseContraparte) {
+    this.salidaPendiente.set(c);
+    this.salidaForm = { monto: c.monto, nota: 'Liquidación de salida / saldo histórico', comprobante: '' };
+  }
+
+  async confirmarLiquidarSalida() {
+    const c = this.salidaPendiente();
+    if (!c || this.guardandoSalida()) return;
+    const monto = Number(this.salidaForm.monto || 0);
+    if (!(monto > 0)) {
+      this.notificar('Ingresa un monto mayor a 0.', 'error');
+      return;
+    }
+    this.guardandoSalida.set(true);
+    try {
+      const { error } = await this.db.from('liquidaciones_pagos').insert({
+        usuario_id: this.usuarioId,
+        referencia_tipo: 'cierre_salida',
+        referencia_id: c.id,
+        monto_brl: monto,
+        nota: this.salidaForm.nota.trim() || null,
+        comprobante_url: this.salidaForm.comprobante.trim() || null,
+      });
+      if (error) {
+        console.error('[PanelOficina.confirmarLiquidarSalida]', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
+      await this.db
+        .from('empleados')
+        .update({ ultimo_pago_at: new Date().toISOString() })
+        .eq('empleador_id', this.usuarioId)
+        .eq('funcionario_id', c.id);
+      this.salidaPendiente.set(null);
+      this.notificar('Abono / cierre de salida registrado con trazabilidad.');
+      await this.cargar();
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo registrar el abono.'), 'error');
+    } finally {
+      this.guardandoSalida.set(false);
+    }
+  }
+
   toggleLote(id: string) {
     this.loteAbierto.update(v => (v === id ? null : id));
     this.loteConFormulario.set(null);
   }
 
   abrirFormulario(lote: any) {
+    this.opNombreEditadoManual = false;
     this.nuevoSub = {
       funcionario_id: '',
+      maquina: 'Overlock',
+      partes_incluidas: [],
+      pasada: 1,
+      nombre_operacion: 'Overlock',
       operacion_maquina: 'Overlock',
       cantidad_piezas: lote.cantidad_piezas || 0,
       pago_por_pieza: 0,
@@ -618,6 +840,99 @@ export class PanelOficinaComponent implements OnInit {
       fecha_corte_cobro: '',
     };
     this.loteConFormulario.set(lote.id);
+  }
+
+  private autocompletarNombreSub() {
+    if (this.opNombreEditadoManual) return;
+    const maq = this.nuevoSub.maquina === 'Otro' ? (this.otraMaquinaSub.trim() || 'Operación') : this.nuevoSub.maquina;
+    const partes = this.nuevoSub.partes_incluidas;
+    const pas = Math.max(1, Number(this.nuevoSub.pasada || 1));
+    this.nuevoSub.nombre_operacion = partes.length > 0
+      ? `${maq} · ${partes.join(' + ')}${pas > 1 ? ` · Pasada ${pas}` : ''}`
+      : `${maq}${pas > 1 ? ` · Pasada ${pas}` : ''}`;
+  }
+
+  elegirMaquinaSub(maq: string) {
+    this.nuevoSub.maquina = maq;
+    this.autocompletarNombreSub();
+  }
+
+  alternarParteSub(lote: any, parte: string) {
+    const actual = this.nuevoSub.partes_incluidas;
+    const siguiente = actual.includes(parte)
+      ? actual.filter(p => p !== parte)
+      : [...actual, parte];
+    this.nuevoSub.partes_incluidas = siguiente;
+    if (siguiente.length > 0) {
+      const maxPrev = Math.max(0, ...siguiente.map(p => this.pasadasDeParte(lote, p)));
+      this.nuevoSub.pasada = maxPrev + 1;
+    } else {
+      this.nuevoSub.pasada = 1;
+    }
+    this.autocompletarNombreSub();
+  }
+
+  operarioSeleccionadoContrato() {
+    const fid = this.nuevoSub.funcionario_id;
+    const emp = this.equipo().find(e => (e.funcionario?.id || e.funcionario_id) === fid);
+    const mod = emp?.modalidad_pago === 'mensual_fijo' ? 'mensual_fijo' : 'por_pieza';
+    return {
+      esMensualista: mod === 'mensual_fijo',
+      sueldoBase: Number(emp?.sueldo_base_brl || 0),
+      diaPago: emp?.dia_pago_mensual ? Number(emp.dia_pago_mensual) : null,
+      fechaInicio: emp?.fecha_inicio_ciclo ?? null,
+    };
+  }
+
+  alCambiarOperarioSub(funcionarioId: string) {
+    this.nuevoSub.funcionario_id = funcionarioId;
+    const contrato = this.operarioSeleccionadoContrato();
+    this.nuevoSub.modalidad_pago = contrato.esMensualista ? 'mensual_fijo' : 'por_pieza';
+    if (contrato.esMensualista) {
+      this.nuevoSub.pago_por_pieza = 0;
+      this.nuevoSub.monto_fijo = 0;
+    }
+  }
+
+  cambiarPasadaSub(pasada: number) {
+    this.nuevoSub.pasada = Math.max(1, Number(pasada || 1));
+    this.autocompletarNombreSub();
+  }
+
+  async duplicarEstructuraLote(lote: any) {
+    const partes = this.partesDeLote(lote);
+    const ops = (lote?.subs ?? []).map((s: any) => ({
+      maquina: s.maquina || s.operacion_maquina || 'Overlock',
+      operacion: s.nombre_operacion || s.operacion_maquina || '',
+      partes_incluidas: Array.isArray(s.partes_incluidas) ? s.partes_incluidas : [],
+      pasada: Math.max(1, Number(s.pasada || 1)),
+      pago_por_pieza: Number(s.pago_por_pieza || 0),
+    }));
+    if (ops.length === 0 && partes.length === 0) {
+      this.notificar('Asigna al menos una operación o parte antes de guardar la estructura.', 'error');
+      return;
+    }
+    const nombre = (lote.descripcion_corte || lote.publicacion?.titulo || 'Modelo de lote').slice(0, 40);
+    try {
+      await this.plantillas.crear(
+        'corte_manual',
+        nombre,
+        this.plantillas.snapshotCorteManual({
+          descripcion: nombre,
+          partes_desglose: partes,
+          operaciones: ops,
+        }),
+        this.usuarioId,
+      );
+      this.notificar(`Estructura "${nombre}" guardada en Plantillas guardadas (sin operarios ni saldos).`);
+    } catch (e: any) {
+      console.error('[PanelOficina.duplicarEstructuraLote]', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar la estructura como plantilla.'), 'error');
+    }
   }
 
   cambiarModalidadSub(m: ModalidadPago) {
@@ -643,26 +958,71 @@ export class PanelOficinaComponent implements OnInit {
       .reduce((t, s) => t + (s.cantidad_piezas || 0), 0);
   }
 
+  async guardarMaquinaSub() {
+    const limpio = this.otraMaquinaSub.trim().replace(/\s+/g, ' ');
+    if (limpio.length < 2) {
+      this.notificar('Escribe el nombre de la máquina u oficio (mínimo 2 caracteres).', 'error');
+      return;
+    }
+    const existente = this.operacionesDisponibles().find(m => m.toLowerCase() === limpio.toLowerCase() && m !== 'Otro');
+    if (existente) {
+      this.nuevoSub.operacion_maquina = existente;
+      this.otraMaquinaSub = '';
+      return;
+    }
+    this.guardandoMaquinaSub.set(true);
+    try {
+      const { data, error } = await this.db
+        .from('maquinas_usuario')
+        .insert({ usuario_id: this.usuarioId, nombre: limpio })
+        .select('id, nombre')
+        .single();
+      if (error) {
+        console.error('[PanelOficina.guardarMaquinaSub]', {
+          code: error.code,
+          message: error.message,
+          details: error.details,
+        });
+        throw error;
+      }
+      this.maquinasPersonalizadas.update(prev => [...prev, data as { id: string; nombre: string }]);
+      this.nuevoSub.maquina = (data as any).nombre;
+      this.otraMaquinaSub = '';
+      this.autocompletarNombreSub();
+      this.notificar(`"${this.nuevoSub.maquina}" guardada en tu catálogo.`);
+    } catch (e: any) {
+      this.notificar(mensajeAmigable(e, 'No se pudo guardar la máquina.'), 'error');
+    } finally {
+      this.guardandoMaquinaSub.set(false);
+    }
+  }
+
   async crearSubcorte(lote: any) {
+    if (this.nuevoSub.maquina === 'Otro' && this.otraMaquinaSub.trim()) {
+      await this.guardarMaquinaSub();
+    }
     const f = this.nuevoSub;
-    const esFijo = f.modalidad_pago === 'mensual_fijo';
-    const piezas = esFijo ? Math.max(0, Number(f.cantidad_piezas || 0)) : Number(f.cantidad_piezas);
+    const maquinaFinal = (f.maquina === 'Otro' ? 'Otro' : f.maquina).trim();
+    const nombreOp = f.nombre_operacion.trim() || maquinaFinal;
+    const contrato = this.operarioSeleccionadoContrato();
+    const esFijo = contrato.esMensualista || f.modalidad_pago === 'mensual_fijo';
+    const piezas = Math.max(0, Number(f.cantidad_piezas || 0));
     const tarifa = esFijo ? 0 : Number(f.pago_por_pieza);
-    const montoTotal = esFijo ? Number(f.monto_fijo || 0) : +(piezas * tarifa).toFixed(2);
+    const montoTotal = esFijo ? 0 : +(piezas * tarifa).toFixed(2);
 
     if (!f.funcionario_id) return this.notificar('Selecciona un operario de tu equipo.', 'error');
     if (esFijo) {
-      if (!(montoTotal > 0)) {
-        return this.notificar('Ingresa un sueldo o monto fijo mensual mayor a cero.', 'error');
+      if (!(piezas > 0)) {
+        return this.notificar('Indica cuántas piezas tiene esta operación para llevar el avance del lote.', 'error');
       }
     } else {
       if (!(piezas > 0) || !(tarifa > 0)) {
         return this.notificar('Ingresa una cantidad de piezas y una tarifa mayor a cero.', 'error');
       }
-      const yaAsignadas = this.piezasAsignadas(lote, f.operacion_maquina);
+      const yaAsignadas = this.piezasAsignadas(lote, nombreOp);
       if (yaAsignadas + piezas > (lote.cantidad_piezas || 0)) {
         return this.notificar(
-          `En ${f.operacion_maquina} ya asignaste ${yaAsignadas} de ${lote.cantidad_piezas} piezas del lote.`,
+          `En "${nombreOp}" ya asignaste ${yaAsignadas} de ${lote.cantidad_piezas} piezas del lote.`,
           'error'
         );
       }
@@ -674,7 +1034,11 @@ export class PanelOficinaComponent implements OnInit {
         funcionario_id: f.funcionario_id,
         lote_origen_id: lote.id,
         descripcion_corte: lote.descripcion_corte || lote.publicacion?.titulo,
-        operacion_maquina: f.operacion_maquina,
+        operacion_maquina: nombreOp,
+        maquina: maquinaFinal,
+        partes_incluidas: f.partes_incluidas,
+        pasada: Math.max(1, Number(f.pasada || 1)),
+        nombre_operacion: nombreOp,
         cantidad_piezas: piezas,
         pago_por_pieza: tarifa,
         monto_total: montoTotal,
@@ -693,13 +1057,17 @@ export class PanelOficinaComponent implements OnInit {
         seccion: 'trabajos',
         entidadTipo: 'subcorte',
         entidadId: lote.id,
-        resumen: `Te delegaron un sub-corte: ${f.operacion_maquina} (${piezas} pzas · R$ ${tarifa.toFixed(2)}).`,
+        resumen: `Te delegaron: ${nombreOp} (${piezas} pzas · R$ ${tarifa.toFixed(2)}).`,
       });
       this.loteConFormulario.set(null);
       this.notificar('Operación asignada al operario.');
       await this.cargar();
     } catch (e: any) {
-      console.error('Error al asignar operación:', e);
+      console.error('[PanelOficina.crearSubcorte]', {
+        code: e?.code,
+        message: e?.message,
+        details: e?.details,
+      });
       this.notificar(
         mensajeAmigable(e, 'No pudimos asignar la operación. Intenta de nuevo.'),
         'error'

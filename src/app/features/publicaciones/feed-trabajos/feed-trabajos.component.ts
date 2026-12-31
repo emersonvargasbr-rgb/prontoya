@@ -89,8 +89,8 @@ interface PerfilNuevo {
   avatar_marco?: string | null;
 }
 
-const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_piezas, pago_por_pieza,
-  modalidad_pago, maquinas_requeridas, especialidad_taller, tipo_tejido, modalidad_alojamiento,
+const CAMPOS = `id, creador_id, tipo_publicacion, titulo, descripcion, cantidad_partes, cantidad_piezas, pago_por_pieza,
+  modalidad_pago, maquinas_requeridas, partes_desglose, especialidad_taller, tipo_tejido, modalidad_alojamiento,
   modalidad_contratacion, ofrece_alojamiento, ofrece_comida, ofrece_wifi, ofrece_banio_privado,
   cantidad_hijos_permitidos, modalidad_trabajo, capacidad_produccion, logistica_entrega, compartir_whatsapp,
   puesto_trabajo, zona_ubicacion, created_at, es_vip, destacado, destacado_en,

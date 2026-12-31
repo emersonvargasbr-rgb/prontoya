@@ -35,10 +35,15 @@
           rolTxt="Tienda"
           [plan]="resumenPlan()"
           [principal]="{
-            etq: 'Invertido en producción · ' + mesAnteriorEtiqueta(),
-            valor: moneda(invertidoMesAnterior()),
+            etq: 'Total general por pagar',
+            valor: moneda(totalPorPagarOficinas()),
             sub: produccion().length + ' lotes en curso · ' + equipoActivo().length + ' operarios en tu equipo'
           }"
+          [secundario]="{
+            etq: 'Saldo por liquidar',
+            valor: moneda(saldoPorLiquidarTienda())
+          }"
+          [desgloseContrapartes]="desgloseContrapartes()"
           [stats]="statsRed()"
           [equipoResumen]="equipoActivo().length"
           [heroEnEscritorio]="true"
@@ -217,6 +222,34 @@
 
       <!-- ================================================ PRODUCCIÓN -->
       <section *ngIf="seccion() === 'produccion'" class="space-y-3.5 max-sm:space-y-2.5">
+        <!-- Barra Swap: Postulación vs Cortes manuales -->
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <span class="truncate text-xs font-extrabold text-emerald-950">
+              {{ activeSource() === 'postulacion' ? 'Pedidos & Lotes (Postulación)' : 'Cortes manuales' }}
+            </span>
+            <span *ngIf="activeSource() === defaultSource()"
+                  class="shrink-0 rounded-full bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
+              Predeterminado
+            </span>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <button *ngIf="activeSource() !== defaultSource()" type="button" (click)="fijarFuentePredeterminada()"
+                    class="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-900 ring-1 ring-emerald-300 hover:bg-emerald-100">
+              Usar como predeterminado
+            </button>
+            <button type="button" (click)="alternarFuente()"
+                    class="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 text-[11px] font-extrabold text-white shadow-2xs active:scale-95">
+              Swap → {{ activeSource() === 'postulacion' ? 'Manuales' : 'Pedidos' }}
+            </button>
+          </div>
+        </div>
+
+        <ng-container *ngIf="activeSource() === 'manual'">
+          <app-cortes-manuales [oficinaId]="usuarioId" vistaInicial="manuales" [soloManuales]="true" (totalCambio)="totalCortesManuales.set($event)" />
+        </ng-container>
+
+        <ng-container *ngIf="activeSource() === 'postulacion'">
         <!-- Encabezado y selector Cuadrícula | Lista -->
         <div class="flex items-center justify-between gap-2">
           <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Pedidos &amp; Lotes Solicitados</h1>
@@ -399,6 +432,7 @@
            class="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-700 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-800">
           <app-icon nombre="plus" clase="h-4 w-4" /> Crear Pedido / Lote
         </a>
+        </ng-container>
       </section>
 
       <!-- ===================================================== EQUIPO Y CONTACTOS (vista unificada) -->

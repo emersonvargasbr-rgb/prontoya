@@ -42,6 +42,7 @@
       <app-icon nombre="cog" clase="h-3 w-3 shrink-0 text-slate-500" />
       <span class="truncate">{{ maquinasTexto }}</span>
     </p>
+    <p *ngIf="partesResumen" class="truncate text-[11px] font-semibold text-emerald-800">{{ partesResumen }}</p>
     <p *ngIf="condiciones.length" class="truncate text-[11px] font-semibold text-teal-800">{{ condiciones.join(' · ') }}</p>
   </div>
 

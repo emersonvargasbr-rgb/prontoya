@@ -1029,9 +1029,13 @@
                 </p>
                 <p class="mt-0.5 text-[11px] text-slate-600">
                   {{ op.maquina }}
+                  <span *ngIf="(op.pasada || 1) > 1" class="ml-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-900">Pasada {{ op.pasada }}</span>
                   <span *ngIf="maquinaFueraDeCatalogo(op.maquina)" class="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-900">Histórica</span>
                   · {{ op.cantidad_piezas }} pzs
                   <ng-container *ngIf="op.asignado_nombre"> · {{ op.asignado_nombre }}</ng-container>
+                </p>
+                <p *ngIf="op.partes_incluidas?.length" class="mt-0.5 text-[10px] font-semibold text-emerald-800">
+                  Partes: {{ op.partes_incluidas!.join(' + ') }}
                 </p>
               </button>
 
@@ -1113,6 +1117,20 @@
                 placeholder="Nombre de la pieza o etapa (ej: Detalle 1, Cerrar / Unir...)"
                 [ngClass]="inputCls"
               />
+
+              <label [ngClass]="labelCls">
+                Pasada / Etapa
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  max="20"
+                  [ngModel]="op.pasada || 1"
+                  (ngModelChange)="op.pasada = $event"
+                  [name]="'pasada_' + op.id"
+                  [ngClass]="inputCls"
+                />
+              </label>
 
               <!-- Estado de la etapa -->
               <div class="grid grid-cols-3 gap-1.5 rounded-2xl bg-stone-100 p-1">

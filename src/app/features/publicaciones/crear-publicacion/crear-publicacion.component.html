@@ -70,9 +70,19 @@
         <p class="mt-1.5 px-1 text-xs text-slate-500">{{ ayudaTipo }}</p>
       </div>
 
-      <!-- Título y notas -->
-      <input type="text" [(ngModel)]="publicacion.titulo" name="titulo" required maxlength="100" aria-label="Título del anuncio"
-             [placeholder]="placeholderTitulo" [ngClass]="inputCls" class="h-12">
+      <!-- Título y tallas -->
+      <div class="space-y-1.5">
+        <input type="text" [(ngModel)]="publicacion.titulo" name="titulo" required maxlength="100" aria-label="Título del anuncio"
+               [placeholder]="placeholderTitulo" [ngClass]="inputCls" class="h-12">
+        <div *ngIf="tipo === 'busco_oficina' || tipo === 'busco_corte'" class="flex flex-wrap items-center gap-1.5 px-0.5">
+          <span class="text-[11px] font-semibold text-slate-500">Tallas:</span>
+          <button *ngFor="let tl of tallasDisponibles" type="button" (click)="alternarTalla(tl)"
+                  class="rounded-full px-2.5 py-0.5 text-[11px] font-bold transition"
+                  [ngClass]="tallasSeleccionadas.includes(tl) ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-slate-700 hover:bg-stone-200'">
+            {{ tl }}
+          </button>
+        </div>
+      </div>
 
       <div class="relative">
         <textarea [(ngModel)]="publicacion.descripcion" name="descripcion" rows="3" maxlength="1000" aria-label="Notas adicionales"
@@ -82,17 +92,53 @@
 
       <!-- ===== LOTE DE TIENDA ===== -->
       <ng-container *ngIf="tipo === 'busco_oficina'">
-        <div class="grid grid-cols-2 gap-2">
+        <div class="grid grid-cols-3 gap-2">
+          <input type="number" inputmode="numeric" min="1" [(ngModel)]="publicacion.cantidad_partes" name="cantidadPartes"
+                 placeholder="Partes (ej: 4)" aria-label="Cantidad de partes por prenda" [ngClass]="inputCls" class="h-12 px-3">
           <input type="number" inputmode="numeric" min="1" [(ngModel)]="publicacion.cantidad_piezas" name="cantidad" required
-                 placeholder="Piezas" aria-label="Cantidad de piezas" [ngClass]="inputCls" class="h-12">
+                 placeholder="Prendas (250)" aria-label="Cantidad de prendas del corte" [ngClass]="inputCls" class="h-12 px-3">
           <div class="relative">
-            <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-emerald-700">R$</span>
+            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-emerald-700">R$</span>
             <input type="number" inputmode="decimal" min="0.01" step="0.01" [(ngModel)]="publicacion.pago_por_pieza" name="pagoLote" required
-                   placeholder="Por pieza" aria-label="Pago por pieza" [ngClass]="inputCls" class="h-12 pl-11">
+                   placeholder="Por prenda" aria-label="Pago por prenda" [ngClass]="inputCls" class="h-12 pl-9 pr-2">
           </div>
         </div>
+        <p *ngIf="publicacion.cantidad_piezas && (publicacion.cantidad_partes || publicacion.pago_por_pieza)"
+           class="px-1 text-[11px] font-semibold text-emerald-800">
+          {{ publicacion.cantidad_piezas }} prendas
+          <ng-container *ngIf="publicacion.cantidad_partes"> · {{ publicacion.cantidad_partes }} partes ({{ (publicacion.cantidad_piezas * publicacion.cantidad_partes) | number }} piezas de costura)</ng-container>
+          <ng-container *ngIf="publicacion.pago_por_pieza"> · Total R$ {{ (publicacion.cantidad_piezas * publicacion.pago_por_pieza) | number:'1.2-2' }}</ng-container>
+        </p>
         <ng-container *ngTemplateOutlet="fila; context: { icono: 'bag', etq: 'Tipo de tejido', val: tejidoFinal, campo: 'tejido' }"></ng-container>
         <ng-container *ngTemplateOutlet="segmentos; context: { etq: 'Logística de transporte', campo: 'logistica_entrega', opciones: opcLogistica, valor: publicacion.logistica_entrega }"></ng-container>
+
+        <!-- Desglose opcional de partes/piezas del corte -->
+        <div class="space-y-2 rounded-2xl border border-emerald-100 bg-emerald-50/40 p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-bold text-emerald-950">Partes del corte (opcional)</span>
+            <span *ngIf="publicacion.partes_desglose.length" class="text-[11px] font-bold text-emerald-700">
+              {{ publicacion.partes_desglose.length }} {{ publicacion.partes_desglose.length === 1 ? 'parte' : 'partes' }}
+            </span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button *ngFor="let pt of ['Frente', 'Costa', 'Manga 1', 'Manga 2', 'Cuello', 'Forro', 'Vies', 'Cintura', 'Detalle 1', 'Detalle 2']"
+                    type="button"
+                    (click)="alternarParte(pt)"
+                    class="rounded-full px-2.5 py-1 text-xs font-semibold transition"
+                    [ngClass]="publicacion.partes_desglose.includes(pt) ? 'bg-emerald-700 text-white' : 'bg-white text-slate-700 ring-1 ring-stone-200'">
+              {{ pt }}
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input #otraParteInput type="text" maxlength="30" placeholder="Otra parte (ej: Bolsillo, Puño)"
+                   class="h-9 min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 text-xs outline-none focus:border-emerald-700" />
+            <button type="button"
+                    (click)="agregarPartePersonalizada(otraParteInput)"
+                    class="h-9 shrink-0 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white">
+              + Otro
+            </button>
+          </div>
+        </div>
       </ng-container>
 
       <!-- ===== TALLER LIBRE ===== -->
@@ -187,7 +233,7 @@
           <div class="mt-2 flex items-center gap-3">
             <img *ngIf="vipImagenPreview()" [src]="vipImagenPreview()" alt="Vista previa VIP" class="h-16 w-28 rounded-xl object-cover">
             <label class="flex min-h-16 flex-1 cursor-pointer items-center justify-center rounded-xl bg-white px-3 text-center text-xs font-semibold text-emerald-800 shadow-sm active:bg-emerald-50">
-              {{ vipImagenArchivo() ? 'Cambiar imagen' : 'Subir imagen (se optimiza automáticamente)' }}
+              {{ vipImagenArchivo() ? 'Cambiar imagen' : 'Subir imagen' }}
               <input type="file" accept="image/jpeg,image/png,image/webp" (change)="elegirImagenVip($event)" class="hidden">
             </label>
           </div>

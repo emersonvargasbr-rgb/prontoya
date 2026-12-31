@@ -229,6 +229,9 @@ export class LoginComponent implements AfterViewInit, OnDestroy {
         } else {
           this.mensajeError = 'Correo o contraseña incorrectos.';
         }
+      } else if (msg.includes('failed to fetch') || msg.includes('networkerror') || (error?.status === 0 && !code)) {
+        this.mensajeError =
+          'El navegador no pudo completar la petición a Supabase (bloqueo de extensión/VPN, límite temporal de Cloudflare o caché del Service Worker). Prueba en ventana de incógnito o recarga con Ctrl+Shift+R.';
       } else {
         this.mensajeError = mensajeAmigable(error, 'No pudimos iniciar sesión. Intenta de nuevo.');
       }

@@ -13,6 +13,14 @@ export interface AccionRapida { icono: string; txt: string; ruta?: any[]; evento
 export interface TileResumen { etq: string; valor: string; icono: string; delta?: number | null; nota?: string; evento?: string; }
 export interface ItemActividad { icono: string; titulo: string; sub: string; monto?: string; tono?: 'pos' | 'neg' | 'neutro'; ruta?: any[]; }
 export interface PlanResumen { nombre: string; pago: boolean; vence?: string | null; }
+export interface DesgloseContraparte {
+  id: string;
+  nombre: string;
+  subtitulo?: string;
+  estadoVinculo?: 'activo' | 'cerrado_con_saldo' | 'liquidado';
+  monto: number;
+  puedeLiquidarSalida?: boolean;
+}
 
 /**
  * Pantalla de inicio de los paneles: saludo, tarjeta de perfil, acciones rápidas,
@@ -69,6 +77,10 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
             <p class="text-xs text-teal-100">{{ principal.etq }}</p>
             <p class="mt-1 text-4xl font-bold tracking-tight">{{ principal.valor }}</p>
             <p *ngIf="principal.sub" class="mt-1 text-xs text-teal-100">{{ principal.sub }}</p>
+            <div *ngIf="secundario" class="mt-2.5 inline-flex flex-wrap items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white backdrop-blur-xs">
+              <span class="text-teal-100">{{ secundario.etq }}:</span>
+              <span class="font-extrabold">{{ secundario.valor }}</span>
+            </div>
           </div>
 
           <div class="mt-5 grid grid-cols-2 divide-x divide-white/15 overflow-hidden rounded-2xl bg-white/10 backdrop-blur-sm" role="group" aria-label="Red laboral">
@@ -78,6 +90,43 @@ export interface PlanResumen { nombre: string; pago: boolean; vence?: string | n
             <button type="button" (click)="accion.emit('equipo')" class="px-2 py-3 text-center transition hover:bg-white/10 focus-visible:bg-white/10 focus-visible:outline-none">
               <span class="block text-lg font-bold">{{ equipoResumen ?? 0 }}</span><span class="block text-[11px] text-teal-100">{{ rolTxt === 'Operario de confección' ? 'Empleadores' : 'Equipo activo' }}</span>
             </button>
+          </div>
+
+          <!-- Desglose compacto por contraparte (acordeón N:N) -->
+          <div *ngIf="desgloseContrapartes.length > 0" class="mt-3 rounded-2xl bg-black/15 px-3 py-2">
+            <button type="button" (click)="mostrarDesglose.set(!mostrarDesglose())"
+                    [attr.aria-expanded]="mostrarDesglose()"
+                    class="flex w-full items-center justify-between gap-2 text-left text-xs font-bold text-teal-50">
+              <span>Desglose por contraparte ({{ desgloseContrapartes.length }})</span>
+              <app-icon nombre="chevron-down" clase="h-4 w-4 transition-transform" [class.rotate-180]="mostrarDesglose()" />
+            </button>
+            <ul *ngIf="mostrarDesglose()" class="mt-2 divide-y divide-white/10 border-t border-white/10 pt-1.5">
+              <li *ngFor="let c of desgloseContrapartes" class="flex items-center justify-between gap-2 py-2 text-xs">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="truncate font-bold text-white">{{ c.nombre }}</span>
+                    <span *ngIf="c.estadoVinculo"
+                          class="rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase"
+                          [ngClass]="c.estadoVinculo === 'cerrado_con_saldo'
+                            ? 'bg-amber-300 text-amber-950'
+                            : c.estadoVinculo === 'liquidado'
+                              ? 'bg-white/20 text-teal-100'
+                              : 'bg-emerald-400/30 text-white'">
+                      {{ c.estadoVinculo === 'cerrado_con_saldo' ? 'Cerrado c/ saldo' : c.estadoVinculo === 'liquidado' ? 'Liquidado' : 'Activo' }}
+                    </span>
+                  </div>
+                  <p *ngIf="c.subtitulo" class="truncate text-[10px] text-teal-100/85">{{ c.subtitulo }}</p>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span class="font-extrabold text-white">R$ {{ c.monto | number:'1.2-2' }}</span>
+                  <button *ngIf="c.puedeLiquidarSalida && c.monto > 0" type="button"
+                          (click)="liquidarSalida.emit(c)"
+                          class="rounded-lg bg-white px-2 py-1 text-[10px] font-extrabold text-emerald-900 shadow-2xs hover:bg-emerald-50">
+                    Abonar
+                  </button>
+                </div>
+              </li>
+            </ul>
           </div>
         </div>
       </section>
@@ -208,6 +257,8 @@ export class PanelInicioComponent {
   @Input() rolTxt = '';
   @Input() plan: PlanResumen | null = null;
   @Input() principal: { etq: string; valor: string; sub?: string } = { etq: '', valor: '' };
+  @Input() secundario: { etq: string; valor: string } | null = null;
+  @Input() desgloseContrapartes: DesgloseContraparte[] = [];
   @Input() stats: { seguidores?: number; siguiendo?: number; conexiones: number; amigos?: number } = {
     conexiones: 0,
   };
@@ -234,8 +285,10 @@ export class PanelInicioComponent {
   @Output() accion = new EventEmitter<string>();
   /** Emite cuando se sigue, conecta o agrega a alguien desde el buscador por código. */
   @Output() redActualizada = new EventEmitter<void>();
+  @Output() liquidarSalida = new EventEmitter<DesgloseContraparte>();
 
   buscadorAbierto = signal(false);
+  mostrarDesglose = signal(false);
 
   get saludo(): string {
     const h = new Date().getHours();
